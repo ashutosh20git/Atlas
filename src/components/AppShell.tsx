@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AuthSync } from "./AuthSync";
 import { BottomNav } from "./BottomNav";
 import { SideNav, type NavSubject } from "./SideNav";
 
@@ -11,6 +12,7 @@ export function AppShell({ subjects, children }: { subjects: NavSubject[]; child
       <SideNav subjects={subjects} />
       <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">{children}</div>
       <BottomNav />
+      <AuthSync />
     </div>
   );
 }

@@ -11,6 +11,7 @@ guide wins on behaviour and the design wins on appearance.
 - `pnpm test`: Vitest unit tests (simulators, schemas, schedule, progress)
 - `pnpm test:e2e`: production build, then Playwright (phone + desktop) and axe
 - `pnpm build`: production build. Content is validated here: a broken file fails the build.
+- `pnpm test:db`: RLS tests on a throwaway Postgres (`DATABASE_URL_TEST`); `pnpm test:e2e:accounts` needs a test Supabase project
 
 Before using a Next.js API, read `node_modules/next/dist/docs/` (Next 16.5, Cache Components on).
 
@@ -23,7 +24,8 @@ Before using a Next.js API, read `node_modules/next/dist/docs/` (Next 16.5, Cach
 - `src/components/`: AppShell, SideNav, BottomNav, Tabs, DataTable, Button, ReviewStatus,
   NextPractical, Quiz, SimFrame, Formula, CodeBlanks, EmptyState, panels/
 - `src/config/site.ts`: values the team must supply, and feature flags for unbuilt sections
-- `tests/unit`, `tests/e2e`
+- `supabase/migrations`: schema and RLS. Server writes go through `src/app/actions/` (validate, verify the user)
+- `tests/unit`, `tests/e2e`, `tests/db`
 
 ## Content rules
 

@@ -95,3 +95,10 @@ test("no sideways page scroll at 360px", async ({ page }) => {
     expect(overflow, path).toBeLessThanOrEqual(0);
   }
 });
+
+test("sign-in explains itself when accounts are not set up", async ({ page }) => {
+  await page.goto("/signin");
+  await expect(page.getByText("Accounts are not set up yet")).toBeVisible();
+  await page.goto("/account");
+  await expect(page.getByText("Accounts are not set up yet")).toBeVisible();
+});

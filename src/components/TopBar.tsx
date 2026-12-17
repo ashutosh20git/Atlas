@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { site } from "@/config/site";
+import { AccountLink } from "./AccountLink";
 import { Today } from "./Today";
 
 export type Crumb = { label: string; href?: string };
@@ -31,7 +32,10 @@ export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
           </nav>
         ) : null}
       </div>
-      <Today />
+      <div className="flex shrink-0 items-center gap-4">
+        <Today />
+        <AccountLink />
+      </div>
     </header>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
+import { saveStep } from "@/app/actions/account";
 import { createLocalStore } from "./local-store";
-import type { Step, StepRecord } from "./progress-core";
+import type { ProgressMap, Step, StepRecord } from "./progress-core";
+import { getSession } from "./session";
 
 // Signed-out progress, kept in this browser. Phase 2 merges it into the account on sign-in.
-
-type ProgressMap = Record<string, StepRecord>;
 
 const steps: Step[] = ["manual", "video", "quiz", "viva"];
 
@@ -37,12 +37,31 @@ export function recordOf(map: ProgressMap | undefined, subject: string, slug: st
   return map?.[key(subject, slug)] ?? {};
 }
 
-export function markStep(subject: string, slug: string, step: Exclude<Step, "quiz">) {
+/** When signed in, also save to the account. A failed save keeps the local copy; the next sync retries. */
+function push(input: { subject: string; slug: string; step: "manual" | "video" | "quiz"; score?: number }) {
+  if (getSession().status !== "signed-in") return;
+  saveStep(input).catch(() => undefined);
+}
+
+export function replaceProgress(map: ProgressMap) {
+  store.write(map);
+}
+
+export function readProgress(): ProgressMap {
+  return store.read();
+}
+
+export function clearProgress() {
+  store.write({});
+}
+
+export function markStep(subject: string, slug: string, step: Exclude<Step, "quiz" | "viva">) {
   const all = { ...store.read() };
   const rec = { ...(all[key(subject, slug)] ?? {}) };
   if (!rec[step]) rec[step] = { at: new Date().toISOString() };
   all[key(subject, slug)] = rec;
   store.write(all);
+  push({ subject, slug, step });
 }
 
 /** Keeps the best quiz score. Retakes are free. */
@@ -50,7 +69,8 @@ export function recordQuiz(subject: string, slug: string, score: number) {
   const all = { ...store.read() };
   const rec = { ...(all[key(subject, slug)] ?? {}) };
   const best = Math.max(score, rec.quiz?.best ?? 0);
-  rec.quiz = { at: new Date().toISOString(), best };
+  rec.quiz = { at: rec.quiz?.at ?? new Date().toISOString(), best };
   all[key(subject, slug)] = rec;
   store.write(all);
+  push({ subject, slug, step: "quiz", score });
 }
