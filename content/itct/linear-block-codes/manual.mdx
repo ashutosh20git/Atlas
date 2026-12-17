@@ -1,0 +1,40 @@
+export const aim =
+  "Encode messages with a (7,4) systematic linear block code, find its minimum distance, and correct a single-bit error using the syndrome.";
+
+export const commonErrors = [
+  "Forgetting mod 2. Every addition in G and H is XOR, so 1 + 1 = 0.",
+  "Writing H as [P | I] instead of [Pᵀ | I]. The parity part of H is the transpose of P.",
+  "Counting bit positions from 0 in your journal but from 1 in the program. Say which you use.",
+  "Expecting two errors to be corrected. A code with d_min = 3 corrects only one; two errors are miscorrected.",
+  "Checking the syndrome against the rows of H. The syndrome matches a column of H.",
+];
+
+## Theory
+
+A **(n, k) block code** takes k message bits and adds n − k parity bits, giving an n-bit codeword. Here n = 7 and k = 4, so each codeword carries 4 message bits and 3 parity bits.
+
+The code is **linear**: the XOR of any two codewords is also a codeword. All codewords are produced by the **generator matrix** G as c = mG. In a **systematic** code G = [I | P], so the codeword is the message followed by the parity bits. In this experiment the rows of P are `110`, `011`, `111` and `101`.
+
+The **parity check matrix** H = [Pᵀ | I] satisfies G Hᵀ = 0, so every codeword gives c Hᵀ = 0. For a received word r, the **syndrome** s = r Hᵀ is zero when r is a codeword. If one bit is in error, the syndrome equals the column of H at that position, which tells the decoder which bit to flip.
+
+The **minimum distance** d_min is the smallest number of bits in which two codewords differ. For a linear code it equals the smallest weight of a non-zero codeword. A code detects up to d_min − 1 errors and corrects up to ⌊(d_min − 1) / 2⌋. This code has d_min = 3, so it detects 2 and corrects 1. All seven columns of H are different and non-zero, which is why every single error can be located. This is a Hamming code.
+
+With two errors the syndrome is the XOR of two columns, which equals some third column. The decoder then flips the wrong bit and ends with three errors.
+
+## Procedure
+
+1. Write G and H from the given P matrix and check that G Hᵀ = 0.
+2. Encode two messages by hand, including `1011`.
+3. List all 16 codewords and find the smallest non-zero weight.
+4. Type the program, fill in the blanks and run it.
+5. Flip one bit of a codeword, work out the syndrome by hand and find the error position.
+6. Flip two bits and see what the decoder does.
+7. Fill the observation table and write a conclusion about what this code can and cannot correct.
+
+## Observation table
+
+<ObservationTable
+  columns={["Message", "Codeword", "Bits flipped", "Received", "Syndrome", "Error position", "Corrected"]}
+  rows={4}
+  labels="none"
+/>

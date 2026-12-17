@@ -1,0 +1,38 @@
+export const aim =
+  "Encode messages with a (7,4) cyclic code using a shift-register encoder for g(x) = x³ + x + 1, and trace the register contents at every clock.";
+
+export const commonErrors = [
+  "Feeding the message lowest power first. This encoder takes the highest power first.",
+  "Reading the parity in the wrong order. Read it out as s2 s1 s0.",
+  "Updating s1 with the new s0 instead of the old one. All registers change together on the clock edge.",
+  "Putting XOR gates where g(x) has a zero coefficient. There is a gate only before s1, for the x term.",
+  "Forgetting to clear the registers before a new message.",
+];
+
+## Theory
+
+A **cyclic code** is a linear code in which every cyclic shift of a codeword is also a codeword. Its codewords are written as polynomials, and every codeword is a multiple of the **generator polynomial** g(x). For the (7,4) code here, g(x) = x³ + x + 1.
+
+**Systematic encoding** shifts the message up by n − k = 3 places, divides by g(x), and appends the remainder: c(x) = x³ m(x) + p(x). The receiver can check a word by dividing it by g(x): a codeword leaves no remainder.
+
+The division is done by a **linear feedback shift register** with three stages s0, s1 and s2, one per parity bit. At each clock, the next message bit is XORed with s2 to make the **feedback** f. Then s0 takes f, s1 takes s0 XOR f, and s2 takes s1. The XOR before s1 is there because g(x) has an x term; there is none before s2 because the x² coefficient is zero.
+
+After the four message bits have been clocked in, the registers hold the remainder. Reading s2 s1 s0 gives the three parity bits. For message `1101` the states after each clock are 110, 101, 100 and 100, so the parity is 001 and the codeword is `1101001`.
+
+The same circuit idea, with more stages, is used for the cyclic redundancy checks in Ethernet, USB and storage devices.
+
+## Procedure
+
+1. Draw the encoder for g(x) = x³ + x + 1 with three registers, two XOR gates and the feedback line.
+2. Clear the registers. Clock in message `1101`, highest power first, and write the feedback and register values at each clock.
+3. Read the parity as s2 s1 s0 and write the codeword.
+4. Check by dividing the codeword by g(x): the remainder must be zero.
+5. Type the program, fill in the blanks and run it for both messages.
+6. Repeat for message `1011` and explain why the parity is 000.
+7. Fill the observation table and write a conclusion.
+
+## Observation table
+
+<ObservationTable columns={["Clock", "Input", "Feedback", "s0", "s1", "s2"]} rows={4} labels={["1", "2", "3", "4"]} />
+
+Below the table, write the parity (s2 s1 s0) and the codeword.

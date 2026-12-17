@@ -1,0 +1,31 @@
+export const aim =
+  "Study how low-density parity-check (LDPC) codes are used for the data channels of 5G NR, covering the requirements they meet, how they are built and decoded, and their advantages.";
+
+export const commonErrors = [
+  "Quoting block sizes, lifting sizes or throughput figures from memory. Take every number from TS 38.212 and name the release.",
+  "Saying 5G uses LDPC for everything. The control channels use polar codes.",
+  "Describing LDPC decoding as syndrome table lookup. It is iterative message passing on the Tanner graph.",
+  "Confusing low density with low rate. Low density means H has few 1s; the rate can still be high.",
+];
+
+## Theory
+
+**Why 5G needed a new data code.** 5G NR has to carry very high peak data rates, support a wide range of block sizes and code rates, keep decoding delay low, and work with retransmission (HARQ). The decoder must also be cheap enough in power and chip area to run in a phone. The codes chosen for the data channels are LDPC codes; control information uses polar codes. Both are specified in 3GPP TS 38.212.
+
+**What an LDPC code is.** An LDPC code is a linear block code defined by its parity check matrix H. Every codeword satisfies H cᵀ = 0, exactly as in the (7,4) code of Expt 3. The difference is that H is very large and **sparse**: each row and each column has only a few 1s. H is drawn as a **Tanner graph**, with one node per bit (variable node), one node per parity check (check node), and an edge for every 1 in H.
+
+**How it is decoded.** The decoder passes messages along the edges of the Tanner graph. Each bit node tells its checks how likely it is to be 0 or 1; each check node replies with what the other bits in its check imply. After a number of rounds the bit decisions settle and, if H cᵀ = 0, decoding stops. This is called **belief propagation**, or the sum-product algorithm, with min-sum as a cheaper version used in hardware. Because H is sparse, each round needs only a small amount of work per bit, and many checks can be processed in parallel.
+
+**Quasi-cyclic structure.** A random sparse H would be hard to store and wire. 5G NR instead uses **base graphs**: small matrices in which each entry is replaced by a Z × Z zero block or a cyclically shifted identity block. Changing Z (the lifting size) gives a family of codes from one base graph, and the shifted-identity blocks map directly onto parallel hardware. NR defines two base graphs, one aimed at large blocks and high rates, and one at small blocks and low rates. The exact sizes, shift values and the rule for choosing a base graph are in TS 38.212.
+
+**Rate matching and HARQ.** The mother code is punctured or repeated to hit the rate the scheduler chooses. The structure of the base graphs makes incremental redundancy simple: a retransmission can send new parity bits instead of the same bits again.
+
+**Advantages for 5G data.** Performance close to the Shannon limit at large block sizes, high decoder throughput because of parallel processing, early stopping when the checks pass, and flexible rates and sizes from one structure.
+
+## Procedure
+
+1. Read the channel coding section of TS 38.212 (latest release) and note which channels use LDPC and which use polar codes.
+2. Draw the Tanner graph for the (7,4) Hamming code from Expt 3, and mark which nodes are bits and which are checks.
+3. Write one paragraph on each of the four syllabus points: 5G requirements, error correction for data channels, key features of LDPC codes, and advantages.
+4. For every number you quote, write the clause and release of TS 38.212 it comes from.
+5. Prepare a five-minute presentation from your report.

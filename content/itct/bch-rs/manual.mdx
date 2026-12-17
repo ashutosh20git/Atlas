@@ -1,0 +1,34 @@
+export const aim =
+  "Encode and decode with a BCH (15,7) code that corrects two bit errors, and with a Reed-Solomon (15,11) code over GF(16) that corrects two symbol errors.";
+
+export const commonErrors = [
+  "Writing the codeword with the parity first. In this experiment the message comes first, then the parity.",
+  "Claiming the BCH decoder always detects three errors. Some 3-error patterns are decoded to a wrong codeword without any warning.",
+  "Counting an RS error in bits. A burst inside one 4-bit symbol is one symbol error, however many of its bits flipped.",
+  "Using a non-primitive polynomial to build GF(16). Use x⁴ + x + 1 so that α generates all 15 non-zero elements.",
+  "Mixing up highest-power-first and lowest-power-first order when reading a polynomial.",
+];
+
+## Theory
+
+**BCH codes** are cyclic codes designed for a chosen number of correctable errors t. They are built over a **Galois field** GF(2^m). Here m = 4, so n = 15, and the field GF(16) is made from the primitive polynomial x⁴ + x + 1. Every non-zero element is a power of α, from α⁰ to α¹⁴.
+
+To correct t = 2 errors, the generator must have α, α², α³ and α⁴ as roots. The smallest binary polynomials with these roots are m1(x) = x⁴ + x + 1 and m3(x) = x⁴ + x³ + x² + x + 1, so g(x) = m1(x) m3(x) = x⁸ + x⁷ + x⁶ + x⁴ + 1. Its degree is 8, leaving k = 7 message bits. The minimum distance is 5. Message `1011001` encodes to `101100100011110`.
+
+**Decoding** works out the syndromes S_j = r(α^j). From them the **Berlekamp-Massey algorithm** finds the error locator polynomial Λ(x), whose roots point to the error positions. A **Chien search** tries every position. Every pattern of one or two errors, all 120 of them, is corrected. With three errors the decoder either reports a failure or, for some patterns, returns a different codeword that is two bits away from what was received. It cannot always tell.
+
+**Reed-Solomon codes** are BCH codes whose symbols are elements of GF(16) themselves, 4 bits each. RS (15,11) adds 4 parity symbols and corrects any 2 symbol errors, since d_min = n − k + 1 = 5. After finding where the errors are, the decoder also needs their values, which **Forney's formula** gives. Because errors are counted in symbols, a burst of up to 4 bits that stays inside one symbol costs only one of the two corrections. This is why RS codes suit burst errors on CDs, QR codes and storage.
+
+## Procedure
+
+1. Write the powers of α in GF(16) as 4-bit vectors, from α⁰ to α¹⁴.
+2. Check that g(x) = (x⁴ + x + 1)(x⁴ + x³ + x² + x + 1).
+3. Encode `1011001` by long division and compare with the program.
+4. Add one error, then two, and note the syndromes and corrected word.
+5. Add three errors in different places and record whether the decoder fails or returns a wrong codeword.
+6. In the RS part, flip all four bits of one symbol, then flip one bit in each of two symbols, and compare.
+7. Fill the observation table and write a conclusion about bit errors and symbol errors.
+
+## Observation table
+
+<ObservationTable columns={["Code", "Error positions", "Errors", "Decoder result", "Correct?"]} rows={5} labels="none" />

@@ -1,0 +1,34 @@
+export const aim =
+  "Send a short text through a complete chain: Huffman source coding, Hamming (7,4) channel coding, a binary symmetric channel and decoding, and compare the result with and without channel coding.";
+
+export const commonErrors = [
+  "Forgetting to pad the Huffman bits to a multiple of 4 before Hamming encoding, and then not removing the padding after decoding.",
+  "Using a different random seed each run, so results cannot be compared. Fix the seed.",
+  "Expecting Hamming (7,4) to fix every error. Two errors in one block are miscorrected.",
+  "Assuming one wrong bit spoils one character. In a Huffman stream it can shift every later code word.",
+  "Comparing sizes in characters instead of bits.",
+];
+
+## Theory
+
+A real link usually does two kinds of coding. **Source coding** removes redundancy so fewer bits are sent. **Channel coding** adds controlled redundancy back so errors can be corrected. Shannon showed the two can be designed separately without losing anything in principle.
+
+In this experiment the text is first stored as 8 bits per character. **Huffman coding** then gives common characters short code words, so the bit count drops. Next, **Hamming (7,4)** splits the Huffman bits into groups of 4 and adds 3 parity bits to each, so the bit count rises by 7/4. The **binary symmetric channel** flips each bit independently with probability p. At the receiver, each 7-bit block is corrected using its syndrome, the parity is removed, and the Huffman decoder turns bits back into characters.
+
+Huffman code words have different lengths and nothing marks where one ends. If a bit error survives channel decoding, the decoder may read a wrong code word of the wrong length. Every later code word is then cut in the wrong place, and the text can turn to nonsense from that point on. This is why compressed data needs good error protection. Without channel coding, even a low error rate damages the text. With Hamming coding, isolated errors are corrected, at the cost of 75% more bits.
+
+The random errors come from a **seeded generator**, so the same seed and error rate give the same result every time.
+
+## Procedure
+
+1. Choose a short text. Count how often each character appears.
+2. Build the Huffman code by hand for the five most common characters.
+3. Type the program, fill in the blanks and run it with p = 0.
+4. Check that the recovered text is identical and note the size at each stage.
+5. Raise p to 0.01, then 0.05. Note the errors added, corrected and left.
+6. In the simulator, switch channel coding off and compare the recovered text.
+7. Fill the observation table and write a conclusion about why compressed data needs channel coding.
+
+## Observation table
+
+<ObservationTable columns={["p", "Text bits", "Huffman bits", "Channel bits", "Errors added", "Blocks corrected", "Text correct?"]} rows={3} labels="none" />

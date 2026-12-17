@@ -4,7 +4,8 @@ import { useSyncExternalStore } from "react";
 // Who is signed in, as seen by this browser. "off" means accounts are not set up.
 export type Session = { status: "off" | "loading" | "signed-out" } | { status: "signed-in"; email: string };
 
-let current: Session = { status: "loading" };
+const LOADING: Session = { status: "loading" };
+let current: Session = LOADING;
 const listeners = new Set<() => void>();
 
 export function setSession(s: Session) {
@@ -21,6 +22,6 @@ export function useSession(): Session {
       return () => listeners.delete(l);
     },
     () => current,
-    () => ({ status: "loading" }) as Session,
+    () => LOADING,
   );
 }

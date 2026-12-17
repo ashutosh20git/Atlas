@@ -39,7 +39,10 @@ export function parseProgram(source: string): ParsedProgram {
       { kind: "text", text: line.slice(at + answer.length) },
     ]);
   }
-  const mainStart = Math.max(0, fullLines.findIndex((l) => /^%\s*Main program\b/.test(l)));
+  // Fold the part above "% Main program" only when it defines functions; a short header stays visible.
+  const marker = fullLines.findIndex((l) => /^%\s*Main program\b/.test(l));
+  const hasFunctions = marker > 0 && fullLines.slice(0, marker).some((l) => /^\s*function\b/.test(l));
+  const mainStart = hasFunctions ? marker : 0;
   return { full: fullLines.join("\n") + "\n", lines, answers, mainStart };
 }
 

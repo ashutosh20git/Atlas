@@ -1,0 +1,46 @@
+export const aim =
+  "Find the entropies H(X), H(Y), H(X,Y), H(Y|X), H(X|Y) and the mutual information I(X;Y) of a binary discrete memoryless channel for a given source and channel matrix.";
+
+export const commonErrors = [
+  "Channel rows that do not add up to 1. Each row is a probability distribution over the outputs for one input.",
+  "Using the channel matrix as the joint matrix. Multiply row i by P(x_i) first.",
+  "Mixing up H(Y|X) and H(X|Y). H(Y|X) is the noise added by the channel; H(X|Y) is what the receiver is still unsure about.",
+  "Getting a negative mutual information. I(X;Y) is never negative; check the signs in your subtraction.",
+  "Taking log2 of zero. Skip zero probabilities, since 0 log 0 is 0.",
+];
+
+## Theory
+
+A **discrete memoryless channel** takes one input symbol x and gives one output symbol y. The noise is described by the **channel matrix**: row i holds P(y | x_i), the chance of each output when x_i is sent. Each row adds up to 1. Memoryless means each use of the channel is independent of the last.
+
+Multiplying each row by the source probability P(x_i) gives the **joint probabilities** P(x, y). Adding down each column gives the **output probabilities** P(y).
+
+From these come five entropies:
+
+- **H(X)**: how uncertain the source is.
+- **H(Y)**: how uncertain the output is.
+- **H(X,Y)**: the uncertainty of the input and output together.
+- **H(Y|X)**, the noise entropy: what is still uncertain about the output once the input is known. It comes only from the channel.
+- **H(X|Y)**, the equivocation: what the receiver still does not know about the input after seeing the output.
+
+**Mutual information** I(X;Y) = H(X) − H(X|Y) is the information the output carries about the input, in bits per channel use. It is never negative. It is zero when every row of the channel matrix is the same, because then the output does not depend on the input. It equals H(X) for a noiseless channel.
+
+**Channel capacity** is the largest I(X;Y) over all source probabilities. For a binary symmetric channel with crossover probability p, it is 1 − H(p), reached when both inputs are equally likely.
+
+## Procedure
+
+1. Write the source probabilities and the channel matrix given for your batch. Check that each row of the matrix adds up to 1.
+2. Draw the channel diagram with the transition probabilities on each arrow.
+3. Work out P(x, y) and P(y) by hand.
+4. Type the program, fill in the blanks and run it.
+5. Compare the program's output with your hand working, to four decimal places.
+6. Change the channel so that both rows are equal and run again. Note what happens to I(X;Y).
+7. Fill the observation table and write a conclusion about how noise changes the mutual information.
+
+## Observation table
+
+<ObservationTable
+  columns={["Case", "P(x)", "Channel rows", "H(X)", "H(Y)", "H(X,Y)", "H(Y|X)", "H(X|Y)", "I(X;Y)"]}
+  rows={3}
+  labels={["1", "2", "3"]}
+/>

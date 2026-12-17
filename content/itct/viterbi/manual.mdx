@@ -1,0 +1,40 @@
+export const aim =
+  "Encode a message with a rate 1/2, constraint length 3 convolutional code (generators 7 and 5), and decode a received sequence with errors using the Viterbi algorithm.";
+
+export const commonErrors = [
+  "Forgetting the two zero tail bits. Without them the encoder does not return to state 00 and the last bits are unreliable.",
+  "Swapping s1 and s2. s1 holds the latest input, s2 the one before it.",
+  "Adding branch metrics for both paths into a state instead of keeping the smaller one.",
+  "Tracing back from the state with the largest metric. Trace back from state 00, where the tail ends.",
+  "Allowing input 1 during the tail. Only input 0 is possible for the last two steps.",
+];
+
+## Theory
+
+A **convolutional encoder** works on a stream instead of blocks. Each input bit u goes into a short shift register, and each output bit is the XOR of selected stages. Here the register holds the current bit and the two before it (s1 and s2), so the **constraint length** is 3. Two output bits come out for every input bit, giving **rate 1/2**. The generators 7 and 5 in octal are 111 and 101: v1 = u ⊕ s1 ⊕ s2 and v2 = u ⊕ s2.
+
+The register contents (s1, s2) are the encoder's **state**, so there are four states: 00, 01, 10 and 11. Each input bit moves the encoder from one state to another and produces two output bits. Drawing these moves against time gives the **trellis**. Two zero **tail bits** at the end bring the encoder back to state 00.
+
+The **Viterbi algorithm** finds the path through the trellis whose output is closest to what was received. At each step:
+
+1. For every branch, the **branch metric** is the Hamming distance between the branch's output and the received pair.
+2. Each state can be reached from two earlier states. Add each one's path metric to its branch metric, keep the smaller total and discard the other. The kept path is the **survivor**.
+3. At the end, start from state 00 and follow the survivors back to read the message.
+
+This is **maximum likelihood** decoding for a binary symmetric channel, yet the work grows only linearly with the message length. The code's free distance is 5, so it can correct two errors that are far enough apart. For message `1011`, the encoded sequence is `11 10 00 01 01 11`. With the 3rd and 8th bits flipped, the decoder still returns `1011` with a final path metric of 2.
+
+## Procedure
+
+1. Draw the encoder with its register and the two XOR gates.
+2. Draw the state diagram: from each state, the next state and output for input 0 and input 1.
+3. Encode `1011` followed by `00` by hand.
+4. Flip the 3rd and 8th bits to make the received sequence.
+5. Draw the trellis and fill in the path metrics step by step, crossing out discarded branches.
+6. Trace back from state 00 and read the message.
+7. Type the program, fill in the blanks and compare with your hand working.
+
+## Observation table
+
+<ObservationTable columns={["Step", "Received", "PM state 00", "PM state 01", "PM state 10", "PM state 11"]} rows={6} labels={["1", "2", "3", "4", "5", "6"]} />
+
+Below the table, write the decoded message and the final path metric.
