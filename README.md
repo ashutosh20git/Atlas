@@ -37,6 +37,23 @@ a source and a permission note. Files (PDF, PPTX or PNG, at most 20 MB) go strai
 to the private `resources` storage bucket with a one-time upload URL; the server checks the bytes
 before attaching a file, and downloads use 60-second signed links.
 
+## AI viva (`/viva`)
+
+Students answer three questions (basic, working, application), each with one AI follow-up,
+and get feedback against the experiment's expected points. It needs accounts plus the viva
+values in `.env.example`; until then the section is hidden and the Viva tab shows the question
+list for self-practice.
+
+- Limits: 5 attempts per student per day and a monthly limit for the whole site, both checked
+  in one database transaction (`start_viva_attempt`). Answers are at most 1,500 characters.
+- Token counts and errors are logged per month in `viva_usage`; answer text is never logged.
+- "Report a wrong mark" stores the turn id in `viva_reports` for a reviewer.
+- Scores stay hidden (feedback only) until the guide 10.5 evaluation passes:
+  1. A teacher or TA marks the 30 answers in `tests/viva-eval/samples.ts` (fill `human`).
+  2. Run it against the real model. This makes one paid model call per sample:
+     `VIVA_PROVIDER=anthropic ANTHROPIC_API_KEY=... pnpm eval:viva`
+  3. If `docs/viva-eval-ai.md` says PASS, set `VIVA_SHOW_SCORES=1`.
+
 Rate limits (sign-in emails, searches, suggestions) are kept in memory per server instance. A
 deployment with several instances should move them to a shared store.
 

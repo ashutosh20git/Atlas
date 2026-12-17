@@ -1,4 +1,5 @@
-import { site } from "@/config/site";
+import { vivaReady } from "@/lib/viva/provider";
+import { ButtonLink } from "../Button";
 import type { Experiment } from "@/lib/content";
 import type { VivaQuestion } from "@/lib/content/schema";
 
@@ -18,14 +19,22 @@ export function VivaPanel({ e }: { e: Experiment }) {
       </p>
       <p className="mt-2 text-muted">Marked by AI for practice. It does not count towards your marks.</p>
 
-      <div className="mt-5 rounded-sm border border-line px-4 py-4">
-        <p className="font-semibold">AI viva practice is switched off</p>
-        <p className="mt-1 text-muted">
-          {site.features.vivaPractice
-            ? "Sign in to begin a practice viva."
-            : "No AI marking service is connected to ATLAS yet, so a marked viva cannot start. Practise with the questions below: say each answer out loud, then open it to check the points an examiner listens for."}
-        </p>
-      </div>
+      {vivaReady() ? (
+        <div className="mt-5">
+          <ButtonLink variant="primary" href={`/viva/${e.meta.subject}/${e.meta.slug}`}>
+            Start a practice viva
+          </ButtonLink>
+          <p className="mt-2 text-muted">You need to be signed in. Your answers are kept for 180 days, then only the marks are kept.</p>
+        </div>
+      ) : (
+        <div className="mt-5 rounded-sm border border-line px-4 py-4">
+          <p className="font-semibold">AI viva practice is switched off</p>
+          <p className="mt-1 text-muted">
+            No AI marking service is connected to ATLAS yet, so a marked viva cannot start. Practise with the questions below: say each
+            answer out loud, then open it to check the points an examiner listens for.
+          </p>
+        </div>
+      )}
 
       <h2 className="mt-8 text-lg font-semibold">Practise on your own</h2>
       {LEVELS.map((l) => {

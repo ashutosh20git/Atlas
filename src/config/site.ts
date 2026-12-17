@@ -21,7 +21,8 @@ export const site = {
   /** Sections that are switched on. Nav items appear only for built sections, so there are no dead links. */
   features: {
     library: true,
-    vivaPractice: false, // Phase 5
+    /** Set NEXT_PUBLIC_VIVA_ENABLED=1 once a model is configured (see README). */
+    vivaPractice: process.env.NEXT_PUBLIC_VIVA_ENABLED === "1",
     search: true,
   },
 } as const;

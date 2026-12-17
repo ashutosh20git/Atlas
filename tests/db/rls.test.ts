@@ -254,3 +254,81 @@ describe("viva answer retention", () => {
     await expect(as(ids.a, "select public.purge_old_viva_text()")).rejects.toThrow(/permission denied/);
   });
 });
+
+describe("viva limits (guide 10.4)", () => {
+  /** Runs each statement as the service role in one rolled-back transaction; returns the last result. */
+  async function asService<T = Record<string, unknown>>(...sqls: string[]) {
+    await db.query("begin");
+    try {
+      await db.query("set local role service_role");
+      let rows: unknown[] = [];
+      for (const q of sqls) rows = (await db.query(q)).rows;
+      return rows as T[];
+    } finally {
+      await db.query("rollback");
+    }
+  }
+  const start = (user: string, daily = 5, monthly = 1000) =>
+    `select * from public.start_viva_attempt('${user}', 'itct', 'huffman', array['a','b','c'], ${daily}, ${monthly})`;
+
+  it("allows five attempts a day and refuses the sixth", async () => {
+    const rows = await asService<{ attempt_id: string | null; reason: string | null }>(...Array.from({ length: 6 }, () => start(ids.a)));
+    expect(rows[0]).toEqual({ attempt_id: null, reason: "daily_limit" });
+    const five = await asService<{ n: number }>(...Array.from({ length: 6 }, () => start(ids.a)), `select count(*)::int as n from public.viva_attempts where user_id = '${ids.a}'`);
+    expect(five[0].n).toBe(5);
+  });
+  it("two requests at the same moment cannot both pass the limit", async () => {
+    const url = new URL(adminUrl!);
+    url.pathname = `/${dbName}`;
+    const [c1, c2] = [new Client({ connectionString: url.toString() }), new Client({ connectionString: url.toString() })];
+    await Promise.all([c1.connect(), c2.connect()]);
+    try {
+      const run = async (c: Client) => {
+        await c.query("begin");
+        await c.query("set local role service_role");
+        const r = await c.query(start(ids.reviewer, 1));
+        await new Promise((res) => setTimeout(res, 50));
+        await c.query("commit");
+        return r.rows[0].reason as string | null;
+      };
+      const reasons = await Promise.all([run(c1), run(c2)]);
+      expect(reasons.sort()).toEqual(["daily_limit", null].sort());
+    } finally {
+      await db.query(`delete from public.viva_attempts where user_id = '${ids.reviewer}'`);
+      await Promise.all([c1.end(), c2.end()]);
+    }
+  });
+  it("creates the three turns with the chosen questions", async () => {
+    const rows = await asService<{ q: string[] }>(
+      `create temp table t_a on commit drop as ${start(ids.a)}`,
+      "select array_agg(t.question_id order by t.position) as q from public.viva_turns t join t_a on t.attempt_id = t_a.attempt_id",
+    );
+    expect(rows[0].q).toEqual(["a", "b", "c"]);
+  });
+  it("stops the whole site at the monthly limit", async () => {
+    const rows = await asService<{ reason: string | null }>(start(ids.a, 5, 0));
+    expect(rows[0].reason).toBe("monthly_limit");
+  });
+  it("students cannot start attempts or write usage themselves", async () => {
+    await expect(as(ids.a, start(ids.a))).rejects.toThrow(/permission denied/);
+    await expect(as(ids.a, "select public.record_viva_usage(1, 0, 10, 10)")).rejects.toThrow(/permission denied/);
+    await expect(as(ids.a, "select * from public.viva_usage")).rejects.toThrow(/permission denied/);
+  });
+  it("usage adds up per month", async () => {
+    const rows = await asService<{ calls: number; input_tokens: string }>(
+      "select public.record_viva_usage(2, 1, 100, 20)",
+      "select public.record_viva_usage(1, 0, 50, 5)",
+      "select calls, input_tokens from public.viva_usage",
+    );
+    expect(rows).toEqual([{ calls: 3, input_tokens: "150" }]);
+  });
+  it("wrong-mark reports are visible to their author and staff only", async () => {
+    await db.query("insert into public.viva_attempts (id, user_id, subject, experiment_slug) values ('00000000-0000-4000-8000-0000000000a1', $1, 'itct', 'huffman')", [ids.a]);
+    await db.query("insert into public.viva_turns (id, attempt_id, position, question_id) values ('00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000a1', 1, 'a')");
+    await db.query("insert into public.viva_reports (turn_id, user_id) values ('00000000-0000-4000-8000-0000000000b1', $1)", [ids.a]);
+    expect((await as(ids.a, "select count(*)::int as n from public.viva_reports")).rows[0]).toEqual({ n: 1 });
+    expect((await as(ids.b, "select count(*)::int as n from public.viva_reports")).rows[0]).toEqual({ n: 0 });
+    expect((await as(ids.reviewer, "select count(*)::int as n from public.viva_reports")).rows[0]).toEqual({ n: 1 });
+    await expect(as(ids.a, "insert into public.viva_reports (turn_id, user_id) values ('00000000-0000-4000-8000-0000000000b1', auth.uid())")).rejects.toThrow(/permission denied/);
+  });
+});

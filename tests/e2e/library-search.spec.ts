@@ -47,3 +47,11 @@ test("the admin page explains that accounts are off", async ({ page }) => {
   await page.goto("/admin");
   await expect(page.getByText("Accounts are not set up yet")).toBeVisible();
 });
+
+test("the viva section stays hidden until a model is set up", async ({ page }) => {
+  expect((await page.goto("/viva"))?.status()).toBe(404);
+  expect((await page.goto("/viva/itct/huffman"))?.status()).toBe(404);
+  await page.goto("/labs/itct/huffman?tab=viva");
+  await expect(page.getByText("AI viva practice is switched off")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Viva practice" })).toHaveCount(0);
+});

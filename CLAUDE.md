@@ -11,6 +11,7 @@ guide wins on behaviour and the design wins on appearance.
 - `pnpm test`: Vitest unit tests (simulators, schemas, schedule, progress)
 - `pnpm test:e2e`: production build, then Playwright (phone + desktop) and axe
 - `pnpm build`: production build. Content is validated here: a broken file fails the build.
+- `pnpm eval:viva`: guide 10.5 marking evaluation (`VIVA_PROVIDER=anthropic` makes paid calls)
 - `pnpm test:db`: RLS tests on a throwaway Postgres (`DATABASE_URL_TEST`); `pnpm test:e2e:accounts` needs a test Supabase project
 
 Before using a Next.js API, read `node_modules/next/dist/docs/` (Next 16.5, Cache Components on).
@@ -25,6 +26,7 @@ Before using a Next.js API, read `node_modules/next/dist/docs/` (Next 16.5, Cach
   NextPractical, Quiz, SimFrame, Formula, CodeBlanks, EmptyState, panels/, sim/ (shared simulator controls)
 - `src/config/site.ts`: values the team must supply, and feature flags for unbuilt sections
 - `supabase/migrations`: schema, RLS, storage bucket. Server writes go through `src/app/actions/` (validate, verify the user and role)
+- `src/lib/viva/`: AI viva. `core` (rules, prompts), `engine` (one question's steps), providers behind `VivaModel`; tests use `fake`
 - `src/lib/data/`: cached public reads (`'use cache'` + `cacheTag`); admin actions call `updateTag`
 - `tests/unit`, `tests/e2e`, `tests/db`
 
