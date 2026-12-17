@@ -5,11 +5,16 @@ export const bose = (detail: string) => ({
   detail,
 });
 export const haykin = (detail: string) => ({ kind: "textbook" as const, label: 'Simon Haykin, "Communication Systems"', detail });
-export const linCostello = (detail: string) => ({
+export const sklar = (detail: string) => ({
   kind: "textbook" as const,
-  label: 'Shu Lin and Daniel J. Costello, "Error Control Coding"',
+  label: 'Bernard Sklar, "Digital Communications: Fundamentals and Applications"',
   detail,
 });
+export const nptelCoding = {
+  kind: "course" as const,
+  label: "NPTEL: Coding Theory, Dr. Andrew Thangaraj, IIT Madras",
+  href: "https://nptel.ac.in/courses/117106031",
+};
 export const nptel = {
   kind: "course" as const,
   label: "NPTEL: Information Theory, Coding and Cryptography, Prof. Ranjan Bose, IIT Delhi",

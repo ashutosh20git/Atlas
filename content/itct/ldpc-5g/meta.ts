@@ -1,4 +1,4 @@
-import { bose, linCostello, nptel } from "../refs";
+import { bose, nptel, nptelCoding } from "../refs";
 
 export default {
   subject: "itct",
@@ -25,8 +25,8 @@ export default {
       detail: "The specification that defines channel coding in 5G NR. Use the latest release for any figure you quote.",
       href: "https://portal.3gpp.org/desktopmodules/Specifications/SpecificationDetails.aspx?specificationId=3214",
     },
-    linCostello("Read the chapter on low-density parity-check codes."),
-    bose("Read the sections on LDPC codes and iterative decoding."),
+    nptelCoding,
+    bose("Read the sections on linear block codes and parity check matrices, which LDPC codes build on."),
     nptel,
   ],
 } as const;

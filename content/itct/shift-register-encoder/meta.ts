@@ -1,4 +1,4 @@
-import { bose, linCostello, nptel, octave } from "../refs";
+import { bose, sklar, nptel, octave } from "../refs";
 
 export default {
   subject: "itct",
@@ -21,7 +21,7 @@ export default {
   hasSimulation: true,
   references: [
     bose("Read cyclic codes, generator polynomials and encoder circuits."),
-    linCostello("Read the chapter on cyclic codes and their shift-register encoders."),
+    sklar("Read the sections on cyclic codes and their encoder circuits."),
     nptel,
     octave("For xor, fliplr and deconv used in the program."),
   ],

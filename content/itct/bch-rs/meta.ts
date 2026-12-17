@@ -1,4 +1,4 @@
-import { bose, linCostello, nptel, octave } from "../refs";
+import { bose, sklar, nptel, octave } from "../refs";
 
 export default {
   subject: "itct",
@@ -21,7 +21,7 @@ export default {
   hasSimulation: true,
   references: [
     bose("Read Galois fields, BCH codes and Reed-Solomon codes."),
-    linCostello("Read the chapters on BCH codes and Reed-Solomon codes, including Berlekamp's algorithm."),
+    sklar("Read the sections on BCH and Reed-Solomon codes."),
     nptel,
     octave("For containers.Map and xor used in the program."),
   ],

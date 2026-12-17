@@ -1,4 +1,4 @@
-import { bose, linCostello, nptel, octave } from "../refs";
+import { bose, sklar, nptel, octave } from "../refs";
 
 export default {
   subject: "itct",
@@ -21,7 +21,7 @@ export default {
   hasSimulation: true,
   references: [
     bose("Read linear block codes, the generator and parity check matrices, and syndrome decoding."),
-    linCostello("Read the chapter on linear block codes and the standard array."),
+    sklar("Read the chapter on channel coding: linear block codes and syndrome decoding."),
     nptel,
     octave("For eye, mod and find used in the program."),
   ],
