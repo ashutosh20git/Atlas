@@ -1,0 +1,43 @@
+export const aim =
+  "Generate Huffman and Shannon-Fano codes for a discrete memoryless source, and find the entropy, average code length, efficiency and redundancy of each.";
+
+export const commonErrors = [
+  "Using the natural log. Entropy in bits needs log2.",
+  "Probabilities that do not add up to 1. Check the sum before you run the program.",
+  "Comparing code words instead of average length. Different valid trees give different codes with the same L.",
+  "Forgetting to sort before Shannon-Fano. The split only works on probabilities in descending order.",
+  "Writing efficiency above 100%. L can never be smaller than H, so efficiency is at most 100%.",
+];
+
+## Theory
+
+A discrete memoryless source sends one symbol at a time, each independent of the last. If a symbol has probability p, receiving it gives **−log2 p bits** of information. Rare symbols carry more information than common ones.
+
+**Entropy H** is the average information per symbol. It is the smallest average number of bits per symbol that any lossless code can reach.
+
+A **prefix-free code** is one where no code word is the start of another. The receiver can then split the bit stream into symbols without any separators. Every prefix-free code can be drawn as a binary tree with each symbol at a leaf.
+
+**Huffman coding** builds the tree from the bottom. Take the two least likely nodes, join them under a new node whose weight is their sum, and repeat until one node is left. Label one branch of every join 0 and the other 1. No other symbol-by-symbol prefix code has a shorter average length, and H ≤ L < H + 1.
+
+**Shannon-Fano coding** builds the tree from the top. Sort symbols from most to least likely, split the list where the two parts have the closest totals, give one part 0 and the other 1, and repeat inside each part. It is simple but not always optimal: for counts 15, 7, 6, 6, 5 it gives L = 2.2821 against Huffman's 2.2308.
+
+**Efficiency** is H / L. It reaches exactly 100% only when every probability is a power of one half (1/2, 1/4, 1/8 and so on), because only then can each code length equal −log2 p, which must be a whole number.
+
+## Procedure
+
+1. Write down the symbols and their probabilities, or counts, given for your batch. Check that the probabilities add up to 1.
+2. Draw the Huffman tree by hand. Note which two nodes you join at each step.
+3. Read off each code word from the root to the leaf. Check that no code word starts another.
+4. Repeat with Shannon-Fano: sort, split, assign 0 and 1, and split again.
+5. Type the program below, fill in the blanks, enter your counts and run it.
+6. Compare the program's lengths, H, L and efficiency with your hand working. Your code words may differ from a friend's, but L must match.
+7. Fill the observation table and write a one-line conclusion saying which method gave the shorter average length, and why.
+
+## Observation table
+
+<ObservationTable
+  columns={["Symbol", "p", "−log2 p", "Huffman code", "Length", "Shannon-Fano code", "Length"]}
+  rows={5}
+/>
+
+Below the table, write H, L and efficiency for each method.
