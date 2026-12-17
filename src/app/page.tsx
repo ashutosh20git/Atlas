@@ -3,11 +3,12 @@ import { ExperimentTable } from "@/components/ExperimentTable";
 import { Main } from "@/components/AppShell";
 import { NextPractical } from "@/components/NextPractical";
 import { TopBar } from "@/components/TopBar";
-import { overviewSubjects, timetable } from "@/lib/content/overview";
+import { overviewSubjects } from "@/lib/content/overview";
+import { getSlots } from "@/lib/data/public";
 
-export default function OverviewPage() {
+export default async function OverviewPage() {
   const subjects = overviewSubjects();
-  const slots = timetable();
+  const slots = await getSlots();
   return (
     <>
       <TopBar crumbs={[]} />

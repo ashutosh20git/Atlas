@@ -22,6 +22,23 @@ To turn accounts on:
 3. In Supabase Auth, turn on email sign-in and add `<site>/auth/callback` to the redirect URLs.
 4. Schedule `public.purge_old_viva_text()` daily with pg_cron (see the migration).
 5. Make the first admin in the SQL editor: `update public.user_roles set role = 'admin' where user_id = '<id>';`
+   After that, admins set roles on `/admin`.
+
+## Timetable and library (`/admin`)
+
+With accounts on, admins edit the timetable on `/admin`: one practical at a time, or a CSV file
+with the header `batch,subject,experiment_slug,starts_at,ends_at`. Times like `2027-01-11 10:15`
+are India time; ISO times with an offset also work. Every row is checked before anything is saved,
+and a row for the same batch and experiment replaces the old one. Without accounts the overview
+uses `content/timetable.sample.ts`, labelled "Sample timetable".
+
+Reviewers and admins approve students' suggested resources and add their own. Each resource needs
+a source and a permission note. Files (PDF, PPTX or PNG, at most 20 MB) go straight from the browser
+to the private `resources` storage bucket with a one-time upload URL; the server checks the bytes
+before attaching a file, and downloads use 60-second signed links.
+
+Rate limits (sign-in emails, searches, suggestions) are kept in memory per server instance. A
+deployment with several instances should move them to a shared store.
 
 Tests for the database rules run on any local Postgres:
 

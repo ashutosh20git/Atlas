@@ -20,9 +20,9 @@ export const site = {
 
   /** Sections that are switched on. Nav items appear only for built sections, so there are no dead links. */
   features: {
-    library: false, // Phase 4
+    library: true,
     vivaPractice: false, // Phase 5
-    search: false, // Phase 4
+    search: true,
   },
 } as const;
 

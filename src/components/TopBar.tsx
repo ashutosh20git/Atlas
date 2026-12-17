@@ -33,6 +33,15 @@ export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
         ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-4">
+        {site.features.search ? (
+          <>
+            <form action="/search" role="search" className="hidden md:block">
+              <label htmlFor="top-search" className="sr-only">Search ATLAS</label>
+              <input id="top-search" name="q" type="search" placeholder="Search" maxLength={100} className="block min-h-11 w-48 rounded-sm border border-control px-3 lg:w-56" />
+            </form>
+            <Link href="/search" className="inline-flex min-h-11 items-center md:hidden">Search</Link>
+          </>
+        ) : null}
         <Today />
         <AccountLink />
       </div>

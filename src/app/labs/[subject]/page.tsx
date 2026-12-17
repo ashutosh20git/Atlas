@@ -5,7 +5,8 @@ import { Main, PageLoading } from "@/components/AppShell";
 import { ExperimentTable } from "@/components/ExperimentTable";
 import { TopBar } from "@/components/TopBar";
 import { getSubject, visibleSubjects } from "@/lib/content";
-import { overviewSubjects, timetable } from "@/lib/content/overview";
+import { overviewSubjects } from "@/lib/content/overview";
+import { getSlots } from "@/lib/data/public";
 
 export function generateStaticParams() {
   return visibleSubjects().map((s) => ({ subject: s.slug }));
@@ -38,13 +39,13 @@ async function SubjectContent({ params }: { params: PageProps<"/labs/[subject]">
           {s.theory.name}. Lab course {s.courseCode}, theory course {s.theory.code}.{s.tools ? ` Tools: ${s.tools}.` : ""}
         </p>
         <div className="mt-6">
-          <ExperimentTable subject={view} slots={timetable()} />
+          <ExperimentTable subject={view} slots={await getSlots()} />
         </div>
         <h2 className="mt-10 mb-3 text-lg font-semibold">Syllabus modules</h2>
         <dl className="max-w-[75ch] space-y-3">
           {s.modules.map((m) => (
             <div key={m.number}>
-              <dt className="font-semibold">
+              <dt id={`module-${m.number}`} className="scroll-mt-20 font-semibold">
                 Module {["I", "II", "III", "IV"][m.number - 1]}: {m.title}
               </dt>
               <dd className="text-muted">{m.topics}</dd>

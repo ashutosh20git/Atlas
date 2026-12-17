@@ -24,7 +24,8 @@ Before using a Next.js API, read `node_modules/next/dist/docs/` (Next 16.5, Cach
 - `src/components/`: AppShell, SideNav, BottomNav, Tabs, DataTable, Button, ReviewStatus,
   NextPractical, Quiz, SimFrame, Formula, CodeBlanks, EmptyState, panels/, sim/ (shared simulator controls)
 - `src/config/site.ts`: values the team must supply, and feature flags for unbuilt sections
-- `supabase/migrations`: schema and RLS. Server writes go through `src/app/actions/` (validate, verify the user)
+- `supabase/migrations`: schema, RLS, storage bucket. Server writes go through `src/app/actions/` (validate, verify the user and role)
+- `src/lib/data/`: cached public reads (`'use cache'` + `cacheTag`); admin actions call `updateTag`
 - `tests/unit`, `tests/e2e`, `tests/db`
 
 ## Content rules

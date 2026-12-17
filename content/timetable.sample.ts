@@ -1,5 +1,6 @@
 // SAMPLE TIMETABLE. Not the real schedule. The UI labels every date from this file
-// "Sample timetable". Replace with real rows (Phase 4 moves this to the database).
+// "Sample timetable". Used only when accounts are off; with Supabase connected the
+// timetable comes from the practical_slots table, edited on /admin.
 // Times are Asia/Kolkata (+05:30).
 
 export type Slot = {

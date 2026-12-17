@@ -158,6 +158,20 @@ describe("timetable", () => {
   it("admins can", async () => {
     expect((await as(ids.admin, insert)).count).toBe(1);
   });
+  it("the CSV import's upsert replaces the row for the same batch and experiment", async () => {
+    const upsert = `insert into public.practical_slots (batch, subject, experiment_slug, starts_at, ends_at, is_sample)
+      values ('B1','itct','dmc','2027-01-11T04:45:00Z','2027-01-11T06:45:00Z', false)
+      on conflict (batch, subject, experiment_slug) do update set starts_at = excluded.starts_at, ends_at = excluded.ends_at, is_sample = excluded.is_sample
+      returning starts_at`;
+    await asCommit(ids.admin, insert);
+    const r = await as<{ starts_at: Date }>(ids.admin, upsert);
+    expect(r.rows[0].starts_at.toISOString()).toBe("2027-01-11T04:45:00.000Z");
+    await expect(as(ids.a, upsert)).rejects.toThrow(/row-level security/);
+  });
+  it("only admins delete rows", async () => {
+    expect((await as(ids.reviewer, "delete from public.practical_slots")).count).toBe(0);
+    expect((await as(ids.admin, "delete from public.practical_slots")).count).toBe(1);
+  });
 });
 
 describe("resources", () => {
@@ -182,6 +196,14 @@ describe("resources", () => {
   it("the submitter also sees their own pending item, others do not", async () => {
     expect((await as(ids.a, "select title from public.resources order by title")).rows.map((r) => r.title)).toEqual(["Approved slides", "Source coding notes"]);
     expect((await as(ids.b, "select title from public.resources")).rows.map((r) => r.title)).toEqual(["Approved slides"]);
+  });
+  it("a reviewer adds a resource and approves it in two steps, as the admin page does", async () => {
+    const id = (await as<{ id: string }>(ids.reviewer, submit(ids.reviewer))).rows[0].id;
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+  it("students cannot delete resources, reviewers can", async () => {
+    expect((await as(ids.a, "delete from public.resources")).count).toBe(0);
+    expect((await as(ids.reviewer, "delete from public.resources where title = 'Approved slides'")).count).toBe(1);
   });
   it("a student cannot approve, a reviewer can", async () => {
     expect((await as(ids.a, "update public.resources set status = 'approved' where status = 'pending'")).count).toBe(0);

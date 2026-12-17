@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { site } from "@/config/site";
 import { hasPage } from "@/lib/content";
+import { clientKey, limits } from "@/lib/limits";
 import { mapToRows, mergeProgress, rowsToMap, type ProgressMap, type ProgressRow } from "@/lib/progress-core";
 import { safeNext } from "@/lib/safe-redirect";
 import { adminClient } from "@/lib/supabase/admin";
@@ -22,6 +23,7 @@ export type SignInState = { status: "idle" | "sent" | "error"; message?: string 
 export async function requestSignIn(_prev: SignInState, form: FormData): Promise<SignInState> {
   const sb = await serverClient();
   if (!sb) return { status: "error", message: "Accounts are not set up on this copy of ATLAS yet." };
+  if (!limits.signIn.check(await clientKey())) return { status: "error", message: "Too many sign-in emails. Wait a few minutes, then try again." };
   const parsed = Email.safeParse(form.get("email"));
   if (!parsed.success) return { status: "error", message: "Enter a valid email address, like name@example.com." };
   const email = parsed.data;

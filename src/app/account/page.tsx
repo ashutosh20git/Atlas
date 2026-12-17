@@ -8,16 +8,21 @@ import { DeleteAccountForm } from "@/components/DeleteAccountForm";
 import { EmptyState } from "@/components/EmptyState";
 import { TopBar } from "@/components/TopBar";
 import { accountsEnabled } from "@/lib/supabase/env";
-import { currentUser } from "@/lib/supabase/server";
+import { currentUserWithRole, isStaff } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Account" };
 
 async function AccountBody() {
-  const { user } = await currentUser();
+  const { user, role } = await currentUserWithRole();
   if (!user) redirect("/signin?next=/account");
   return (
     <div className="max-w-[70ch]">
       <p className="mt-2 text-muted">Signed in as {user.email}.</p>
+      {isStaff(role) ? (
+        <p className="mt-2">
+          You are {role === "admin" ? "an admin" : "a reviewer"}. <a href="/admin">Open the admin page</a>.
+        </p>
+      ) : null}
       <h2 className="mt-8 text-lg font-semibold">Batch</h2>
       <p className="mt-1 mb-3 text-muted">Your batch decides which practical dates you see.</p>
       <BatchPicker />
