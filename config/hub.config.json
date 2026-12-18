@@ -1,0 +1,1359 @@
+{
+  "meta": {
+    "name": "ATLAS Hub",
+    "version": "0.3.0",
+    "status": "draft",
+    "agreed": "2026-12-18",
+    "phase1": "assignments, entc only",
+    "phase2": "videos",
+    "numbers": "All limits, sizes and timings are starting values. null means not decided yet; see openQuestions."
+  },
+  "rbac": {
+    "roles": {
+      "guest": {
+        "auth": "none",
+        "identity": "guest_id cookie (created on first vote)"
+      },
+      "student": {
+        "auth": "college email, verified",
+        "requires": {
+          "profile.state": "active"
+        }
+      },
+      "maintainer": {
+        "auth": "college email, verified",
+        "requires": {
+          "profile.state": "active",
+          "profile.role": "maintainer"
+        }
+      }
+    },
+    "stateOverrides": {
+      "suspended": "guest permissions until suspended_until",
+      "banned": "no sign-in; guest permissions only"
+    },
+    "permissions": {
+      "guest": {
+        "branch": [
+          "read"
+        ],
+        "subject": [
+          "read"
+        ],
+        "post": [
+          "read",
+          "vote",
+          "share"
+        ],
+        "post_file": [
+          "view"
+        ],
+        "reply": [
+          "read"
+        ],
+        "profile": [
+          "read"
+        ],
+        "search": [
+          "use"
+        ],
+        "video": [
+          "read",
+          "watch",
+          "share"
+        ],
+        "playlist": [
+          "read"
+        ]
+      },
+      "student": {
+        "branch": [
+          "read"
+        ],
+        "subject": [
+          "read",
+          "follow:own",
+          "unfollow:own"
+        ],
+        "post": [
+          "read",
+          "vote",
+          "share",
+          "create",
+          "update:own",
+          "delete:own",
+          "report"
+        ],
+        "post_file": [
+          "view",
+          "upload:own",
+          "delete:own"
+        ],
+        "reply": [
+          "read",
+          "create",
+          "update:own",
+          "delete:own",
+          "report"
+        ],
+        "profile": [
+          "read",
+          "update:own",
+          "delete:own",
+          "export:own"
+        ],
+        "notification": [
+          "read:own",
+          "update:own"
+        ],
+        "report": [
+          "create",
+          "read:own"
+        ],
+        "appeal": [
+          "create:own"
+        ],
+        "search": [
+          "use"
+        ],
+        "video": [
+          "read",
+          "watch",
+          "share",
+          "upload:own",
+          "update:own",
+          "delete:own",
+          "report"
+        ],
+        "playlist": [
+          "read"
+        ]
+      },
+      "maintainer": {
+        "branch": [
+          "read",
+          "create",
+          "update"
+        ],
+        "subject": [
+          "read",
+          "follow:own",
+          "unfollow:own",
+          "create",
+          "update"
+        ],
+        "post": [
+          "read",
+          "vote",
+          "share",
+          "create",
+          "update:own",
+          "delete:own",
+          "report",
+          "read:any_status",
+          "hide",
+          "restore",
+          "remove"
+        ],
+        "post_file": [
+          "view",
+          "upload:own",
+          "delete:own",
+          "delete:any"
+        ],
+        "reply": [
+          "read",
+          "create",
+          "update:own",
+          "delete:own",
+          "report",
+          "remove"
+        ],
+        "profile": [
+          "read",
+          "update:own",
+          "delete:own",
+          "export:own",
+          "warn",
+          "suspend",
+          "ban",
+          "unban"
+        ],
+        "notification": [
+          "read:own",
+          "update:own"
+        ],
+        "report": [
+          "create",
+          "read:own",
+          "read:any",
+          "resolve"
+        ],
+        "appeal": [
+          "create:own",
+          "read:any",
+          "resolve"
+        ],
+        "search": [
+          "use"
+        ],
+        "video": [
+          "read",
+          "watch",
+          "share",
+          "upload:own",
+          "update:own",
+          "delete:own",
+          "report",
+          "curate",
+          "hide",
+          "remove"
+        ],
+        "playlist": [
+          "read",
+          "create",
+          "update",
+          "delete"
+        ],
+        "audit_log": [
+          "read"
+        ]
+      }
+    },
+    "conditions": {
+      ":own": "row owner = current user",
+      "post.read": "status = live, or owner, or maintainer",
+      "post_file.view": "parent post readable and scan = clean",
+      "reply.read": "status = live",
+      "reply.update:own": "within 15 minutes of created_at",
+      "post.vote (guest)": "one per post per guest_id, rate limited per ip",
+      "post.vote (student)": "one per post per user",
+      "profile.update:own": "cannot change role or state"
+    },
+    "enforcement": "Postgres row-level security generated from these permissions; server actions re-check role and state before every write."
+  },
+  "dataModel": {
+    "enums": {
+      "role": [
+        "student",
+        "maintainer"
+      ],
+      "accountState": [
+        "active",
+        "suspended",
+        "banned"
+      ],
+      "postKind": [
+        "assignment",
+        "lab-file",
+        "notes",
+        "project-report"
+      ],
+      "postStatus": [
+        "live",
+        "hidden",
+        "removed",
+        "deleted"
+      ],
+      "replyStatus": [
+        "live",
+        "removed"
+      ],
+      "scanStatus": [
+        "pending",
+        "clean",
+        "infected",
+        "error"
+      ],
+      "voteValue": [
+        -1,
+        1
+      ],
+      "postSort": [
+        "hot",
+        "top",
+        "new",
+        "discussed"
+      ],
+      "reportTarget": [
+        "post",
+        "reply",
+        "user",
+        "video"
+      ],
+      "reportReason": [
+        "copyright",
+        "academic-integrity",
+        "personal-info",
+        "spam",
+        "wrong-subject",
+        "inappropriate",
+        "other"
+      ],
+      "reportStatus": [
+        "open",
+        "actioned",
+        "dismissed"
+      ],
+      "appealStatus": [
+        "open",
+        "upheld",
+        "reversed"
+      ],
+      "moderationAction": [
+        "hide",
+        "restore",
+        "remove",
+        "warn",
+        "suspend",
+        "ban",
+        "unban"
+      ],
+      "notificationType": [
+        "new-post",
+        "reply",
+        "post-hidden",
+        "post-removed",
+        "report-update",
+        "appeal-update",
+        "account"
+      ],
+      "videoSource": [
+        "youtube",
+        "upload"
+      ],
+      "videoStatus": [
+        "uploading",
+        "processing",
+        "ready",
+        "failed",
+        "hidden",
+        "removed"
+      ],
+      "rendition": [
+        "1080p",
+        "720p",
+        "480p",
+        "360p"
+      ],
+      "playlistVisibility": [
+        "public",
+        "unlisted"
+      ],
+      "piiPattern": [
+        "phone",
+        "email",
+        "roll-number"
+      ]
+    },
+    "entities": {
+      "branches": {
+        "id": "text pk",
+        "name": "text",
+        "active": "boolean"
+      },
+      "subjects": {
+        "id": "text pk",
+        "branch_id": "fk branches",
+        "semester": "int 1..8",
+        "code": "text",
+        "name": "text",
+        "active": "boolean"
+      },
+      "profiles": {
+        "id": "uuid pk (auth user id)",
+        "display_name": "text 2..40",
+        "branch_id": "fk branches",
+        "year": "int 1..4",
+        "bio": "text 0..300 null",
+        "role": "enum role",
+        "state": "enum accountState",
+        "suspended_until": "timestamptz null",
+        "created_at": "timestamptz",
+        "deleted_at": "timestamptz null"
+      },
+      "posts": {
+        "id": "uuid pk",
+        "uploader_id": "fk profiles null",
+        "branch_id": "fk branches",
+        "subject_id": "fk subjects",
+        "semester": "int 1..8",
+        "kind": "enum postKind",
+        "academic_year": "text (yyyy-yy)",
+        "title": "text 3..120",
+        "description": "text 0..5000",
+        "status": "enum postStatus",
+        "declaration_accepted_at": "timestamptz",
+        "up_count": "int",
+        "down_count": "int",
+        "score": "int (up - down)",
+        "reply_count": "int",
+        "hot_rank": "float",
+        "search": "tsvector",
+        "created_at": "timestamptz",
+        "updated_at": "timestamptz"
+      },
+      "post_files": {
+        "id": "uuid pk",
+        "post_id": "fk posts",
+        "original_name": "text",
+        "mime": "text",
+        "bytes": "bigint",
+        "sha256": "text",
+        "storage_key": "text",
+        "preview_key": "text null",
+        "page_count": "int null",
+        "scan": "enum scanStatus",
+        "pii_flags": "enum piiPattern[]",
+        "text_content": "text null",
+        "created_at": "timestamptz"
+      },
+      "replies": {
+        "id": "uuid pk",
+        "post_id": "fk posts",
+        "parent_id": "fk replies null",
+        "author_id": "fk profiles null",
+        "body": "text 1..2000",
+        "status": "enum replyStatus",
+        "created_at": "timestamptz",
+        "edited_at": "timestamptz null"
+      },
+      "votes": {
+        "post_id": "fk posts",
+        "user_id": "fk profiles",
+        "value": "enum voteValue",
+        "created_at": "timestamptz",
+        "pk": [
+          "post_id",
+          "user_id"
+        ]
+      },
+      "guest_votes": {
+        "post_id": "fk posts",
+        "guest_id": "uuid",
+        "ip_hash": "text",
+        "value": "enum voteValue",
+        "created_at": "timestamptz",
+        "pk": [
+          "post_id",
+          "guest_id"
+        ]
+      },
+      "follows": {
+        "user_id": "fk profiles",
+        "subject_id": "fk subjects",
+        "created_at": "timestamptz",
+        "pk": [
+          "user_id",
+          "subject_id"
+        ]
+      },
+      "notifications": {
+        "id": "uuid pk",
+        "user_id": "fk profiles",
+        "type": "enum notificationType",
+        "payload": "jsonb",
+        "read_at": "timestamptz null",
+        "created_at": "timestamptz"
+      },
+      "reports": {
+        "id": "uuid pk",
+        "reporter_id": "fk profiles",
+        "target_type": "enum reportTarget",
+        "target_id": "uuid",
+        "reason": "enum reportReason",
+        "detail": "text 0..1000 null",
+        "status": "enum reportStatus",
+        "resolved_by": "fk profiles null",
+        "resolved_at": "timestamptz null",
+        "created_at": "timestamptz",
+        "unique": [
+          "reporter_id",
+          "target_type",
+          "target_id"
+        ]
+      },
+      "moderation_actions": {
+        "id": "uuid pk",
+        "actor_id": "fk profiles",
+        "action": "enum moderationAction",
+        "target_type": "enum reportTarget",
+        "target_id": "uuid",
+        "reason": "text",
+        "until": "timestamptz null",
+        "created_at": "timestamptz"
+      },
+      "appeals": {
+        "id": "uuid pk",
+        "action_id": "fk moderation_actions",
+        "user_id": "fk profiles",
+        "note": "text 1..1000",
+        "status": "enum appealStatus",
+        "resolved_by": "fk profiles null",
+        "created_at": "timestamptz",
+        "unique": [
+          "action_id"
+        ]
+      },
+      "audit_log": {
+        "id": "bigserial pk",
+        "actor_id": "fk profiles null",
+        "action": "text",
+        "target_type": "text",
+        "target_id": "text",
+        "meta": "jsonb",
+        "at": "timestamptz",
+        "mode": "insert only"
+      },
+      "videos": {
+        "id": "text pk (short id)",
+        "source": "enum videoSource",
+        "youtube_id": "text null",
+        "uploader_id": "fk profiles null",
+        "subject_id": "fk subjects",
+        "module": "int 1..4 null",
+        "title": "text 3..120",
+        "description": "text 0..5000",
+        "status": "enum videoStatus",
+        "duration_s": "int null",
+        "source_key": "text null",
+        "manifest_key": "text null",
+        "poster_key": "text null",
+        "captions_key": "text null",
+        "created_at": "timestamptz",
+        "phase": 2
+      },
+      "video_renditions": {
+        "video_id": "fk videos",
+        "name": "enum rendition",
+        "width": "int",
+        "height": "int",
+        "kbps": "int",
+        "pk": [
+          "video_id",
+          "name"
+        ],
+        "phase": 2
+      },
+      "playlists": {
+        "slug": "text pk",
+        "owner_id": "fk profiles",
+        "title": "text 3..120",
+        "video_ids": "text[] (ordered)",
+        "visibility": "enum playlistVisibility",
+        "phase": 2
+      },
+      "upload_sessions": {
+        "id": "uuid pk",
+        "user_id": "fk profiles",
+        "target": "post_file | video",
+        "protocol": "tus",
+        "bytes_total": "bigint",
+        "bytes_received": "bigint",
+        "storage_key": "text",
+        "expires_at": "timestamptz",
+        "phase": 2
+      }
+    },
+    "indexes": [
+      "posts (subject_id, status, hot_rank desc)",
+      "posts (subject_id, status, created_at desc)",
+      "posts (branch_id, semester, status)",
+      "posts using gin (search)",
+      "post_files (sha256)",
+      "replies (post_id, created_at)",
+      "notifications (user_id, read_at, created_at desc)",
+      "reports (status, created_at)",
+      "guest_votes (ip_hash, created_at)",
+      "videos (subject_id, status, created_at desc)"
+    ],
+    "stateMachines": {
+      "post": {
+        "initial": "live",
+        "transitions": [
+          {
+            "from": "live",
+            "to": "hidden",
+            "by": [
+              "maintainer",
+              "system:report-threshold"
+            ]
+          },
+          {
+            "from": "hidden",
+            "to": "live",
+            "by": [
+              "maintainer"
+            ]
+          },
+          {
+            "from": [
+              "live",
+              "hidden"
+            ],
+            "to": "removed",
+            "by": [
+              "maintainer"
+            ]
+          },
+          {
+            "from": [
+              "live",
+              "hidden"
+            ],
+            "to": "deleted",
+            "by": [
+              "owner"
+            ],
+            "effect": "files purged; post and thread hidden from everyone"
+          }
+        ]
+      },
+      "postFile": {
+        "initial": "pending",
+        "transitions": [
+          {
+            "from": "pending",
+            "to": "clean",
+            "by": [
+              "system:scan"
+            ]
+          },
+          {
+            "from": "pending",
+            "to": "infected",
+            "by": [
+              "system:scan"
+            ],
+            "effect": "delete object"
+          },
+          {
+            "from": "pending",
+            "to": "error",
+            "by": [
+              "system:scan"
+            ],
+            "effect": "retry 3 times"
+          }
+        ]
+      },
+      "account": {
+        "initial": "active",
+        "transitions": [
+          {
+            "from": "active",
+            "to": "suspended",
+            "by": [
+              "maintainer"
+            ],
+            "requires": [
+              "reason",
+              "until"
+            ]
+          },
+          {
+            "from": "suspended",
+            "to": "active",
+            "by": [
+              "system:until-passed",
+              "maintainer"
+            ]
+          },
+          {
+            "from": [
+              "active",
+              "suspended"
+            ],
+            "to": "banned",
+            "by": [
+              "maintainer"
+            ],
+            "requires": [
+              "reason"
+            ]
+          },
+          {
+            "from": "banned",
+            "to": "active",
+            "by": [
+              "maintainer"
+            ]
+          }
+        ]
+      },
+      "video": {
+        "initial": "uploading",
+        "transitions": [
+          {
+            "from": "uploading",
+            "to": "processing",
+            "by": [
+              "system:upload-complete"
+            ]
+          },
+          {
+            "from": "processing",
+            "to": "ready",
+            "by": [
+              "system:transcode-done"
+            ]
+          },
+          {
+            "from": "processing",
+            "to": "failed",
+            "by": [
+              "system:transcode-error"
+            ]
+          },
+          {
+            "from": "ready",
+            "to": "hidden",
+            "by": [
+              "maintainer",
+              "system:report-threshold"
+            ]
+          },
+          {
+            "from": [
+              "ready",
+              "hidden"
+            ],
+            "to": "removed",
+            "by": [
+              "maintainer"
+            ]
+          }
+        ],
+        "phase": 2
+      }
+    },
+    "rules": {
+      "publishing": "live",
+      "duplicates": "allowed",
+      "hiddenAfterDistinctReports": 3,
+      "appealsPerAction": 1,
+      "replyEditWindowMinutes": 15,
+      "replyNestingDepth": 1,
+      "replyAttachments": false,
+      "linksInRepliesMinAccountAgeDays": 3,
+      "removedFilesPurgeDays": 30,
+      "accountDeletion": {
+        "files": "delete",
+        "posts": "keep, uploader_id = null",
+        "replies": "keep, author_id = null",
+        "votes": "delete",
+        "follows": "delete",
+        "notifications": "delete",
+        "auditLog": "keep, actor pseudonymised",
+        "completeWithinDays": 7
+      },
+      "guestVoteOnLogin": "move to account; account vote wins on conflict",
+      "defaultFollows": "subjects matching profile branch_id and current semester",
+      "notifyOn": [
+        "new post in followed subject",
+        "reply in a thread the user posted in",
+        "moderation action on own content",
+        "report or appeal resolved"
+      ],
+      "suspendedAccess": "guest",
+      "videoOrganisation": "by subject and playlist, not by branch"
+    },
+    "limits": {
+      "post": {
+        "filesMin": 1,
+        "filesMax": 5,
+        "fileMaxMB": 25,
+        "fileTypes": {
+          "pdf": "application/pdf",
+          "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "png": "image/png",
+          "jpg": "image/jpeg",
+          "zip": "application/zip"
+        },
+        "storagePerStudentMB": 500
+      },
+      "rate": {
+        "student": {
+          "uploadsPerHour": 5,
+          "uploadsPerDay": 10,
+          "repliesPerMinute": 5,
+          "repliesPerDay": 100,
+          "votesPerMinute": 30,
+          "reportsPerDay": 20
+        },
+        "newAccount": {
+          "hours": 24,
+          "uploadsPerDay": 3,
+          "repliesPerDay": 20
+        },
+        "ip": {
+          "guestVotesPerHour": 60,
+          "signInCodesPerHour": 5,
+          "fileViewsPerMinute": 30
+        }
+      },
+      "signIn": {
+        "codeDigits": 6,
+        "codeTtlMinutes": 10,
+        "codeMaxTries": 5
+      },
+      "guestIdTtlDays": 180,
+      "signedUrlTtlSeconds": 300,
+      "pageSize": 25,
+      "video": {
+        "maxMinutes": 60,
+        "maxGB": 2,
+        "uploadsPerDay": 3,
+        "containers": [
+          "mp4",
+          "mov",
+          "webm",
+          "mkv"
+        ],
+        "tusPartMB": 8,
+        "phase": 2
+      }
+    },
+    "ranking": {
+      "hot": "sign(score) * log10(max(abs(score), 1)) + epoch_hours(created_at) / 12.5",
+      "top": "wilson_lower_bound(up_count, up_count + down_count, z = 1.96)",
+      "new": "created_at desc",
+      "discussed": "reply_count desc, created_at desc",
+      "default": "hot",
+      "guestVoteWeight": 1.0
+    },
+    "search": {
+      "engine": "postgres full-text",
+      "weights": {
+        "A": [
+          "posts.title"
+        ],
+        "B": [
+          "posts.description",
+          "subjects.name"
+        ],
+        "C": [
+          "post_files.text_content"
+        ]
+      },
+      "filters": [
+        "branch_id",
+        "semester",
+        "subject_id",
+        "kind",
+        "academic_year"
+      ],
+      "visibility": "post.read rule"
+    },
+    "fileProcessing": {
+      "steps": [
+        "issue one-time upload url",
+        "upload to quarantine bucket",
+        "sniff type from bytes",
+        "virus scan",
+        "sha256",
+        "convert docx/pptx to pdf",
+        "extract text",
+        "pii scan",
+        "move to private bucket",
+        "scan = clean"
+      ],
+      "buckets": {
+        "quarantine": "quarantine/{post_id}/{file_id}",
+        "private": "private/{post_id}/{file_id}",
+        "preview": "private/{post_id}/{file_id}.pdf"
+      },
+      "zip": "list entries only",
+      "piiOnMatch": "warn uploader, do not block",
+      "rawFileCdnCache": false
+    },
+    "videoPipeline": {
+      "upload": {
+        "protocol": "tus",
+        "resume": "from last stored byte",
+        "target": "object storage direct"
+      },
+      "steps": [
+        "probe",
+        "format and virus check",
+        "transcode",
+        "package hls",
+        "poster",
+        "ready"
+      ],
+      "delivery": "hls",
+      "ladder": [
+        {
+          "name": "1080p",
+          "width": 1920,
+          "height": 1080,
+          "kbps": 2500
+        },
+        {
+          "name": "720p",
+          "width": 1280,
+          "height": 720,
+          "kbps": 1500
+        },
+        {
+          "name": "480p",
+          "width": 854,
+          "height": 480,
+          "kbps": 800
+        },
+        {
+          "name": "360p",
+          "width": 640,
+          "height": 360,
+          "kbps": 500
+        }
+      ],
+      "upscale": false,
+      "download": false,
+      "buckets": {
+        "source": "uploads/{video_id}/source.{ext}",
+        "stream": "stream/{video_id}/master.m3u8"
+      },
+      "phase": 2
+    },
+    "retention": {
+      "logsDays": null,
+      "ipHashDays": null,
+      "removedFilesDays": 30,
+      "backupsDays": 30,
+      "deletedAccountDays": 7
+    },
+    "seed": {
+      "branches": [
+        {
+          "id": "entc",
+          "name": "Electronics and Telecommunication",
+          "active": true
+        },
+        {
+          "id": "comp",
+          "name": "Computer Engineering",
+          "active": false
+        },
+        {
+          "id": "it",
+          "name": "Information Technology",
+          "active": false
+        },
+        {
+          "id": "aids",
+          "name": "Artificial Intelligence and Data Science",
+          "active": false
+        }
+      ],
+      "subjects": "content/library.ts (entc, semester 6)",
+      "allowedEmailDomains": null
+    }
+  },
+  "uiModel": {
+    "theme": "ATLAS design rules (CLAUDE.md, guide section 5): tokens, Source Sans 3, accent #1b4b8f, no card grids, no badges",
+    "nav": [
+      {
+        "id": "hub",
+        "label": "Hub",
+        "href": "/hub",
+        "visibleTo": "guest"
+      },
+      {
+        "id": "upload",
+        "label": "Upload",
+        "href": "/hub/upload",
+        "visibleTo": "student"
+      },
+      {
+        "id": "notifications",
+        "label": "Notifications",
+        "href": "/notifications",
+        "visibleTo": "student",
+        "count": "unread"
+      },
+      {
+        "id": "videos",
+        "label": "Videos",
+        "href": "/videos",
+        "visibleTo": "guest",
+        "phase": 2
+      },
+      {
+        "id": "moderation",
+        "label": "Reports",
+        "href": "/admin/reports",
+        "visibleTo": "maintainer",
+        "count": "open reports"
+      },
+      {
+        "id": "settings",
+        "label": "Settings",
+        "href": "/settings",
+        "visibleTo": "student"
+      },
+      {
+        "id": "signin",
+        "label": "Sign in",
+        "href": "/signin",
+        "visibleTo": "guest only"
+      }
+    ],
+    "routes": [
+      {
+        "path": "/hub",
+        "page": "Branches, then semesters",
+        "guard": "guest"
+      },
+      {
+        "path": "/hub/:branch/:semester",
+        "page": "Subjects with post counts",
+        "guard": "guest"
+      },
+      {
+        "path": "/hub/:branch/:semester/:subject",
+        "page": "Post list with sort and filters",
+        "guard": "guest"
+      },
+      {
+        "path": "/hub/post/:id",
+        "page": "Post: files viewer, votes, thread",
+        "guard": "guest"
+      },
+      {
+        "path": "/hub/upload",
+        "page": "Upload form",
+        "guard": "student"
+      },
+      {
+        "path": "/u/:displayName",
+        "page": "Public profile",
+        "guard": "guest"
+      },
+      {
+        "path": "/notifications",
+        "page": "Notifications",
+        "guard": "student"
+      },
+      {
+        "path": "/settings",
+        "page": "Profile, follows, export, delete account",
+        "guard": "student"
+      },
+      {
+        "path": "/signin",
+        "page": "Email code sign-in",
+        "guard": "guest"
+      },
+      {
+        "path": "/search",
+        "page": "Search with filters",
+        "guard": "guest"
+      },
+      {
+        "path": "/guidelines",
+        "page": "Guidelines",
+        "guard": "guest"
+      },
+      {
+        "path": "/terms",
+        "page": "Terms",
+        "guard": "guest"
+      },
+      {
+        "path": "/privacy",
+        "page": "Privacy notice",
+        "guard": "guest"
+      },
+      {
+        "path": "/grievance",
+        "page": "Grievance officer and takedown form",
+        "guard": "guest"
+      },
+      {
+        "path": "/admin/reports",
+        "page": "Report queue",
+        "guard": "maintainer"
+      },
+      {
+        "path": "/admin/appeals",
+        "page": "Appeals",
+        "guard": "maintainer"
+      },
+      {
+        "path": "/admin/users",
+        "page": "Users: warn, suspend, ban",
+        "guard": "maintainer"
+      },
+      {
+        "path": "/admin/subjects",
+        "page": "Branches and subjects",
+        "guard": "maintainer"
+      },
+      {
+        "path": "/admin/audit",
+        "page": "Audit log",
+        "guard": "maintainer"
+      },
+      {
+        "path": "/videos",
+        "page": "Videos by subject",
+        "guard": "guest",
+        "phase": 2
+      },
+      {
+        "path": "/videos/:id",
+        "page": "Player",
+        "guard": "guest",
+        "phase": 2
+      },
+      {
+        "path": "/playlists/:slug",
+        "page": "Playlist",
+        "guard": "guest",
+        "phase": 2
+      },
+      {
+        "path": "/videos/upload",
+        "page": "Video upload",
+        "guard": "student",
+        "phase": 2
+      }
+    ],
+    "guards": {
+      "student": "not signed in: go to /signin?next=<path>; suspended: show the suspension notice",
+      "maintainer": "otherwise a 403 page"
+    },
+    "labels": {
+      "postKind": {
+        "assignment": "Assignment",
+        "lab-file": "Lab file",
+        "notes": "Notes",
+        "project-report": "Project report"
+      },
+      "postSort": {
+        "hot": "Best",
+        "top": "Top",
+        "new": "Newest",
+        "discussed": "Most discussed"
+      },
+      "postStatus": {
+        "live": "Live",
+        "hidden": "Hidden while we check",
+        "removed": "Removed",
+        "deleted": "Deleted by uploader"
+      },
+      "reportReason": {
+        "copyright": "Copyright",
+        "academic-integrity": "Answers to a current assignment",
+        "personal-info": "Personal information",
+        "spam": "Spam",
+        "wrong-subject": "Wrong subject",
+        "inappropriate": "Inappropriate",
+        "other": "Other"
+      },
+      "moderationAction": {
+        "hide": "Hidden",
+        "restore": "Restored",
+        "remove": "Removed",
+        "warn": "Warning",
+        "suspend": "Suspended",
+        "ban": "Banned",
+        "unban": "Unbanned"
+      },
+      "accountState": {
+        "active": "Active",
+        "suspended": "Suspended",
+        "banned": "Banned"
+      },
+      "videoStatus": {
+        "uploading": "Uploading",
+        "processing": "Processing, you can leave this page",
+        "ready": "Ready",
+        "failed": "Failed, try again",
+        "hidden": "Hidden while we check",
+        "removed": "Removed"
+      },
+      "filters": {
+        "branch": "Branch",
+        "semester": "Semester",
+        "subject": "Subject",
+        "kind": "Type",
+        "academic_year": "Academic year"
+      }
+    },
+    "components": {
+      "postRow": "Title, type, subject, uploader display name, date, score, reply count. No download action.",
+      "voteControl": "Up and down buttons with text labels and the score; shows your vote as pressed, not by colour alone",
+      "fileViewer": "In-browser pages from the PDF preview, page navigation, zoom, no download button, share link button",
+      "thread": "Replies under the post, one level of nesting, newest last, report and delete-own actions",
+      "duplicateHint": "'{n} other uploads for this assignment' linking to the list filtered to the same subject and title",
+      "uploadForm": "Branch, semester, subject, type, academic year, title, description, files (1 to 5), declaration checkbox; personal-data warning before posting",
+      "notificationList": "Newest first, unread in bold with an 'Unread' label, mark all read",
+      "reportDialog": "Reason (required), detail (optional)",
+      "moderationPanel": "Target preview, all reports for it, actions with required reason, history",
+      "videoPlayer": "HLS player: quality menu, speed, captions, share link, no download button (phase 2)"
+    },
+    "copy": {
+      "declaration": "This is my own work, or I have the right to share it, and it follows the guidelines.",
+      "piiWarning": "This file seems to contain personal information ({types}). Remove it before posting if it is not yours to share.",
+      "emptySubject": "No uploads for this subject yet.",
+      "emptyNotifications": "No notifications.",
+      "emptySearch": "Nothing matches. Try fewer words or another subject.",
+      "hiddenPost": "This post is hidden while a maintainer checks a report.",
+      "removedPost": "This post was removed: {reason}.",
+      "suspended": "Your account is read-only until {date}: {reason}.",
+      "signInToReply": "Sign in with your college email to reply.",
+      "signInToUpload": "Sign in with your college email to upload.",
+      "wrongEmailDomain": "Use your college email ({domains}).",
+      "rateLimited": "Too many requests. Try again in a minute.",
+      "forbidden": "You don't have access to this.",
+      "notFound": "Page not found.",
+      "error": "Something went wrong ({message})."
+    },
+    "notificationText": {
+      "new-post": "New {kind} in {subject}: {title}",
+      "reply": "{name} replied to {title}",
+      "post-hidden": "Your post {title} is hidden while we check a report",
+      "post-removed": "Your post {title} was removed: {reason}",
+      "report-update": "Your report on {title} was {status}",
+      "appeal-update": "Your appeal on {title} was {status}",
+      "account": "{message}"
+    },
+    "policyPages": {
+      "guidelines": [
+        "Share your own work, or work you have the right to share.",
+        "Do not post answers to assignments that are currently set and not yet due.",
+        "No personal information about anyone.",
+        "No copyrighted textbook scans or paid material.",
+        "Be respectful in threads."
+      ],
+      "privacyLists": [
+        "what is collected",
+        "why",
+        "how long it is kept",
+        "who can see it",
+        "how to export or delete it",
+        "who to contact"
+      ],
+      "grievance": "Grievance officer name and contact (from env), takedown form, response times per IT Rules 2021"
+    },
+    "accessibility": {
+      "standard": "WCAG 2.2 AA",
+      "rules": [
+        "full keyboard use with visible focus",
+        "labels on every control",
+        "touch targets at least 44px",
+        "never colour alone for votes, status, right or wrong",
+        "works at 360px with no sideways scroll",
+        "respects reduced motion"
+      ],
+      "testing": "axe in end-to-end tests, one manual screen-reader pass before launch"
+    },
+    "performance": {
+      "phone4GUsableSeconds": 3,
+      "fileViewerFirstPageSeconds": 2,
+      "listCacheSeconds": 60
+    }
+  },
+  "system": {
+    "app": "Next.js (this repo)",
+    "auth": "Supabase Auth, email one-time code",
+    "database": null,
+    "fileStorage": null,
+    "appHosting": null,
+    "videoHosting": null,
+    "virusScanner": null,
+    "botCheck": null,
+    "errorTracking": null,
+    "logs": {
+      "kinds": [
+        "access",
+        "audit",
+        "upload"
+      ],
+      "format": "parquet, daily files in object storage",
+      "query": "duckdb"
+    },
+    "analytics": {
+      "trackers": "none",
+      "counts": [
+        "post views per day (deduplicated)",
+        "votes and replies per post",
+        "weekly active users",
+        "uploads per subject per week"
+      ],
+      "storage": "daily totals in parquet"
+    },
+    "environments": [
+      "local",
+      "staging",
+      "production"
+    ],
+    "secrets": "env vars; .env.example holds names only",
+    "backups": {
+      "database": "daily",
+      "files": "second copy in another bucket or region",
+      "restoreTest": "monthly into staging"
+    },
+    "monitoring": {
+      "uptimeCheckMinutes": 5,
+      "alerts": [
+        "site down",
+        "error spike",
+        "storage over 80% of budget",
+        "virus found",
+        "report older than 48 hours"
+      ]
+    },
+    "budget": {
+      "monthlyCap": null,
+      "watch": [
+        "file storage",
+        "bandwidth",
+        "database size",
+        "video storage and transcoding"
+      ]
+    },
+    "ci": {
+      "checks": [
+        "lint",
+        "typecheck",
+        "unit",
+        "database access-rule tests",
+        "end-to-end"
+      ],
+      "deploy": {
+        "dev": "staging",
+        "main": "production"
+      }
+    },
+    "law": [
+      "IT Rules 2021 (grievance officer, takedown)",
+      "DPDP Act 2023 (privacy notice, retention, export and delete)"
+    ],
+    "git": {
+      "working": "dev",
+      "tasks": "task/<what-was-done>",
+      "release": "dev into main when the team agrees",
+      "thisFile": "preview branch until agreed"
+    }
+  },
+  "openQuestions": [
+    "Which other branches launch after E&TC, and when?",
+    "PICT student email domain(s) to allow",
+    "Roll-number format for the personal-data check",
+    "Hide current-semester posts until a set date, or not?",
+    "Who is the grievance officer?",
+    "Database, file storage and app hosting, and the monthly budget",
+    "Virus scanner: ClamAV worker or the storage provider's",
+    "Bot check for guest votes: Turnstile or similar",
+    "Error tracking service",
+    "Expected users at launch and after one semester",
+    "How long to keep logs and IP hashes",
+    "How fast maintainers aim to handle reports",
+    "Do uploaded videos need a maintainer check before going live?",
+    "Who pays for video storage and bandwidth?"
+  ]
+}
