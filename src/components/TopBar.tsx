@@ -8,9 +8,9 @@ export type Crumb = { label: string; href?: string };
 /** Desktop: breadcrumb. Phone: ATLAS on the left, breadcrumb under it, today's date on the right. */
 export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
   return (
-    <header className="flex min-h-14 items-center justify-between gap-4 border-b border-line px-4 py-2 sm:px-6 lg:min-h-[70px] lg:px-9">
+    <header className="flex min-h-14 items-start justify-between gap-4 border-b border-line px-4 py-2 sm:px-6 lg:min-h-[70px] lg:items-center lg:px-9">
       <div className="min-w-0">
-        <Link href="/" className="block text-lg font-semibold text-ink no-underline lg:hidden">
+        <Link href="/" className="flex min-h-11 items-center text-lg font-semibold text-ink no-underline lg:hidden">
           {site.name}
         </Link>
         {crumbs.length > 0 ? (
@@ -32,7 +32,7 @@ export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
           </nav>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-4">
+      <div className="flex min-h-11 shrink-0 items-center gap-4">
         {site.features.search ? (
           <>
             <form action="/search" role="search" className="hidden md:block">

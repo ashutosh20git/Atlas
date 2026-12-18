@@ -40,7 +40,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
     <>
       <form action="/search" role="search" className="mt-4 flex max-w-xl gap-2">
         <label htmlFor="search-q" className="sr-only">Search experiments, topics and resources</label>
-        <input id="search-q" name="q" type="search" defaultValue={q} maxLength={MAX_QUERY} placeholder="For example: syndrome, Viterbi, entropy" className="block min-h-11 w-full rounded-sm border border-control px-3" />
+        <input id="search-q" name="q" type="search" defaultValue={q} maxLength={MAX_QUERY} placeholder="Syndrome, Viterbi, entropy" className="block min-h-11 w-full rounded-sm border border-control px-3" />
         <button type="submit" className="min-h-11 rounded-sm border border-control px-4">Search</button>
       </form>
       <div className="mt-6" aria-live="polite">

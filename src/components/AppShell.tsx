@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { AuthSync } from "./AuthSync";
 import { BottomNav } from "./BottomNav";
@@ -10,7 +11,15 @@ export function AppShell({ subjects, children }: { subjects: NavSubject[]; child
         Skip to content
       </a>
       <SideNav subjects={subjects} />
-      <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">
+        {children}
+        {/* The privacy notice must be reachable from every page. */}
+        <footer className="mt-auto border-t border-line px-4 py-3 text-sm text-muted sm:px-6 lg:px-9">
+          <Link href="/privacy" className="inline-flex min-h-11 min-w-11 items-center text-muted underline underline-offset-2">
+            Privacy
+          </Link>
+        </footer>
+      </div>
       <BottomNav />
       <AuthSync />
     </div>

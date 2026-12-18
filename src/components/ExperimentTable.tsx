@@ -36,9 +36,9 @@ export function ExperimentTable({ subject, slots }: { subject: OverviewSubject; 
             <tr>
               <th scope="col" className={`${th} w-14`}>No.</th>
               <th scope="col" className={th}>Experiment</th>
-              <th scope="col" className={th}>Preparation</th>
-              <th scope="col" className={th}>Viva score</th>
-              <th scope="col" className={th}>Date</th>
+              <th scope="col" className={`${th} xl:w-40`}>Preparation</th>
+              <th scope="col" className={`${th} xl:w-28`}>Viva score</th>
+              <th scope="col" className={`${th} xl:w-40`}>Date</th>
             </tr>
           </thead>
           <tbody>

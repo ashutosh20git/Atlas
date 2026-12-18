@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Main } from "@/components/AppShell";
 import { TopBar } from "@/components/TopBar";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (

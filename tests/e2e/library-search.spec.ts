@@ -4,11 +4,11 @@ test("the library lists modules, filters by type and shows official links", asyn
   await page.goto("/library/itct");
   await expect(page.getByRole("heading", { level: 1, name: "Library: ITCT Lab" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Module I: Information theory and source coding/ })).toBeVisible();
-  await expect(page.getByText("No checked resources for this module yet").first()).toBeVisible();
+  await expect(page.getByText("No checked resources yet").first()).toBeVisible();
   await page.getByRole("link", { name: "Past paper" }).click();
   await expect(page).toHaveURL(/kind=past_paper/);
   await expect(page.getByRole("link", { name: "Past paper" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText("No checked past paper for this module yet").first()).toBeVisible();
+  await expect(page.getByText("No checked past paper yet").first()).toBeVisible();
   await expect(page.getByRole("link", { name: /NPTEL: Coding Theory/ })).toHaveAttribute("href", "https://nptel.ac.in/courses/117106031");
   // Without accounts there is nothing to suggest into, so the form is hidden, not broken.
   await expect(page.getByRole("heading", { name: "Suggest a resource" })).toHaveCount(0);

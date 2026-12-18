@@ -42,7 +42,13 @@ export function Tabs({
 
   return (
     <div>
-      <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex overflow-x-auto border-b border-line">
+      <div
+        role="tablist"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+        // Six or more tabs do not fit one row on a phone: two rows of three, so none is hidden.
+        className={`border-b border-line ${items.length > 5 ? "grid grid-cols-3 sm:flex" : "flex overflow-x-auto"}`}
+      >
         {items.map((t, i) => {
           const active = i === current;
           return (
@@ -58,7 +64,7 @@ export function Tabs({
               aria-controls={`${idPrefix}-panel-${t.id}`}
               tabIndex={active ? 0 : -1}
               onClick={() => onSelect(t.id)}
-              className={`-mb-px min-h-11 flex-1 shrink-0 border-b-[3px] px-1 text-base whitespace-nowrap sm:flex-none sm:px-4 ${
+              className={`-mb-px min-h-11 min-w-11 flex-auto shrink-0 border-b-[3px] px-1 text-base whitespace-nowrap sm:flex-none sm:px-4 ${
                 active ? "border-accent font-semibold text-ink" : "border-transparent text-muted hover:text-ink"
               }`}
             >

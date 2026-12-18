@@ -25,7 +25,7 @@ export function ManualPanel({ e }: { e: Experiment }) {
 
       {Sim && e.meta.hasSimulation ? <Sim subject={subject} slug={slug} /> : null}
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <div className="mt-10 grid gap-10">
         {e.program ? (
           <section aria-labelledby="program" className="min-w-0">
             <h2 id="program" className="text-lg font-semibold">Program (complete the blanks)</h2>
@@ -33,7 +33,7 @@ export function ManualPanel({ e }: { e: Experiment }) {
             <CodeBlanks program={e.program} filename={`${slug.replace(/-/g, "_")}.m`} />
           </section>
         ) : null}
-        <section aria-labelledby="common-errors">
+        <section aria-labelledby="common-errors" className="max-w-[75ch]">
           <h2 id="common-errors" className="text-lg font-semibold">Common errors</h2>
           <ul className="mt-2 list-disc space-y-2 pl-5">
             {e.commonErrors.map((x) => (

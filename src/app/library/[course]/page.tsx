@@ -74,21 +74,23 @@ async function Library({ params, searchParams }: Pick<PageProps<"/library/[cours
           ))}
         </nav>
 
+        {shown.length === 0 ? (
+          <div className="mt-6">
+            <EmptyState title={kind ? `No checked ${KIND_LABEL[kind].toLowerCase()} yet` : "No checked resources yet"}>
+              Reviewed notes, slides and papers will appear under their module. Until then, start with the courses and textbooks below.
+            </EmptyState>
+          </div>
+        ) : null}
+
         {s.modules.map((m) => {
           const items = shown.filter((r) => r.module === m.number);
           return (
-            <section key={m.number} aria-labelledby={`lib-m${m.number}`} className="mt-10">
+            <section key={m.number} aria-labelledby={`lib-m${m.number}`} className="mt-8">
               <h2 id={`lib-m${m.number}`} className="text-lg font-semibold">
                 Module {ROMAN[m.number - 1]}: {m.title}
               </h2>
               <p className="mt-1 mb-3 max-w-[75ch] text-sm text-muted">{m.topics}</p>
-              {items.length ? (
-                <ResourceList items={items} />
-              ) : (
-                <EmptyState title={kind ? `No checked ${KIND_LABEL[kind].toLowerCase()} for this module yet` : "No checked resources for this module yet"}>
-                  Start with the textbooks and courses below.
-                </EmptyState>
-              )}
+              {items.length ? <ResourceList items={items} /> : shown.length ? <p className="text-muted">Nothing checked for this module yet.</p> : null}
             </section>
           );
         })}
