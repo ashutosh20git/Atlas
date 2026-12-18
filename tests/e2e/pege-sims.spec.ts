@@ -77,6 +77,42 @@ test("Expt 4 bench: supply stays off until wired, and readings export", async ({
   await expect(page.getByRole("button", { name: "Switch supply on" })).toBeVisible();
 });
 
+test("Expt 4 bench: 3D view by default, with a 2D drawing to switch to", async ({ page }) => {
+  await page.goto("/labs/pege/full-converter");
+  await page.getByRole("button", { name: "Open the virtual bench" }).click();
+  const view = page.getByRole("img", { name: /^3D bench\./ });
+  await expect(view).toBeVisible();
+  await expect(view.locator("canvas")).toBeVisible();
+  await expect(view).toHaveAccessibleName(/Connected: 0 of 4\. Supply off\./);
+  await page.getByRole("button", { name: "Connect", exact: true }).first().click();
+  await expect(view).toHaveAccessibleName(/Connected: 1 of 4/);
+  await page.getByRole("button", { name: "Show the 2D drawing" }).click();
+  await expect(page.getByRole("img", { name: /^Bench drawing\./ })).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show the 3D view" }).click();
+  await expect(page.getByRole("img", { name: /^3D bench\./ })).toBeVisible();
+});
+
+test("Expt 4 bench: without WebGL, the 2D drawing has the same steps", async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: (type: string, ...rest: unknown[]) => unknown };
+    const orig = proto.getContext;
+    proto.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      if (type.startsWith("webgl") || type === "experimental-webgl") return null;
+      return orig.call(this, type, ...rest);
+    };
+  });
+  await page.goto("/labs/pege/full-converter");
+  await page.getByRole("button", { name: "Open the virtual bench" }).click();
+  await expect(page.getByText("This browser cannot show the 3D bench, so it shows the 2D drawing.")).toBeVisible();
+  await expect(page.getByRole("img", { name: /^Bench drawing\./ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show the 3D view" })).toHaveCount(0);
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Connect", exact: true }).first().click();
+  await page.getByRole("button", { name: "Switch supply on" }).click();
+  await page.getByRole("button", { name: "Record reading" }).click();
+  await expect(page.getByRole("cell", { name: "10.80" })).toBeVisible();
+});
+
 test("Expt 5: over-modulation", async ({ page }) => {
   await page.goto("/labs/pege/pwm-inverter");
   await expect(page.getByText("bipolar switching", { exact: false }).first()).toBeVisible();

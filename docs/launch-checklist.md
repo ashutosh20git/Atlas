@@ -34,17 +34,20 @@ Measured on 2026-12-18 against a local server (so real hosting adds its own serv
 
 | Page | First paint | Usable | Transferred |
 | --- | --- | --- | --- |
-| itct/huffman | 624 ms | 2205 ms | 406 KB |
-| itct/dmc | 628 ms | 2204 ms | 403 KB |
-| itct/text-file-chain | 656 ms | 2148 ms | 393 KB |
-| pege/scr-vi | 628 ms | 2135 ms | 390 KB |
-| pege/semi-converter | 624 ms | 2278 ms | 421 KB |
-| pege/full-converter | 624 ms | 2271 ms | 421 KB |
-| pege/pwm-inverter | 644 ms | 2328 ms | 440 KB |
-| pege/pv-array | 624 ms | 2221 ms | 409 KB |
+| itct/huffman | 640 ms | 2223 ms | 406 KB |
+| itct/dmc | 636 ms | 2212 ms | 403 KB |
+| itct/text-file-chain | 668 ms | 2163 ms | 393 KB |
+| pege/scr-vi | 628 ms | 2136 ms | 390 KB |
+| pege/semi-converter | 636 ms | 2287 ms | 422 KB |
+| pege/full-converter | 640 ms | 2295 ms | 422 KB |
+| pege/pwm-inverter | 656 ms | 2335 ms | 440 KB |
+| pege/pv-array | 640 ms | 2234 ms | 409 KB |
 
-All within the 3 s target. Re-run on the real host before launch. The PEGE bench loads only when a student
-opens it.
+The 3D bench is not part of these numbers: it loads only when a student opens it. From the tap on
+"Open the virtual bench" to a drawn 3D scene: 2258 ms, 250 KB more (same throttling). Without WebGL the
+2D drawing is shown instead.
+
+All within the 3 s target. Re-run on the real host before launch.
 
 ## Backups
 

@@ -12,3 +12,18 @@ for (const path of pages) {
     expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 }
+
+for (const view of ["3D view", "2D drawing"]) {
+  test(`axe: full converter bench, ${view}`, async ({ page }) => {
+    await page.goto("/labs/pege/full-converter");
+    await page.getByRole("button", { name: "Open the virtual bench" }).click();
+    await expect(page.getByRole("img", { name: /^3D bench\./ })).toBeVisible();
+    if (view === "2D drawing") await page.getByRole("button", { name: "Show the 2D drawing" }).click();
+    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Connect", exact: true }).first().click();
+    await page.getByRole("button", { name: "Switch supply on" }).click();
+    await page.getByRole("button", { name: "Record reading" }).click();
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  });
+}

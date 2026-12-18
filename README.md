@@ -72,5 +72,8 @@ against the guide 8.2 table) and `src/components/sim/pege/` (screens). All value
 an R load and a 24 V RMS supply unless the page says otherwise. Device curves (Expts 1 and 2)
 and the PV model (Expt 8) use assumed parameters listed on the page, not datasheets.
 
-The Expt 4 virtual bench is a 2D drawing. Before release, a PEGE teacher must confirm the
+The Expt 4 virtual bench is a 3D scene (React Three Fiber, `src/components/sim/pege/Bench3D.tsx`) that
+loads only when a student opens it. Students can turn the bench, click the next cable to connect it, and see the
+load voltage on the CRO screen. Without WebGL, or by choice, the same steps use a 2D drawing. Both views draw the
+state from `src/lib/sim/pege/bench.ts` and `bench-view.ts`, so all rules are unit-tested once. Before release, a PEGE teacher must confirm the
 connection order and the CRO probing in `src/lib/sim/pege/bench.ts` for the lab's kit.
