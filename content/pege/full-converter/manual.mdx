@@ -1,0 +1,42 @@
+export const aim =
+  "Build a single-phase full converter (fully controlled bridge), observe its output for R and RL loads at different firing angles, and calculate the performance parameters.";
+
+export const commonErrors = [
+  "Connecting the CRO ground to a point that is not the circuit's common reference. A wrong probe ground can short part of the circuit through the CRO.",
+  "Using the R-load formula for an inductive load with continuous current. Then Vdc = (2Vm/π) cos α.",
+  "Expecting a negative Vdc with an R load. Inversion needs an inductive load that keeps the current flowing.",
+  "Firing only one SCR of each pair. Both SCRs on opposite sides must be fired together.",
+  "Changing connections with the supply on. Switch off first, every time.",
+];
+
+## Theory
+
+A **full converter** (fully controlled bridge) uses four SCRs. In the positive half-cycle T1 and T2 are fired together at angle α; in the negative half-cycle T3 and T4 are fired at π + α.
+
+**With an R load** the current falls to zero with the voltage at each zero crossing, so the SCRs turn off by themselves. The output is the same as the semi-converter's:
+
+- Vdc = (Vm/π)(1 + cos α), Vrms = Vs √((π − α + ½ sin 2α)/π), with Vm = √2 Vs
+
+**With a highly inductive load**, the inductor keeps the current flowing after the supply reverses. The conducting pair stays on, and the load sees part of the negative half-cycle, until the other pair is fired. With continuous current:
+
+- Vdc = (2Vm/π) cos α
+
+For α below 90° this is positive (**rectifying**). For α above 90° it is **negative** while the current is still positive: power flows from the DC side back to the AC supply. This is **inversion**, and it is why the full converter works in two quadrants. It needs a source on the DC side (such as a motor's back EMF) to keep the current flowing.
+
+The semi-converter cannot do this, because its freewheeling path clamps the output at zero.
+
+## Procedure
+
+1. Connect the isolated AC supply to the bridge, the bridge output to the load, the CRO across the load, and the gate trigger circuit to the SCRs, in that order. Have the wiring checked before power on.
+2. With the R load, set α to 30°, 60°, 90°, 120° and 150°. Record Vdc and Vrms and sketch the waveform at each.
+3. Switch off, change to the RL load, and repeat. Note where the output goes below zero.
+4. Calculate the ideal values and compare with your readings.
+5. Practise the wiring order on the virtual bench before the lab, and use it to fill the observation table.
+
+## Observation table
+
+<ObservationTable
+  columns={["Load", "α (degrees)", "Vdc measured (V)", "Vdc calculated (V)", "Vrms measured (V)", "Vrms calculated (V)"]}
+  rows={6}
+  labels={["1", "2", "3", "4", "5", "6"]}
+/>

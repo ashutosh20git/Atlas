@@ -35,6 +35,38 @@ import * as ldpcManual from "@content/itct/ldpc-5g/manual.mdx";
 import ldpcMeta from "@content/itct/ldpc-5g/meta";
 import ldpcQuiz from "@content/itct/ldpc-5g/quiz";
 import ldpcViva from "@content/itct/ldpc-5g/viva";
+import * as scrManual from "@content/pege/scr-vi/manual.mdx";
+import scrMeta from "@content/pege/scr-vi/meta";
+import scrQuiz from "@content/pege/scr-vi/quiz";
+import scrViva from "@content/pege/scr-vi/viva";
+import * as mosfetManual from "@content/pege/mosfet-vi/manual.mdx";
+import mosfetMeta from "@content/pege/mosfet-vi/meta";
+import mosfetQuiz from "@content/pege/mosfet-vi/quiz";
+import mosfetViva from "@content/pege/mosfet-vi/viva";
+import * as semiManual from "@content/pege/semi-converter/manual.mdx";
+import semiMeta from "@content/pege/semi-converter/meta";
+import semiQuiz from "@content/pege/semi-converter/quiz";
+import semiViva from "@content/pege/semi-converter/viva";
+import * as fullManual from "@content/pege/full-converter/manual.mdx";
+import fullMeta from "@content/pege/full-converter/meta";
+import fullQuiz from "@content/pege/full-converter/quiz";
+import fullViva from "@content/pege/full-converter/viva";
+import * as pwmManual from "@content/pege/pwm-inverter/manual.mdx";
+import pwmMeta from "@content/pege/pwm-inverter/meta";
+import pwmQuiz from "@content/pege/pwm-inverter/quiz";
+import pwmViva from "@content/pege/pwm-inverter/viva";
+import * as chopManual from "@content/pege/dc-chopper/manual.mdx";
+import chopMeta from "@content/pege/dc-chopper/meta";
+import chopQuiz from "@content/pege/dc-chopper/quiz";
+import chopViva from "@content/pege/dc-chopper/viva";
+import * as acrManual from "@content/pege/ac-regulator/manual.mdx";
+import acrMeta from "@content/pege/ac-regulator/meta";
+import acrQuiz from "@content/pege/ac-regulator/quiz";
+import acrViva from "@content/pege/ac-regulator/viva";
+import * as pvManual from "@content/pege/pv-array/manual.mdx";
+import pvMeta from "@content/pege/pv-array/meta";
+import pvQuiz from "@content/pege/pv-array/quiz";
+import pvViva from "@content/pege/pv-array/viva";
 import { ExperimentMeta, ManualExports, Quiz, VivaBank, type QuizQuestion, type VivaQuestion } from "./schema";
 import { parseProgram, type ParsedProgram } from "./program";
 
@@ -67,6 +99,14 @@ const raw: Raw[] = [
   { meta: bchMeta, manual: bchManual, quiz: bchQuiz, viva: bchViva, programPath: "itct/bch-rs/program.m" },
   { meta: chainMeta, manual: chainManual, quiz: chainQuiz, viva: chainViva, programPath: "itct/text-file-chain/program.m" },
   { meta: ldpcMeta, manual: ldpcManual, quiz: ldpcQuiz, viva: ldpcViva },
+  { meta: scrMeta, manual: scrManual, quiz: scrQuiz, viva: scrViva },
+  { meta: mosfetMeta, manual: mosfetManual, quiz: mosfetQuiz, viva: mosfetViva },
+  { meta: semiMeta, manual: semiManual, quiz: semiQuiz, viva: semiViva },
+  { meta: fullMeta, manual: fullManual, quiz: fullQuiz, viva: fullViva },
+  { meta: pwmMeta, manual: pwmManual, quiz: pwmQuiz, viva: pwmViva },
+  { meta: chopMeta, manual: chopManual, quiz: chopQuiz, viva: chopViva },
+  { meta: acrMeta, manual: acrManual, quiz: acrQuiz, viva: acrViva },
+  { meta: pvMeta, manual: pvManual, quiz: pvQuiz, viva: pvViva },
 ];
 
 function load(r: Raw): Experiment {

@@ -1,0 +1,49 @@
+export const aim =
+  "Model a PV module with the single-diode equivalent circuit, plot its I-V and P-V curves for different irradiance and temperature, and find the maximum power point.";
+
+export const commonErrors = [
+  "Mixing up the module's and a cell's voltage. A 36-cell module's Voc is about 36 times one cell's.",
+  "Taking the maximum power point at Voc or at Isc. Power is zero at both ends; it peaks near the knee of the curve.",
+  "Expecting heat to raise the output. Higher temperature lowers Voc and the maximum power.",
+  "Forgetting that current, not voltage, scales with irradiance.",
+  "Quoting the simulation's numbers as the lab panel's rating. The parameters here are assumed.",
+];
+
+## Theory
+
+A **solar cell** is a large p-n junction. Light produces a current Iph roughly proportional to the **irradiance** G (in W/m²). The junction behaves like a diode across this current source, so some of Iph flows back through the diode as the voltage rises.
+
+The **single-diode model** adds two resistances:
+
+- **Rs**, series resistance of the contacts and material, which tilts the curve near Voc.
+- **Rsh**, shunt resistance from leakage paths, which tilts the curve near Isc.
+
+The output current is I = Iph − I0 [exp((V + I Rs)/(n Ns VT)) − 1] − (V + I Rs)/Rsh, where I0 is the diode's saturation current, n its ideality factor, Ns the number of cells in series and VT = kT/q the thermal voltage. The equation has I on both sides, so the simulation solves it numerically at each voltage.
+
+Key points on the curve:
+
+- **Short-circuit current Isc** at V = 0
+- **Open-circuit voltage Voc** at I = 0
+- **Maximum power point (MPP)**, where V × I is largest
+- **Fill factor** FF = Pmax / (Voc × Isc), a measure of how square the curve is
+
+**Irradiance** mainly scales the current. **Temperature** mainly lowers the voltage, because I0 rises steeply with temperature. That is why panels give less power on a hot day.
+
+A **PV array** is modules in series (to raise the voltage) and in parallel (to raise the current). A **maximum power point tracker**, usually a DC-DC converter, keeps the array at its MPP as conditions change.
+
+## Procedure
+
+1. In the simulation, record Isc, Voc and the MPP at 1000 W/m² and 25 °C.
+2. Keep the temperature at 25 °C and reduce the irradiance to 800, 600, 400 and 200 W/m². Record the same values.
+3. Keep the irradiance at 1000 W/m² and raise the temperature to 50 °C and 75 °C.
+4. Plot Pmax against irradiance and against temperature.
+5. If a panel is available, load it with a rheostat in sunlight, take V and I readings from short circuit to open circuit, and plot its curve beside the model's.
+6. Write a short report on how an array of these modules would be arranged for a given load.
+
+## Observation table
+
+<ObservationTable
+  columns={["G (W/m²)", "T (°C)", "Isc (A)", "Voc (V)", "Vmp (V)", "Imp (A)", "Pmax (W)", "FF"]}
+  rows={6}
+  labels={["1", "2", "3", "4", "5", "6"]}
+/>

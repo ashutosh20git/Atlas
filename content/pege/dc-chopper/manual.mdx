@@ -1,0 +1,44 @@
+export const aim =
+  "Build a step-down DC chopper using a power MOSFET, and find how the average and RMS output voltages change with the duty cycle.";
+
+export const commonErrors = [
+  "Using a duty cycle as a percentage in the formula. D is a fraction between 0 and 1.",
+  "Expecting the RMS to equal the average. For a pulse train, Vrms = √D Vs is larger than Vdc = D Vs, except at D = 0 or 1.",
+  "Forgetting the freewheeling diode with an inductive load. Without it, the MOSFET sees a large voltage spike at turn-off.",
+  "Measuring the output with an average-reading meter set to AC. Use DC for the average and true RMS for the RMS.",
+  "Changing the frequency and expecting Vdc to change. With constant D, Vdc does not depend on frequency.",
+];
+
+## Theory
+
+A **chopper** is a DC-to-DC converter: it turns a fixed DC voltage into a variable one by switching it on and off quickly. Here the switch is a power MOSFET, driven by a PWM signal.
+
+In each period T the switch is on for Ton and off for Toff. The **duty cycle** is D = Ton / T. For a **step-down (type A) chopper** with a resistive load, the output is a train of pulses of height Vs:
+
+- Vdc = D Vs
+- Vrms = √D Vs
+
+There are two ways to change D:
+
+- **Constant frequency (PWM):** keep T fixed and change Ton. This is the usual method; filtering is easier because the frequency is known.
+- **Variable frequency:** keep Ton (or Toff) fixed and change T.
+
+With an **inductive load** (as in a DC motor), a freewheeling diode carries the current when the switch is off, and the load current becomes smooth even though the voltage is pulsed.
+
+Choppers are classified **A to E** by the quadrants they work in. Type A is first quadrant only: positive voltage and positive current.
+
+## Procedure
+
+1. Connect the DC supply, the MOSFET chopper and the R load. Connect the CRO across the load.
+2. Set the frequency on the PWM controller and leave it fixed.
+3. Set D to 0.2, 0.4, 0.6 and 0.8 in turn. At each, record Ton, T, Vdc and Vrms, and sketch the waveform.
+4. Calculate D Vs and √D Vs and compare with the readings.
+5. Change the frequency at a fixed D and check that Vdc stays the same.
+
+## Observation table
+
+<ObservationTable
+  columns={["Ton (ms)", "T (ms)", "D", "Vdc measured (V)", "D Vs (V)", "Vrms measured (V)", "√D Vs (V)"]}
+  rows={5}
+  labels={["1", "2", "3", "4", "5"]}
+/>

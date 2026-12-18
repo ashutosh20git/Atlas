@@ -64,3 +64,13 @@ DATABASE_URL_TEST=postgres://postgres@localhost:5432/postgres pnpm test:db
 ```
 
 See `CLAUDE.md` for the folder map and the content and design rules.
+
+## PEGE Lab
+
+Eight experiments in `content/pege/`, with simulators in `src/lib/sim/pege/` (maths, tested
+against the guide 8.2 table) and `src/components/sim/pege/` (screens). All values are ideal, for
+an R load and a 24 V RMS supply unless the page says otherwise. Device curves (Expts 1 and 2)
+and the PV model (Expt 8) use assumed parameters listed on the page, not datasheets.
+
+The Expt 4 virtual bench is a 2D drawing. Before release, a PEGE teacher must confirm the
+connection order and the CRO probing in `src/lib/sim/pege/bench.ts` for the lab's kit.

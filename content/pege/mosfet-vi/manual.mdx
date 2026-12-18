@@ -1,0 +1,41 @@
+export const aim =
+  "Plot the transfer and output (drain) characteristics of a power MOSFET and find its threshold voltage VT.";
+
+export const commonErrors = [
+  "Taking transfer readings with VDS too low, so the MOSFET is in the ohmic region and the curve bends. Keep VDS well above VGS − VT.",
+  "Reading VT as the first gate voltage where the meter moves. Use the √ID line instead, which is less affected by leakage and meter resolution.",
+  "Exceeding the gate-source voltage rating. Most power MOSFETs allow about ±20 V on the gate.",
+  "Touching the gate pin with static on your hands. The gate oxide is thin and can be damaged.",
+  "Mixing up the ohmic and saturation regions: in power electronics the switch is used in the ohmic region when fully on.",
+];
+
+## Theory
+
+A **power MOSFET** is a voltage-controlled switch. Its gate is insulated from the channel by a thin oxide, so almost no gate current flows in steady state; only the gate capacitance has to be charged and discharged.
+
+For an n-channel enhancement MOSFET, no drain current flows until the gate-source voltage reaches the **threshold voltage VT**. Above VT a channel forms.
+
+The **output characteristics** (ID against VDS for fixed VGS) have two regions:
+
+- **Ohmic (linear) region**, at small VDS: the channel acts like a resistor whose value falls as VGS rises. A MOSFET used as a switch sits here when it is on, with a small drop ID × RDS(on).
+- **Saturation (active) region**, at larger VDS: the current levels off at a value set by VGS.
+
+The **transfer characteristic** is ID against VGS at a fixed VDS in saturation. With the square-law model, ID = (k/2)(VGS − VT)², so √ID is a straight line in VGS. Extend that line to meet the axis: the crossing is VT.
+
+Compared with a BJT, the MOSFET switches faster and needs almost no steady drive current, but its on-state drop grows with current, since it is resistive.
+
+## Procedure
+
+1. Connect the kit: gate supply with a voltmeter across gate and source, drain supply through an ammeter, voltmeter across drain and source.
+2. Transfer characteristic: set VDS to a fixed value (say 10 V). Raise VGS in small steps from zero and record ID.
+3. Output characteristics: set VGS to a value just above threshold. Raise VDS in steps and record ID. Repeat for two more values of VGS.
+4. Plot ID against VGS, and √ID against VGS. Draw a straight line through the √ID points and extend it to the VGS axis to read VT.
+5. Plot the output curves on one graph and mark the ohmic and saturation regions.
+
+## Observation table
+
+<ObservationTable
+  columns={["VDS (V)", "VGS (V)", "ID (mA)", "√ID"]}
+  rows={8}
+  labels={["1", "2", "3", "4", "5", "6", "7", "8"]}
+/>

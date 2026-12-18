@@ -1,0 +1,38 @@
+export const aim =
+  "Build a single-phase AC voltage regulator with two SCRs in anti-parallel, and calculate the output RMS voltage, power and power factor for an R load at different firing angles.";
+
+export const commonErrors = [
+  "Expecting a DC voltmeter to read the output. The average is zero; use a true-RMS AC meter.",
+  "Firing only one SCR. Then only one half-cycle is controlled and the output has a DC part.",
+  "Using α in degrees in the sin 2α and (π − α) terms. Convert to radians.",
+  "Connecting the CRO ground to a point that is not the circuit's common reference.",
+  "Forgetting that the input power factor falls as α rises, even with a resistive load.",
+];
+
+## Theory
+
+An **AC voltage regulator** (AC voltage controller) changes the RMS value of an AC voltage without changing its frequency. Two SCRs are connected **in anti-parallel** (or a TRIAC is used): one conducts in the positive half-cycle, the other in the negative.
+
+Each SCR is fired at angle α after its zero crossing. With a resistive load it turns off naturally at the next zero crossing. The output is a sine wave with the first α degrees of every half-cycle removed.
+
+- Vrms = Vs √((π − α + ½ sin 2α)/π), the same expression as the converter's R-load RMS
+- The **average is zero**, because each positive half is matched by an equal negative half
+- Output power P = Vrms² / R
+- Input power factor = P / (Vs × Irms) = Vrms / Vs for an R load
+
+So even with a resistor as the load, the supply sees a power factor below one at large α, because the current is distorted.
+
+## Procedure
+
+1. Connect the isolated supply, the anti-parallel SCRs, the R load and the gate trigger circuit. Connect the CRO across the load. Have the wiring checked before power on.
+2. Set α to 30°, 60°, 90°, 120° and 150°. At each, record the output RMS voltage and sketch the waveform.
+3. Calculate the ideal Vrms, the power and the power factor for each α.
+4. Check with a DC meter that the average is close to zero.
+
+## Observation table
+
+<ObservationTable
+  columns={["α (degrees)", "Vrms measured (V)", "Vrms calculated (V)", "Power (W)", "Power factor"]}
+  rows={5}
+  labels={["1", "2", "3", "4", "5"]}
+/>

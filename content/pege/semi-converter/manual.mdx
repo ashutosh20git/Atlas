@@ -1,0 +1,44 @@
+export const aim =
+  "Build a single-phase semi-converter (half-controlled bridge), observe its output for different firing angles, and calculate Vdc and Vrms for R and RL loads.";
+
+export const commonErrors = [
+  "Connecting the CRO ground to a point that is not the circuit's common reference. A wrong probe ground can short part of the circuit through the CRO.",
+  "Using degrees in one formula and radians in another. The sin 2α term and the (π − α) term need α in radians.",
+  "Expecting the output to go negative with an inductive load. The freewheeling path holds it at zero.",
+  "Measuring RMS with a meter that only reads true RMS for sine waves. Use a true-RMS meter or calculate from the CRO trace.",
+  "Forgetting that real readings are lower than the ideal values because of the SCR and diode drops.",
+];
+
+## Theory
+
+A **semi-converter** (half-controlled bridge) turns AC into a controllable DC voltage. It uses two SCRs and two diodes. In each half-cycle one SCR and one diode conduct.
+
+Each SCR is fired at the **firing angle α**, measured from the zero crossing of the supply. Before α, nothing is applied to the load; after α, the load gets the supply voltage, rectified. A larger α means less of each half-cycle reaches the load, so the average output falls.
+
+For a resistive load, the average and RMS outputs are:
+
+- Vdc = (Vm/π)(1 + cos α), where Vm = √2 Vs
+- Vrms = Vs √((π − α + ½ sin 2α)/π)
+
+At α = 0 the circuit behaves like a diode bridge; at α = 180° the output is zero.
+
+With an **inductive load**, the current keeps flowing after the supply crosses zero. In a semi-converter it **freewheels** through the diode and SCR on the same side, so the load is shorted and its voltage is held at zero instead of going negative. That is why the semi-converter keeps Vdc = (Vm/π)(1 + cos α) even for an inductive load, and why it can only work in one quadrant: it can never send power back to the supply.
+
+**For a pure R load the semi-converter and the full converter give exactly the same waveform.** The difference only appears with an inductive load (Expt 4).
+
+## Procedure
+
+1. Connect the isolated AC supply to the bridge, the bridge output to the R load, and the gate trigger circuit to the SCRs. Have the wiring checked before power on.
+2. Connect the CRO across the load, with its ground at the circuit's common point as shown on the kit.
+3. Switch on. Set α to 30°, 60°, 90°, 120° and 150° in turn. At each, sketch the waveform and record Vdc and Vrms.
+4. Calculate the ideal Vdc and Vrms for each α from the formulae and compare.
+5. Repeat with the RL load and note how the waveform changes near the zero crossings.
+6. Switch off before changing any connection.
+
+## Observation table
+
+<ObservationTable
+  columns={["Load", "α (degrees)", "Vdc measured (V)", "Vdc calculated (V)", "Vrms measured (V)", "Vrms calculated (V)"]}
+  rows={6}
+  labels={["1", "2", "3", "4", "5", "6"]}
+/>

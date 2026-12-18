@@ -80,10 +80,9 @@ test("the open tab comes from the URL", async ({ page }) => {
 
 test("subjects without a finished page are hidden", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("PEGE Lab")).toHaveCount(0);
   await expect(page.getByText("ETA Tutorial")).toHaveCount(0);
   // With streaming, Next may send 200 before notFound() runs, so check the page, not only the status.
-  await page.goto("/labs/pege");
+  await page.goto("/labs/eta");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 

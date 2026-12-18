@@ -53,7 +53,7 @@ async function Library({ params, searchParams }: Pick<PageProps<"/library/[cours
               {others.map((o, i) => (
                 <span key={o.slug}>
                   {i ? ", " : ""}
-                  <Link href={`/library/${o.slug}`}>{o.name}</Link>
+                  <Link href={`/library/${o.slug}`} className="text-accent underline">{o.name}</Link>
                 </span>
               ))}
               .

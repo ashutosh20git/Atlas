@@ -13,9 +13,9 @@ export function q(
   return { id, level, prompt, expectedPoints, commonMistakes, followUps, readNext };
 }
 
-export const links = (slug: string) => ({
-  theory: { label: "Manual: theory", href: `/labs/itct/${slug}?tab=manual#theory` },
-  sim: { label: "Manual: simulation", href: `/labs/itct/${slug}?tab=manual#simulation` },
-  program: { label: "Manual: program", href: `/labs/itct/${slug}?tab=manual#program` },
-  procedure: { label: "Manual: procedure", href: `/labs/itct/${slug}?tab=manual#procedure` },
+export const links = (slug: string, subject = "itct") => ({
+  theory: { label: "Manual: theory", href: `/labs/${subject}/${slug}?tab=manual#theory` },
+  sim: { label: "Manual: simulation", href: `/labs/${subject}/${slug}?tab=manual#simulation` },
+  program: { label: "Manual: program", href: `/labs/${subject}/${slug}?tab=manual#program` },
+  procedure: { label: "Manual: procedure", href: `/labs/${subject}/${slug}?tab=manual#procedure` },
 });

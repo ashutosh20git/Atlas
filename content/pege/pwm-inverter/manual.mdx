@@ -1,0 +1,38 @@
+export const aim =
+  "Study a single-phase full-bridge inverter with sinusoidal PWM, observe the reference, carrier and output waveforms, and find how the fundamental output depends on the modulation index.";
+
+export const commonErrors = [
+  "Turning on both switches of one leg at once (shoot-through). The controller must leave a dead time between them.",
+  "Confusing the modulation index m with the frequency ratio mf. m sets the output amplitude; mf sets how many pulses there are per cycle.",
+  "Expecting the fundamental to keep rising as m goes above 1. In over-modulation it grows slowly towards the square-wave limit.",
+  "Reading the output with an average-reading meter. The PWM output needs a true-RMS meter, and the fundamental needs a filter or a CRO FFT.",
+  "Probing both ends of the load with grounded CRO probes. The load is not referenced to ground in a bridge.",
+];
+
+## Theory
+
+An **inverter** turns DC into AC. The single-phase **full bridge** has two legs, each with two switches (MOSFETs or IGBTs). Switching diagonal pairs puts +Vdc or −Vdc across the load.
+
+A plain square wave has a fixed amplitude and strong low-order harmonics. **Pulse-width modulation (PWM)** fixes both. In **sinusoidal PWM** a sine **reference** at the wanted output frequency is compared with a triangular **carrier** at a much higher frequency.
+
+This simulation uses **bipolar switching**: the output is +Vdc when the reference is above the carrier and −Vdc otherwise. The pulses are widest where the sine is largest, so the average over each carrier period follows the sine.
+
+- **Modulation index** m = reference peak / carrier peak. In the linear range (m ≤ 1) the fundamental peak is m × Vdc.
+- **Frequency ratio** mf = carrier frequency / reference frequency. A larger mf pushes the harmonics to higher frequencies, where the load inductance or a small filter removes them easily.
+- **Over-modulation** (m > 1): the reference rises above the carrier near its peaks, pulses are dropped, and the output tends towards a square wave, whose fundamental peak is (4/π) Vdc.
+
+## Procedure
+
+1. Connect the DC supply to the bridge and the R load across the output. Set the PWM controller to sinusoidal PWM.
+2. Observe the reference and carrier on the CRO, then the output across the load (use a differential probe or the kit's isolated test point).
+3. Keep mf fixed. Change m from 0.2 to 1 in steps and record the output RMS and the fundamental (from the CRO's FFT, if available).
+4. Change mf at a fixed m and note how the pulse pattern changes.
+5. Plot the fundamental against m and compare with m × Vdc.
+
+## Observation table
+
+<ObservationTable
+  columns={["m", "mf", "Output Vrms (V)", "Fundamental peak (V)", "m × Vdc (V)"]}
+  rows={6}
+  labels={["1", "2", "3", "4", "5", "6"]}
+/>

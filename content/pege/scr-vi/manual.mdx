@@ -1,0 +1,45 @@
+export const aim =
+  "Plot the forward and reverse V-I characteristics of an SCR for different gate currents, and find its break-over voltage VBO, latching current IL and holding current IH.";
+
+export const commonErrors = [
+  "Raising the anode supply quickly past break-over. Increase it slowly and watch for the sudden drop in VAK.",
+  "Reading IL with the gate still connected. Remove the gate current first, then check whether the SCR stays on.",
+  "Confusing IL and IH. IL is the least current to stay on just after turn-on; IH is the least current to stay on later. IH is smaller.",
+  "Leaving the gate current on while measuring the holding current, which keeps the SCR on below IH.",
+  "Using the wrong meter range: leakage is micro- or milliamps, on-state current is hundreds of milliamps.",
+];
+
+## Theory
+
+An **SCR** (thyristor) has four layers, P-N-P-N, and three terminals: anode, cathode and gate. With the anode positive it can either **block** (only a small leakage current flows) or **conduct** (a large current flows with about one volt across it).
+
+It can be pictured as two transistors, a PNP and an NPN, each feeding the other's base. Once the loop gain reaches one, each transistor keeps the other on, and the SCR **latches**: it stays on without any gate current.
+
+There are two ways to turn it on:
+
+- **Forward break-over.** Raise VAK until it reaches the break-over voltage VBO. Avalanche at the middle junction starts the loop.
+- **Gate triggering.** Inject gate current IG. The more gate current, the lower the voltage at which it turns on. This is how it is used in converters.
+
+Two currents describe staying on:
+
+- **Latching current IL**: the least anode current that must be flowing at the moment the gate pulse ends, for the SCR to stay on.
+- **Holding current IH**: once fully on, the least anode current that keeps it on. Below IH it turns off. IH is smaller than IL.
+
+With the anode negative, the SCR blocks like a reverse-biased diode until reverse breakdown. Do not drive it there.
+
+## Procedure
+
+1. Connect the circuit on the kit: anode supply through a current-limiting resistor and ammeter to the SCR, voltmeter across anode and cathode, gate supply through a resistor and ammeter.
+2. Keep the gate open (IG = 0). Raise the anode supply slowly, recording VAK and IA, until the SCR turns on. Note VBO.
+3. Switch off, set IG to a small value and repeat. Repeat for two or three gate currents.
+4. With the SCR on, lower the anode supply slowly, with the gate open, until the current suddenly drops to zero. The last current before that is IH.
+5. For IL: apply a gate pulse with a small anode current and remove the gate. Raise the anode current in steps until the SCR stays on after the gate is removed. That current is IL.
+6. Plot IA against VAK for each gate current on one graph and mark VBO, IL and IH.
+
+## Observation table
+
+<ObservationTable
+  columns={["IG (mA)", "VAK (V)", "IA (mA)", "State (blocking or on)"]}
+  rows={8}
+  labels={["1", "2", "3", "4", "5", "6", "7", "8"]}
+/>
