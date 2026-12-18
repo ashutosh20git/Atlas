@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { subjects } from "@content/subjects";
+import { libraryCourses } from "@content/library";
 
 // Shared by the student suggestion form and the admin form. Source and permission are required (guide 11).
 export const ResourceInput = z
   .object({
-    course: z.enum(subjects.map((s) => s.slug) as [string, ...string[]]),
+    course: z.enum(libraryCourses.map((c) => c.slug) as [string, ...string[]]),
     module: z.coerce.number().int().min(1).max(4),
     kind: z.enum(["notes", "slides", "past_paper", "assignment", "lab_manual"]),
     title: z.string().trim().min(3, "Give a title of at least 3 characters.").max(160),

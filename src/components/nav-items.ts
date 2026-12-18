@@ -4,7 +4,7 @@ import { site } from "@/config/site";
 export function mainNav() {
   return [
     { href: "/", label: "Overview", match: (p: string) => p === "/" },
-    ...(site.features.library ? [{ href: "/library/itct", label: "Library", match: (p: string) => p.startsWith("/library") }] : []),
+    ...(site.features.library ? [{ href: "/library", label: "Library", match: (p: string) => p.startsWith("/library") }] : []),
     ...(site.features.vivaPractice ? [{ href: "/viva", label: "Viva practice", match: (p: string) => p.startsWith("/viva") }] : []),
   ];
 }

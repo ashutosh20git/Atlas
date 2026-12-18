@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { libraryCourses } from "@content/library";
 import { subjects } from "@content/subjects";
 import { Main, PageLoading } from "@/components/AppShell";
 import { AddResourceForm, ResourceTable, RoleForm, SlotForm, SlotTable, TimetableImport, type ResourceView, type SlotView } from "@/components/admin/AdminForms";
@@ -72,12 +73,12 @@ async function AdminBody() {
     id: r.id,
     title: r.title,
     href: r.storage_key ? `/api/resources/${r.id}/file` : r.external_url,
-    meta: `${subjects.find((s) => s.slug === r.course)?.shortName ?? r.course} Module ${ROMAN[r.module - 1]}, ${KIND_LABEL[r.kind as PublicResource["kind"]]}. Source: ${r.source_label}. Permission: ${r.permission_note}.${r.checked_by ? ` Checked by ${r.checked_by}, ${r.checked_on}.` : ""}`,
+    meta: `${libraryCourses.find((c) => c.slug === r.course)?.shortName ?? r.course} Module ${ROMAN[r.module - 1]}, ${KIND_LABEL[r.kind as PublicResource["kind"]]}. Source: ${r.source_label}. Permission: ${r.permission_note}.${r.checked_by ? ` Checked by ${r.checked_by}, ${r.checked_on}.` : ""}`,
   });
   const pendingRes = (resRows ?? []).filter((r) => r.status === "pending").map(view);
   const approvedRes = (resRows ?? []).filter((r) => r.status === "approved").map(view);
   const experiments = subjects.flatMap((s) => s.experiments.map((e) => ({ value: `${s.slug}/${e.slug}`, label: `${s.shortName} ${e.number}. ${e.shortTitle}` })));
-  const courses = subjects.map((s) => ({ slug: s.slug, name: s.name }));
+  const courses = libraryCourses.map((c) => ({ slug: c.slug, name: c.name }));
 
   return (
     <div>

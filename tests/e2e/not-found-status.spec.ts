@@ -7,7 +7,7 @@ test("unknown subject, experiment and library URLs return a real 404", async ({ 
     expect(r.status(), p).toBe(404);
     expect(await r.text(), p).toContain("Page not found");
   }
-  for (const p of ["/labs/itct", "/labs/itct/huffman", "/labs/pege/scr-vi?tab=practice", "/library/pege?kind=notes"]) {
+  for (const p of ["/labs/itct", "/labs/itct/huffman", "/labs/pege/scr-vi?tab=practice", "/library/pege?kind=notes", "/library", "/library/eta", "/library/esd-rtos"]) {
     expect((await request.get(p)).status(), p).toBe(200);
   }
   const res = await page.goto("/labs/itct/nope");

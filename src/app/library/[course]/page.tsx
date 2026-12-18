@@ -7,18 +7,18 @@ import { EmptyState } from "@/components/EmptyState";
 import { ResourceList } from "@/components/ResourceList";
 import { SuggestResource } from "@/components/SuggestResource";
 import { TopBar } from "@/components/TopBar";
-import { getSubject, visibleSubjects } from "@/lib/content";
+import { getLibraryCourse, libraryCourses } from "@content/library";
 import { getApprovedResources, KIND_LABEL, type PublicResource } from "@/lib/data/public";
 
 const ROMAN = ["I", "II", "III", "IV"];
 const KINDS = Object.keys(KIND_LABEL) as PublicResource["kind"][];
 
 export function generateStaticParams() {
-  return visibleSubjects().map((s) => ({ course: s.slug }));
+  return libraryCourses.map((c) => ({ course: c.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/library/[course]">): Promise<Metadata> {
-  const s = getSubject((await params).course);
+  const s = getLibraryCourse((await params).course);
   return { title: s ? `Library: ${s.name}` : "Not found" };
 }
 
@@ -32,34 +32,35 @@ export default function LibraryPage({ params, searchParams }: PageProps<"/librar
 
 async function Library({ params, searchParams }: Pick<PageProps<"/library/[course]">, "params" | "searchParams">) {
   const { course } = await params;
-  const s = getSubject(course);
+  const s = getLibraryCourse(course);
   if (!s) notFound();
   const sp = await searchParams;
   const kind = KINDS.find((k) => k === sp.kind);
   const all = await getApprovedResources(course);
   const shown = kind ? all.filter((r) => r.kind === kind) : all;
-  const others = visibleSubjects().filter((x) => x.slug !== course);
 
   return (
     <>
-      <TopBar crumbs={[{ label: "Library" }, { label: s.name }]} />
+      <TopBar crumbs={[{ label: "Library", href: "/library" }, { label: s.shortName }]} />
       <Main>
         <h1 className="text-title font-semibold">Library: {s.name}</h1>
         <p className="mt-1 max-w-[70ch] text-muted">
-          Notes, slides, past papers and official links for {s.theory.name}, by syllabus module. Everything here was checked by a reviewer.
-          {others.length ? (
-            <>
-              {" "}Other subjects:{" "}
-              {others.map((o, i) => (
-                <span key={o.slug}>
-                  {i ? ", " : ""}
-                  <Link href={`/library/${o.slug}`} className="text-accent underline">{o.name}</Link>
-                </span>
-              ))}
-              .
-            </>
-          ) : null}
+          {s.code}{s.group === "elective" ? ", Program Elective II" : ""}. Notes, slides, past papers and official links, by syllabus module. Everything here was checked by a reviewer.
         </p>
+
+        <nav aria-label="Courses" className="mt-4 flex flex-wrap items-center gap-x-1 text-sm">
+          <span className="mr-1 text-muted">Courses:</span>
+          {libraryCourses.map((c) => (
+            <Link
+              key={c.slug}
+              href={`/library/${c.slug}`}
+              aria-current={c.slug === course ? "page" : undefined}
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center px-2 ${c.slug === course ? "font-semibold text-ink no-underline" : "text-accent underline"}`}
+            >
+              {c.shortName}
+            </Link>
+          ))}
+        </nav>
 
         <nav aria-label="Filter by type" className="mt-6 flex flex-wrap gap-2">
           {[undefined, ...KINDS].map((k) => (

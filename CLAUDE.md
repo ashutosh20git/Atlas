@@ -18,7 +18,7 @@ Before using a Next.js API, read `node_modules/next/dist/docs/` (Next 16.5, Cach
 
 ## Folders
 
-- `content/`: syllabus data (`subjects.ts`), sample timetable, one folder per experiment:
+- `content/`: syllabus data (`subjects.ts`; every library course in `library.ts`), sample timetable, one folder per experiment:
   `meta.ts`, `manual.mdx` (exports `aim`, `commonErrors`), `program.m`, `quiz.ts`, `viva.ts`
 - `src/lib/sim/`: simulator maths as pure functions. No React. Tests first. PEGE maths in `sim/pege/` (Practice lab benches: the engine in `bench.ts`, one setup per experiment in `benches.ts`, view helpers in `bench-view.ts`; they drive both the 3D and 2D views)
 - `src/lib/content/`: Zod schemas, loader (register new experiments in `index.ts`), program blanks

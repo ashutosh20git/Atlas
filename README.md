@@ -37,6 +37,11 @@ a source and a permission note. Files (PDF, PPTX or PNG, at most 20 MB) go strai
 to the private `resources` storage bucket with a one-time upload URL; the server checks the bytes
 before attaching a file, and downloads use 60-second signed links.
 
+The library has a page for every Semester 6 theory course (`content/library.ts`): the three core
+courses from `content/subjects.ts` and the six Program Elective II courses, with syllabus modules,
+books and the syllabus's NPTEL and virtual-lab links. Mini-project and Seminar, MDM-4 and Open
+Elective IV have no module syllabus of their own, so they have no page.
+
 ## AI viva (`/viva`)
 
 Students answer three questions (basic, working, application), each with one AI follow-up,
