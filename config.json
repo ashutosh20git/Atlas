@@ -1,0 +1,2377 @@
+{
+  "dataModel": {
+    "platform": {
+      "name": "HackerTube",
+      "domain": "hackertube.org",
+      "url": "https://hackertube.org/",
+      "description": "The YouTube videos that Hacker News keeps telling each other to watch.",
+      "attribution": {
+        "builtBy": "Claude Opus 5.5 (Anthropic), working in Claude Code",
+        "dataLabeling": "Claude Sonnet 5.5 agents, coordinated by Claude Opus",
+        "promptedBy": "https://x.com/karpathy",
+        "license": "ODC-By 1.0",
+        "licenseUrl": "https://opendatacommons.org/licenses/by/1-0/",
+        "disclaimer": "Independent project. Not affiliated with YouTube, Google, Hacker News or Y Combinator."
+      }
+    },
+    "stats": {
+      "videos": 6454,
+      "comments": 39834,
+      "recommenders": 15041,
+      "firstYear": "2007",
+      "lastYear": "2026",
+      "areas": 16,
+      "categories": 150
+    },
+    "runtimeConfig": {
+      "framesSource": "youtube",
+      "framesSourceOptions": [
+        "youtube",
+        "local"
+      ]
+    },
+    "enums": {
+      "contentTypes": [
+        "talk",
+        "lecture",
+        "course",
+        "documentary",
+        "explainer",
+        "interview",
+        "podcast",
+        "tutorial",
+        "demo",
+        "news",
+        "commentary",
+        "comedy",
+        "music",
+        "other"
+      ],
+      "levels": [
+        "general",
+        "intro",
+        "intermediate",
+        "advanced"
+      ],
+      "shelfLife": [
+        "evergreen",
+        "dated",
+        "news"
+      ],
+      "stances": {
+        "strong_rec": "Strongly recommends",
+        "rec": "Recommends",
+        "reference": "Cites",
+        "joke": "Joke",
+        "critical": "Critical"
+      },
+      "recommendationStances": [
+        "strong_rec",
+        "rec"
+      ],
+      "playlistTiers": [
+        "start",
+        "deep"
+      ],
+      "playlistKinds": [
+        "start",
+        "curriculum",
+        "journey",
+        "mood",
+        "canon",
+        "deep-dive"
+      ]
+    },
+    "schemas": {
+      "videoCard": {
+        "fields": [
+          "vid",
+          "title",
+          "channel",
+          "published",
+          "duration_s",
+          "views",
+          "likes",
+          "thumbnail",
+          "summary",
+          "why_hn",
+          "content_type",
+          "level",
+          "shelf_life",
+          "primary_topic",
+          "tags",
+          "categories",
+          "quote",
+          "hn",
+          "score",
+          "whys",
+          "hn_related"
+        ],
+        "variantFields": {
+          "feed": [
+            "reason",
+            "source"
+          ],
+          "search": [
+            "relevance",
+            "via"
+          ],
+          "related": [
+            "shared_recommenders"
+          ],
+          "playlist": [
+            "note"
+          ]
+        },
+        "category": [
+          "id",
+          "name",
+          "description",
+          "area",
+          "area_name"
+        ],
+        "quote": [
+          "text",
+          "id",
+          "year"
+        ],
+        "hn": {
+          "fields": [
+            "mentions",
+            "recommenders",
+            "stances",
+            "rec_months",
+            "strong",
+            "first",
+            "last",
+            "last_rec"
+          ],
+          "exportFields": [
+            "mentions",
+            "recommenders",
+            "rec_months",
+            "strong_recs",
+            "stances",
+            "first_year",
+            "last_year"
+          ]
+        }
+      },
+      "exportVideo": [
+        "vid",
+        "url",
+        "title",
+        "channel",
+        "summary",
+        "why_hn",
+        "content_type",
+        "level",
+        "shelf_life",
+        "primary_topic",
+        "tags",
+        "categories",
+        "quote",
+        "hn",
+        "score"
+      ],
+      "exportMention": [
+        "hn_comment_id",
+        "hn_url",
+        "vid",
+        "author",
+        "month",
+        "story_title",
+        "stance",
+        "why",
+        "quote",
+        "text"
+      ],
+      "exportRelated": [
+        "vid",
+        "related[{vid, shared_recommenders}]"
+      ],
+      "exportTaxonomy": [
+        "version",
+        "areas[{id, name, categories[{id, name, description}]}]"
+      ],
+      "watchComment": [
+        "id",
+        "author",
+        "ym",
+        "story",
+        "stance",
+        "why",
+        "quote",
+        "text"
+      ]
+    },
+    "api": {
+      "baseUrl": "https://hackertube.org",
+      "format": "JSON over GET",
+      "robots": "Disallow: /api/ and /download/",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/config",
+          "description": "Runtime configuration such as whether video frames are served locally.",
+          "response": {
+            "frames_source": "youtube | local"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/stats",
+          "description": "Collection counters used on About and Categories.",
+          "response": {
+            "videos": 6454,
+            "comments": 39834,
+            "recommenders": 15041,
+            "first_year": "2007",
+            "last_year": "2026",
+            "areas": 16,
+            "categories": 150
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/browse",
+          "description": "Topic taxonomy: areas with categories and video counts.",
+          "response": "[{ id, name, count, categories: [{ id, name, count }] }]"
+        },
+        {
+          "method": "GET",
+          "path": "/api/feed",
+          "description": "Home feed mixing recommendation sources; excludes seen videos and uses likes/dislikes for personalisation.",
+          "params": {
+            "like": "comma-separated liked video ids (default '')",
+            "dislike": "comma-separated disliked video ids (default '')",
+            "seen": "comma-separated seen video ids, newest last (default '')",
+            "seed": "fresh random integer (0–1e9) generated on every page load, so reloading rerolls Home",
+            "offset": "pagination offset (integer)",
+            "n": "page size (site uses 36)"
+          },
+          "response": "Array of video cards with reason and source fields"
+        },
+        {
+          "method": "GET",
+          "path": "/api/list",
+          "description": "Filtered, sorted listing of all videos (browse, area, category pages and Longs).",
+          "params": {
+            "area": "area id",
+            "cat": "category id",
+            "date": "year | 2020s | 2010s | 2000s",
+            "type": "talk | lecture | explainer | tutorial | documentary | interview | demo | commentary | comedy | music",
+            "dur": "short | medium | long | xlong",
+            "gems": "1 for hidden gems",
+            "evergreen": "1 for evergreen only",
+            "sort": "'' (relevance/best first) | recent | date | old | views | liked | hn",
+            "offset": "pagination offset",
+            "n": "page size (site uses 36)"
+          },
+          "response": "Array of video cards"
+        },
+        {
+          "method": "GET",
+          "path": "/api/search",
+          "description": "Semantic topic search with optional filters. May return HTTP 429 or 503 under load (UI shows a retry message).",
+          "params": {
+            "q": "search query",
+            "date": "year | 2020s | 2010s | 2000s",
+            "type": "content type filter",
+            "dur": "short | medium | long | xlong",
+            "gems": "1 for hidden gems",
+            "evergreen": "1 for evergreen only",
+            "sort": "'' | recent | date | old | views | liked | hn"
+          },
+          "response": {
+            "weak": "boolean: true when no strong matches, closest videos shown instead",
+            "results": "Array of video cards with relevance (number) and via (category name or null)"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/video",
+          "description": "Watch page payload: full video card and labeled HN comments.",
+          "params": {
+            "vid": "YouTube video id"
+          },
+          "response": {
+            "video": "video card (see schemas.videoCard)",
+            "comments": "Array of { id, author, ym, story, stance, why, quote, text }"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/related",
+          "description": "Up-next recommendations and videos co-recommended by HN people.",
+          "params": {
+            "vid": "YouTube video id",
+            "n": "count (site uses 20)"
+          },
+          "response": "Array of video cards with shared_recommenders / hn_related"
+        },
+        {
+          "method": "GET",
+          "path": "/api/docs",
+          "description": "Look up video cards for saved lists (liked, history, watch later).",
+          "params": {
+            "vids": "comma-separated YouTube video ids"
+          },
+          "response": "Array of standard video cards"
+        },
+        {
+          "method": "GET",
+          "path": "/api/playlists",
+          "description": "All curated playlists, grouped into tiers start and deep.",
+          "response": "[{ slug, title, pitch, kind, tier, minutes, count, cover[] }]"
+        },
+        {
+          "method": "GET",
+          "path": "/api/playlist",
+          "description": "One curated playlist with ordered videos and per-video notes.",
+          "params": {
+            "slug": "playlist slug"
+          },
+          "response": {
+            "slug": "string",
+            "title": "string",
+            "tier": "start | deep",
+            "kind": "start | curriculum | journey | mood | canon | deep-dive",
+            "pitch": "string",
+            "intro": "string",
+            "minutes": "number",
+            "videos": "Array of video cards with note"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/export",
+          "description": "Metadata for the downloadable data export.",
+          "response": {
+            "name": "hackertube-data",
+            "generated": "2026-10-31",
+            "videos": 6454,
+            "mentions": 39834,
+            "zip": {
+              "name": "hackertube-data.zip",
+              "bytes": 17842799
+            },
+            "files": [
+              {
+                "name": "DATA.md",
+                "bytes": 13918,
+                "rows": null
+              },
+              {
+                "name": "videos.jsonl",
+                "bytes": 8634516,
+                "rows": 6454
+              },
+              {
+                "name": "mentions.jsonl",
+                "bytes": 34691588,
+                "rows": 39834
+              },
+              {
+                "name": "taxonomy.json",
+                "bytes": 44479,
+                "rows": 150
+              },
+              {
+                "name": "related.jsonl",
+                "bytes": 1493758,
+                "rows": 3778
+              },
+              {
+                "name": "embeddings.npy",
+                "bytes": 4956800,
+                "rows": 6454
+              },
+              {
+                "name": "embedding_ids.json",
+                "bytes": 96810,
+                "rows": 6454
+              }
+            ]
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/download/{file}",
+          "description": "Download an exported data file or the full zip.",
+          "files": [
+            "DATA.md",
+            "videos.jsonl",
+            "mentions.jsonl",
+            "taxonomy.json",
+            "related.jsonl",
+            "embeddings.npy",
+            "embedding_ids.json"
+          ]
+        }
+      ],
+      "errorHandling": {
+        "searchRateLimit": "HTTP 429 or 503 -> 'Lots of searches right now. Give it a minute and try again.'",
+        "generic": "View shows 'Something went wrong (<message>).'",
+        "notFound": "View shows 'Not found.'"
+      }
+    },
+    "recommendations": {
+      "homeFeed": {
+        "pageSize": 36,
+        "infiniteScrollRootMargin": "800px",
+        "seenExcluded": true,
+        "freshSeedEachLoad": true,
+        "sourcesObserved": {
+          "classics": "An HN classic",
+          "gems": "Hidden gem: loved on HN, little-watched on YouTube",
+          "wildcard": "Random pick",
+          "recent": "Recent on HN",
+          "explore": "Explore: <area name>",
+          "deep": "Deep cut: recommended on HN, rarely surfaced",
+          "similar": "Because you liked “<title>”",
+          "corec": "HN people who recommended “<title>” also recommend this",
+          "taste": "Matches your taste"
+        },
+        "documentedMix": [
+          "HN classics",
+          "hidden gems that HN loves but few people have watched",
+          "recent favorites",
+          "topics you haven't explored yet",
+          "once you like videos: things similar to them",
+          "things the same HN people also recommended"
+        ]
+      },
+      "ranking": "score = rec_months + 0.5 * months with a strong recommendation (lasting recommendations over one viral spike)",
+      "hiddenGems": "Recommended on HN but under 100,000 YouTube views",
+      "evergreen": "Drops news-only videos (shelf_life != news)",
+      "search": {
+        "type": "semantic vector search with cross-encoder reranking",
+        "embeddingModel": "BAAI/bge-small-en-v1.5",
+        "embeddingRuntime": "fastembed Qdrant/bge-small-en-v1.5-onnx-Q quantized ONNX, no instruction prefix",
+        "dimensions": 384,
+        "storedAs": "float16, L2-normalized",
+        "reranker": "jinaai/jina-reranker-v1-turbo-en",
+        "weakFallback": "Shows 'No strong matches' note and closest videos"
+      }
+    },
+    "data": {
+      "sources": [
+        {
+          "name": "open-index/hacker-news",
+          "url": "https://huggingface.co/datasets/open-index/hacker-news",
+          "description": "Public archive of the full HN comment archive, 2007–2026"
+        },
+        {
+          "name": "YouTube Data API",
+          "description": "Titles, channels, publish dates, durations, views, likes (not redistributed)"
+        }
+      ],
+      "export": {
+        "name": "hackertube-data",
+        "generated": "2026-10-31",
+        "videos": 6454,
+        "mentions": 39834,
+        "zip": {
+          "name": "hackertube-data.zip",
+          "bytes": 17842799
+        },
+        "files": [
+          {
+            "name": "DATA.md",
+            "bytes": 13918,
+            "rows": null
+          },
+          {
+            "name": "videos.jsonl",
+            "bytes": 8634516,
+            "rows": 6454
+          },
+          {
+            "name": "mentions.jsonl",
+            "bytes": 34691588,
+            "rows": 39834
+          },
+          {
+            "name": "taxonomy.json",
+            "bytes": 44479,
+            "rows": 150
+          },
+          {
+            "name": "related.jsonl",
+            "bytes": 1493758,
+            "rows": 3778
+          },
+          {
+            "name": "embeddings.npy",
+            "bytes": 4956800,
+            "rows": 6454
+          },
+          {
+            "name": "embedding_ids.json",
+            "bytes": 96810,
+            "rows": 6454
+          }
+        ],
+        "downloadBase": "/download/"
+      },
+      "fileNotes": {
+        "DATA.md": "How it was made, the schema of every file, licenses",
+        "videos.jsonl": "One line per video: YouTube id, title, channel, summary, why HN likes it, type, topics, categories, quote, HN stats, score",
+        "mentions.jsonl": "One line per labeled HN comment: id and link, author, month, story, stance, why, quote, text",
+        "taxonomy.json": "Topic areas and categories, with synonym-rich descriptions",
+        "related.jsonl": "Videos recommended by the same HN people (counts only)",
+        "embeddings.npy": "Search vectors: float16, 384 dims (bge-small-en-v1.5), one row per video",
+        "embedding_ids.json": "Which video each embedding row is"
+      },
+      "pipeline": [
+        "Scan every HN comment 2007–2026 for YouTube links (comment needs >= 100 chars of own text).",
+        "Keep a video if >= 3 different people linked it in >= 3 different months; keep up to 20 mentions per video favouring different commenters.",
+        "Claude Sonnet 5.5 labels each mention with stance, topics, short why, and verbatim quote (with HN story title for context).",
+        "Claude writes every video card: summary, why_hn, content_type, level, shelf_life, topics, 1–3 categories.",
+        "Rank by lasting recommendations: score = rec_months + 0.5 * months with a strong recommendation."
+      ],
+      "gotchas": [
+        "Only stance in {rec, strong_rec} counts as a recommendation; reference, joke, critical also exist.",
+        "At most 20 mentions per video are included; hn.mentions is capped at 20.",
+        "mentions.text is cut at 1,500 characters; links appear as [VIDEO] and [LINK].",
+        "shelf_life == 'news' marks single-event videos; most UIs hide them by default.",
+        "About 25% of videos were only cited and never recommended (hn.recommenders == 0).",
+        "Some talks were uploaded twice under different vids with near-identical titles.",
+        "Labels, summaries and categories were written by an LLM; expect a few percent of noise.",
+        "YouTube metadata is not in the export (terms); fetch with a free YouTube Data API key (~130 requests for 6,454 videos)."
+      ]
+    },
+    "taxonomy": {
+      "source": "/api/browse",
+      "areas": [
+        {
+          "id": "arts-entertainment",
+          "name": "Arts, Comedy, Music & Film",
+          "count": 1731,
+          "categories": [
+            {
+              "id": "satire-parody",
+              "name": "Satire & parody",
+              "count": 362
+            },
+            {
+              "id": "film-tv-clips",
+              "name": "Film & TV clips",
+              "count": 310
+            },
+            {
+              "id": "standup-sketch-comedy",
+              "name": "Stand-up & sketch comedy",
+              "count": 244
+            },
+            {
+              "id": "music-performance",
+              "name": "Music performance & songs",
+              "count": 239
+            },
+            {
+              "id": "documentaries-storytelling",
+              "name": "Documentaries & storytelling",
+              "count": 202
+            },
+            {
+              "id": "music-theory-production",
+              "name": "Music theory, synthesis & production",
+              "count": 103
+            },
+            {
+              "id": "arts-entertainment-other",
+              "name": "Arts & entertainment (other)",
+              "count": 75
+            },
+            {
+              "id": "literature-writing",
+              "name": "Literature & writing craft",
+              "count": 43
+            },
+            {
+              "id": "visual-arts",
+              "name": "Visual arts, photography & architecture",
+              "count": 42
+            },
+            {
+              "id": "film-criticism-analysis",
+              "name": "Film analysis & criticism",
+              "count": 39
+            },
+            {
+              "id": "sports-athletics",
+              "name": "Sports & athletics",
+              "count": 38
+            },
+            {
+              "id": "magic-performance-oddities",
+              "name": "Magic, puzzles & curiosities",
+              "count": 34
+            }
+          ]
+        },
+        {
+          "id": "software",
+          "name": "Software Engineering & Languages",
+          "count": 1604,
+          "categories": [
+            {
+              "id": "functional-programming",
+              "name": "Functional programming",
+              "count": 225
+            },
+            {
+              "id": "programming-language-design",
+              "name": "Programming language design",
+              "count": 193
+            },
+            {
+              "id": "software-architecture-design",
+              "name": "Software architecture & design",
+              "count": 177
+            },
+            {
+              "id": "systems-programming-languages",
+              "name": "C, C++, Rust, Go & systems languages",
+              "count": 163
+            },
+            {
+              "id": "web-development",
+              "name": "Web development",
+              "count": 160
+            },
+            {
+              "id": "testing-debugging-tools",
+              "name": "Testing, debugging & developer tools",
+              "count": 155
+            },
+            {
+              "id": "software-practice-careers",
+              "name": "Software practice, open source & careers",
+              "count": 154
+            },
+            {
+              "id": "software-performance",
+              "name": "Software performance & optimization",
+              "count": 123
+            },
+            {
+              "id": "scripting-languages",
+              "name": "Python, Ruby & scripting languages",
+              "count": 120
+            },
+            {
+              "id": "compilers-interpreters",
+              "name": "Compilers, interpreters & program analysis",
+              "count": 98
+            },
+            {
+              "id": "software-other",
+              "name": "Software (other)",
+              "count": 36
+            }
+          ]
+        },
+        {
+          "id": "politics-history-society",
+          "name": "Politics, History & Society",
+          "count": 1425,
+          "categories": [
+            {
+              "id": "media-journalism",
+              "name": "Media, journalism & propaganda",
+              "count": 334
+            },
+            {
+              "id": "law-policing-justice",
+              "name": "Law, policing & justice",
+              "count": 188
+            },
+            {
+              "id": "us-politics",
+              "name": "US politics & elections",
+              "count": 187
+            },
+            {
+              "id": "social-issues-culture",
+              "name": "Social issues & culture",
+              "count": 168
+            },
+            {
+              "id": "world-history",
+              "name": "World history",
+              "count": 147
+            },
+            {
+              "id": "geopolitics-foreign-policy",
+              "name": "Geopolitics & foreign policy",
+              "count": 144
+            },
+            {
+              "id": "military-warfare",
+              "name": "Military history & warfare",
+              "count": 121
+            },
+            {
+              "id": "free-speech-censorship",
+              "name": "Free speech, censorship & civil liberties",
+              "count": 104
+            },
+            {
+              "id": "politics-history-other",
+              "name": "Politics & history (other)",
+              "count": 32
+            }
+          ]
+        },
+        {
+          "id": "computing-history-culture",
+          "name": "Computing History & Culture",
+          "count": 1295,
+          "categories": [
+            {
+              "id": "tech-figures-interviews",
+              "name": "Tech pioneers & interviews",
+              "count": 369
+            },
+            {
+              "id": "history-of-computing",
+              "name": "History of computing",
+              "count": 231
+            },
+            {
+              "id": "tech-company-stories",
+              "name": "Tech company stories & documentaries",
+              "count": 204
+            },
+            {
+              "id": "internet-culture",
+              "name": "Internet culture & memes",
+              "count": 170
+            },
+            {
+              "id": "demoscene-retrocomputing",
+              "name": "Demoscene & retrocomputing",
+              "count": 136
+            },
+            {
+              "id": "gui-hci-history",
+              "name": "GUI, HCI & interface history",
+              "count": 110
+            },
+            {
+              "id": "hacker-culture-free-software",
+              "name": "Hacker culture & free software",
+              "count": 58
+            },
+            {
+              "id": "computing-history-other",
+              "name": "Computing culture (other)",
+              "count": 17
+            }
+          ]
+        },
+        {
+          "id": "engineering-making",
+          "name": "Engineering, Transport & Making",
+          "count": 994,
+          "categories": [
+            {
+              "id": "transit-urbanism",
+              "name": "Transit, cities & urban planning",
+              "count": 174
+            },
+            {
+              "id": "automotive-ev",
+              "name": "Cars, EVs & motorcycles",
+              "count": 171
+            },
+            {
+              "id": "mechanical-engineering",
+              "name": "Mechanical & precision engineering",
+              "count": 141
+            },
+            {
+              "id": "aviation",
+              "name": "Aviation & aerospace engineering",
+              "count": 124
+            },
+            {
+              "id": "civil-engineering-construction",
+              "name": "Civil engineering & construction",
+              "count": 70
+            },
+            {
+              "id": "manufacturing-industry",
+              "name": "Manufacturing & industrial processes",
+              "count": 69
+            },
+            {
+              "id": "home-diy-repair",
+              "name": "Home, DIY & practical skills",
+              "count": 61
+            },
+            {
+              "id": "3d-printing-cnc",
+              "name": "3D printing, CNC & maker projects",
+              "count": 58
+            },
+            {
+              "id": "cooking-food",
+              "name": "Cooking & food",
+              "count": 41
+            },
+            {
+              "id": "making-woodworking-metalwork",
+              "name": "Woodworking, metalworking & workshop skills",
+              "count": 34
+            },
+            {
+              "id": "engineering-making-other",
+              "name": "Engineering & making (other)",
+              "count": 27
+            },
+            {
+              "id": "ships-ocean",
+              "name": "Ships, submarines & maritime",
+              "count": 24
+            }
+          ]
+        },
+        {
+          "id": "systems-security",
+          "name": "Systems, Networks & Security",
+          "count": 956,
+          "categories": [
+            {
+              "id": "security-hacking",
+              "name": "Security & hacking",
+              "count": 192
+            },
+            {
+              "id": "privacy-surveillance",
+              "name": "Privacy, surveillance & cybercrime",
+              "count": 146
+            },
+            {
+              "id": "operating-systems",
+              "name": "Operating systems & kernels",
+              "count": 111
+            },
+            {
+              "id": "linux-open-source-os",
+              "name": "Linux & open-source ecosystems",
+              "count": 94
+            },
+            {
+              "id": "cryptography",
+              "name": "Cryptography",
+              "count": 90
+            },
+            {
+              "id": "cloud-devops-sre",
+              "name": "Cloud, DevOps & reliability",
+              "count": 89
+            },
+            {
+              "id": "distributed-systems",
+              "name": "Distributed systems",
+              "count": 81
+            },
+            {
+              "id": "networking-internet",
+              "name": "Networking & internet infrastructure",
+              "count": 78
+            },
+            {
+              "id": "databases-storage",
+              "name": "Databases & storage",
+              "count": 72
+            },
+            {
+              "id": "systems-other",
+              "name": "Systems & security (other)",
+              "count": 3
+            }
+          ]
+        },
+        {
+          "id": "life-sciences-health",
+          "name": "Life Sciences, Mind & Health",
+          "count": 827,
+          "categories": [
+            {
+              "id": "psychology-behavior",
+              "name": "Psychology & human behavior",
+              "count": 166
+            },
+            {
+              "id": "medicine-disease",
+              "name": "Medicine & infectious disease",
+              "count": 141
+            },
+            {
+              "id": "neuroscience-brain",
+              "name": "Neuroscience & the brain",
+              "count": 92
+            },
+            {
+              "id": "biology-biotech",
+              "name": "Biology & biotechnology",
+              "count": 82
+            },
+            {
+              "id": "nutrition-diet",
+              "name": "Nutrition & diet science",
+              "count": 67
+            },
+            {
+              "id": "animals-nature",
+              "name": "Animals & nature",
+              "count": 61
+            },
+            {
+              "id": "consciousness-mind",
+              "name": "Consciousness & cognition",
+              "count": 60
+            },
+            {
+              "id": "evolution-genetics",
+              "name": "Evolution & genetics",
+              "count": 57
+            },
+            {
+              "id": "fitness-sleep-longevity",
+              "name": "Fitness, sleep & longevity",
+              "count": 51
+            },
+            {
+              "id": "mental-health-neurodiversity",
+              "name": "Mental health & neurodiversity",
+              "count": 46
+            },
+            {
+              "id": "life-sciences-other",
+              "name": "Life sciences (other)",
+              "count": 4
+            }
+          ]
+        },
+        {
+          "id": "business-economics",
+          "name": "Business, Startups & Economics",
+          "count": 787,
+          "categories": [
+            {
+              "id": "startups-entrepreneurship",
+              "name": "Startups & entrepreneurship",
+              "count": 121
+            },
+            {
+              "id": "tech-industry-business",
+              "name": "Tech industry & business models",
+              "count": 114
+            },
+            {
+              "id": "labor-work-wealth",
+              "name": "Labor, work & inequality",
+              "count": 92
+            },
+            {
+              "id": "macroeconomics",
+              "name": "Macroeconomics & financial crises",
+              "count": 90
+            },
+            {
+              "id": "microeconomics-behavioral",
+              "name": "Microeconomics & behavioral economics",
+              "count": 85
+            },
+            {
+              "id": "product-growth-marketing",
+              "name": "Product, marketing & sales",
+              "count": 81
+            },
+            {
+              "id": "management-leadership",
+              "name": "Management, leadership & organizations",
+              "count": 79
+            },
+            {
+              "id": "investing-personal-finance",
+              "name": "Investing & personal finance",
+              "count": 75
+            },
+            {
+              "id": "business-economics-other",
+              "name": "Business & economics (other)",
+              "count": 50
+            }
+          ]
+        },
+        {
+          "id": "ideas-education",
+          "name": "Ideas, Learning & Language",
+          "count": 782,
+          "categories": [
+            {
+              "id": "university-lectures",
+              "name": "University lectures & courses",
+              "count": 127
+            },
+            {
+              "id": "science-method-communication",
+              "name": "Scientific method & science communication",
+              "count": 127
+            },
+            {
+              "id": "futurism-technology-society",
+              "name": "Futurism & technology and society",
+              "count": 116
+            },
+            {
+              "id": "philosophy-ethics",
+              "name": "Philosophy & ethics",
+              "count": 98
+            },
+            {
+              "id": "productivity-self-improvement",
+              "name": "Productivity & self-improvement",
+              "count": 95
+            },
+            {
+              "id": "language-linguistics",
+              "name": "Language & linguistics",
+              "count": 84
+            },
+            {
+              "id": "education-learning",
+              "name": "Education & learning",
+              "count": 73
+            },
+            {
+              "id": "religion-belief",
+              "name": "Religion, belief & skepticism",
+              "count": 45
+            },
+            {
+              "id": "ideas-education-other",
+              "name": "Ideas & learning (other)",
+              "count": 17
+            }
+          ]
+        },
+        {
+          "id": "hardware",
+          "name": "Hardware & Electronics",
+          "count": 769,
+          "categories": [
+            {
+              "id": "consumer-devices",
+              "name": "Consumer devices & gadgets",
+              "count": 199
+            },
+            {
+              "id": "computer-architecture",
+              "name": "Computer architecture & CPUs",
+              "count": 148
+            },
+            {
+              "id": "electronics-circuits",
+              "name": "Electronics & circuit design",
+              "count": 107
+            },
+            {
+              "id": "embedded-diy-electronics",
+              "name": "Embedded systems & DIY electronics",
+              "count": 92
+            },
+            {
+              "id": "repair-teardown",
+              "name": "Repair, teardowns & right to repair",
+              "count": 80
+            },
+            {
+              "id": "audio-video-engineering",
+              "name": "Audio & video engineering",
+              "count": 76
+            },
+            {
+              "id": "semiconductors-manufacturing",
+              "name": "Semiconductors & chip manufacturing",
+              "count": 47
+            },
+            {
+              "id": "hardware-other",
+              "name": "Hardware (other)",
+              "count": 20
+            }
+          ]
+        },
+        {
+          "id": "physics-space",
+          "name": "Physics, Space & Chemistry",
+          "count": 768,
+          "categories": [
+            {
+              "id": "everyday-physics-demos",
+              "name": "Everyday physics & science demos",
+              "count": 166
+            },
+            {
+              "id": "fundamental-physics",
+              "name": "Fundamental physics",
+              "count": 164
+            },
+            {
+              "id": "space-exploration",
+              "name": "Space exploration & spaceflight",
+              "count": 164
+            },
+            {
+              "id": "cosmology-astrophysics",
+              "name": "Cosmology & astrophysics",
+              "count": 108
+            },
+            {
+              "id": "quantum-physics",
+              "name": "Quantum physics",
+              "count": 57
+            },
+            {
+              "id": "chemistry",
+              "name": "Chemistry",
+              "count": 56
+            },
+            {
+              "id": "materials-science",
+              "name": "Materials science",
+              "count": 42
+            },
+            {
+              "id": "physics-space-other",
+              "name": "Physics & space (other)",
+              "count": 11
+            }
+          ]
+        },
+        {
+          "id": "ai-data",
+          "name": "AI, Machine Learning & Data",
+          "count": 718,
+          "categories": [
+            {
+              "id": "machine-learning",
+              "name": "Machine learning & deep learning",
+              "count": 131
+            },
+            {
+              "id": "llms-generative-ai",
+              "name": "LLMs & generative AI",
+              "count": 108
+            },
+            {
+              "id": "robotics",
+              "name": "Robotics",
+              "count": 102
+            },
+            {
+              "id": "computer-vision-speech",
+              "name": "Computer vision, speech & NLP",
+              "count": 93
+            },
+            {
+              "id": "ai-safety-impact",
+              "name": "AI safety, AGI & impact",
+              "count": 77
+            },
+            {
+              "id": "self-driving-cars",
+              "name": "Self-driving & autonomous vehicles",
+              "count": 69
+            },
+            {
+              "id": "data-science-statistics",
+              "name": "Data science & statistics",
+              "count": 56
+            },
+            {
+              "id": "data-visualization",
+              "name": "Data visualization & information design",
+              "count": 53
+            },
+            {
+              "id": "ai-data-other",
+              "name": "AI & data (other)",
+              "count": 29
+            }
+          ]
+        },
+        {
+          "id": "games",
+          "name": "Games & Game Development",
+          "count": 503,
+          "categories": [
+            {
+              "id": "game-programming-engines",
+              "name": "Game programming & engines",
+              "count": 118
+            },
+            {
+              "id": "game-history-retro",
+              "name": "Game history & retro gaming",
+              "count": 106
+            },
+            {
+              "id": "gaming-culture",
+              "name": "Gaming culture & analysis",
+              "count": 92
+            },
+            {
+              "id": "game-design",
+              "name": "Game design",
+              "count": 65
+            },
+            {
+              "id": "speedrunning-glitches",
+              "name": "Speedrunning, glitches & game hacking",
+              "count": 47
+            },
+            {
+              "id": "indie-game-development",
+              "name": "Indie game development",
+              "count": 38
+            },
+            {
+              "id": "chess-board-games",
+              "name": "Chess, board games & puzzles",
+              "count": 27
+            },
+            {
+              "id": "games-other",
+              "name": "Games (other)",
+              "count": 10
+            }
+          ]
+        },
+        {
+          "id": "design-graphics-media",
+          "name": "Design, Graphics & Visual Media",
+          "count": 501,
+          "categories": [
+            {
+              "id": "computer-graphics-rendering",
+              "name": "Computer graphics & rendering",
+              "count": 114
+            },
+            {
+              "id": "animation-vfx",
+              "name": "Animation & visual effects",
+              "count": 83
+            },
+            {
+              "id": "ux-ui-design",
+              "name": "UX & UI design",
+              "count": 75
+            },
+            {
+              "id": "creative-coding-generative-art",
+              "name": "Creative coding & generative art",
+              "count": 63
+            },
+            {
+              "id": "vr-ar-spatial",
+              "name": "VR, AR & spatial computing",
+              "count": 49
+            },
+            {
+              "id": "film-video-production",
+              "name": "Filmmaking & video production",
+              "count": 39
+            },
+            {
+              "id": "graphic-design-typography",
+              "name": "Graphic design & typography",
+              "count": 38
+            },
+            {
+              "id": "product-industrial-design",
+              "name": "Product & industrial design",
+              "count": 37
+            },
+            {
+              "id": "design-graphics-other",
+              "name": "Design & graphics (other)",
+              "count": 3
+            }
+          ]
+        },
+        {
+          "id": "math-theory",
+          "name": "Mathematics & Theoretical CS",
+          "count": 479,
+          "categories": [
+            {
+              "id": "recreational-math",
+              "name": "Recreational & visual math",
+              "count": 141
+            },
+            {
+              "id": "pure-mathematics",
+              "name": "Pure mathematics",
+              "count": 97
+            },
+            {
+              "id": "algorithms-data-structures",
+              "name": "Algorithms & data structures",
+              "count": 60
+            },
+            {
+              "id": "probability-game-theory",
+              "name": "Probability & game theory",
+              "count": 52
+            },
+            {
+              "id": "information-theory",
+              "name": "Information theory & signal processing",
+              "count": 43
+            },
+            {
+              "id": "computational-theory",
+              "name": "Computability & complexity theory",
+              "count": 34
+            },
+            {
+              "id": "logic-formal-methods",
+              "name": "Logic & formal methods",
+              "count": 33
+            },
+            {
+              "id": "quantum-computing",
+              "name": "Quantum computing",
+              "count": 11
+            },
+            {
+              "id": "math-theory-other",
+              "name": "Math & theory (other)",
+              "count": 8
+            }
+          ]
+        },
+        {
+          "id": "earth-energy-environment",
+          "name": "Earth, Energy & Environment",
+          "count": 448,
+          "categories": [
+            {
+              "id": "environment-agriculture",
+              "name": "Environment, agriculture & food systems",
+              "count": 104
+            },
+            {
+              "id": "renewables-storage",
+              "name": "Renewables, batteries & storage",
+              "count": 89
+            },
+            {
+              "id": "power-grid-heating",
+              "name": "Power grid, heating & buildings",
+              "count": 68
+            },
+            {
+              "id": "climate-debate-policy",
+              "name": "Climate policy, solutions & debate",
+              "count": 67
+            },
+            {
+              "id": "nuclear-energy",
+              "name": "Nuclear power & fusion",
+              "count": 51
+            },
+            {
+              "id": "geology-earth-science",
+              "name": "Geology & earth science",
+              "count": 31
+            },
+            {
+              "id": "climate-science",
+              "name": "Climate science & climate change",
+              "count": 26
+            },
+            {
+              "id": "earth-energy-other",
+              "name": "Earth & energy (other)",
+              "count": 12
+            }
+          ]
+        }
+      ]
+    },
+    "playlists": [
+      {
+        "slug": "hn-canon",
+        "title": "The HN canon",
+        "kind": "start",
+        "tier": "start",
+        "count": 10,
+        "minutes": 392,
+        "pitch": "The ten videos Hacker News has pointed people to most often, thread after thread and year after year. Math, money, programming, chips, biology and how to live, all in one place."
+      },
+      {
+        "slug": "talks-every-programmer-should-watch",
+        "title": "Talks every programmer should watch",
+        "kind": "start",
+        "tier": "start",
+        "count": 13,
+        "minutes": 668,
+        "pitch": "The programming talks Hacker News tells every developer to watch, whatever language they write. Simplicity, design, craft and how to think about software."
+      },
+      {
+        "slug": "computers-from-the-transistor-up",
+        "title": "Computers from the transistor up",
+        "kind": "start",
+        "tier": "start",
+        "count": 13,
+        "minutes": 641,
+        "pitch": "How a computer works, one layer at a time: transistors and logic gates, how chips get made, CPUs and memory, the operating system, and finally compilers and languages."
+      },
+      {
+        "slug": "learn-deep-learning-from-zero",
+        "title": "Learn deep learning from zero",
+        "kind": "curriculum",
+        "tier": "start",
+        "count": 11,
+        "minutes": 678,
+        "pitch": "A learning path from 'what is a neuron' to building GPT in code, using the explainers HN recommends most at each step."
+      },
+      {
+        "slug": "programming-history-in-12-talks",
+        "title": "Programming history in 12 talks",
+        "kind": "start",
+        "tier": "start",
+        "count": 12,
+        "minutes": 744,
+        "pitch": "The story of programming in the talks and films Hacker News recommends, from wartime codebreaking machines through Unix, PARC, the home computer boom, free software and the web."
+      },
+      {
+        "slug": "lectures-worth-a-weekend",
+        "title": "Lectures worth a weekend",
+        "kind": "start",
+        "tier": "start",
+        "count": 9,
+        "minutes": 547,
+        "pitch": "The recorded lectures Hacker News keeps telling people to watch: Feynman, SICP, Strang, Sapolsky, Sandel and other great teachers, one opening lecture from each."
+      },
+      {
+        "slug": "documentaries-hn-loves",
+        "title": "Documentaries HN loves",
+        "kind": "start",
+        "tier": "start",
+        "count": 10,
+        "minutes": 849,
+        "pitch": "Long-form documentaries Hacker News recommends for a slow evening: AlphaGo, Connections, Aaron Swartz, Adam Curtis and more, across tech, science, history and people."
+      },
+      {
+        "slug": "how-things-are-made",
+        "title": "How things are made",
+        "kind": "start",
+        "tier": "start",
+        "count": 11,
+        "minutes": 355,
+        "pitch": "Factory tours and manufacturing explainers that give you the \"how is this even made\" feeling, from a soda can to EUV chip machines and rocket plants."
+      },
+      {
+        "slug": "security-war-stories",
+        "title": "Security war stories",
+        "kind": "start",
+        "tier": "start",
+        "count": 13,
+        "minutes": 642,
+        "pitch": "Real hacks, cons and breaches, told by the people who pulled them off or tracked them down. From a KGB spy hunt in 1986 to the xz backdoor that nearly reached every Linux server."
+      },
+      {
+        "slug": "systems-and-databases",
+        "title": "Systems and databases",
+        "kind": "start",
+        "tier": "start",
+        "count": 12,
+        "minutes": 692,
+        "pitch": "The deep technical talks HN recommends for learning how real systems work: databases, consensus, testing distributed code, performance and keeping production running."
+      },
+      {
+        "slug": "hidden-gems",
+        "title": "Hidden gems",
+        "kind": "start",
+        "tier": "start",
+        "count": 13,
+        "minutes": 502,
+        "pitch": "Videos Hacker News loves that YouTube has barely noticed, most with well under 50,000 views. Physics, music, spacecraft, genetics, energy and software history."
+      },
+      {
+        "slug": "comedy-break-for-programmers",
+        "title": "A comedy break for programmers",
+        "kind": "start",
+        "tier": "start",
+        "count": 14,
+        "minutes": 126,
+        "pitch": "The sketches, parodies and absurd talks that Hacker News threads link for a laugh, from meetings with impossible requirements to a Turing machine built in PowerPoint."
+      },
+      {
+        "slug": "indistinguishable-from-magic",
+        "title": "Indistinguishable From Magic",
+        "kind": "journey",
+        "tier": "deep",
+        "count": 11,
+        "minutes": 403,
+        "pitch": "From one transistor on a kitchen table to the tin-droplet lasers inside ASML's machines, then out to the people and countries fighting over the result."
+      },
+      {
+        "slug": "mechanical-sympathy",
+        "title": "Mechanical Sympathy",
+        "kind": "curriculum",
+        "tier": "deep",
+        "count": 11,
+        "minutes": 503,
+        "pitch": "Why your fast computer runs slow code, and what the people who write fast code know about caches, data layout and measurement."
+      },
+      {
+        "slug": "things-you-never-look-at",
+        "title": "Things You Never Look At",
+        "kind": "mood",
+        "tier": "deep",
+        "count": 12,
+        "minutes": 155,
+        "pitch": "Doors, plugs, cans, toasters and turn signals, explained by people who obviously love them. Short design essays about everyday objects."
+      },
+      {
+        "slug": "debugging-at-a-distance",
+        "title": "Debugging at a Distance",
+        "kind": "journey",
+        "tier": "deep",
+        "count": 12,
+        "minutes": 487,
+        "pitch": "From the Apollo Guidance Computer's 1202 alarms to patching Voyager 1's memory from 15 billion miles away: the hardest remote debugging jobs ever done, told by the people who did them or who rebuilt the hardware."
+      },
+      {
+        "slug": "brass-brains",
+        "title": "Brass Brains: Computing With Gears",
+        "kind": "journey",
+        "tier": "deep",
+        "count": 13,
+        "minutes": 233,
+        "pitch": "Before transistors, people did calculus with gears, cams and water. This walks from one differential gear to the machines that aimed battleships, predicted tides and ran a model economy."
+      },
+      {
+        "slug": "objects-on-trial",
+        "title": "Objects on Trial",
+        "kind": "canon",
+        "tier": "deep",
+        "count": 11,
+        "minutes": 650,
+        "pitch": "The OOP argument HN has been having for fifteen years, staged as a trial: the defense, the prosecution, the founder's testimony, and a two-hour closing statement."
+      },
+      {
+        "slug": "before-it-worked",
+        "title": "Before It Worked",
+        "kind": "journey",
+        "tier": "deep",
+        "count": 11,
+        "minutes": 379,
+        "pitch": "AI history told through talks recorded before the field took off, from the 1973 debate that helped start an AI winter to the 2017 speech that called the boom alchemy."
+      },
+      {
+        "slug": "how-to-count-a-vote",
+        "title": "How to Count a Vote",
+        "kind": "curriculum",
+        "tier": "deep",
+        "count": 12,
+        "minutes": 137,
+        "pitch": "Voting is an algorithm, and HN argues about it like one. From why first-past-the-post breeds two parties, through Arrow's theorem and score voting, to gerrymandering and why paper ballots still beat computers."
+      },
+      {
+        "slug": "speedrunners-are-reverse-engineers",
+        "title": "Speedrunners Are Reverse Engineers",
+        "kind": "deep-dive",
+        "tier": "deep",
+        "count": 12,
+        "minutes": 580,
+        "pitch": "From one Mario Kart shortcut to running Flappy Bird inside Super Mario World with only a controller: how players took their games apart."
+      },
+      {
+        "slug": "cheating-the-hardware",
+        "title": "Cheating the Hardware",
+        "kind": "journey",
+        "tier": "deep",
+        "count": 12,
+        "minutes": 374,
+        "pitch": "How game developers got around tiny RAM, few colors and slow disks, from Asteroids to Crash Bandicoot, in roughly chronological order."
+      },
+      {
+        "slug": "everything-is-circles",
+        "title": "Everything Is Circles",
+        "kind": "deep-dive",
+        "tier": "deep",
+        "count": 10,
+        "minutes": 170,
+        "pitch": "One idea, the Fourier transform, followed from Homer Simpson drawn in epicycles to JPEG, digital audio, radio, lenses and the uncertainty principle."
+      },
+      {
+        "slug": "biology-for-programmers",
+        "title": "Biology for Programmers",
+        "kind": "journey",
+        "tier": "deep",
+        "count": 12,
+        "minutes": 339,
+        "pitch": "Cells as nanoscale machine shops, bioelectric networks that store body plans, genetic diseases treated as exploits, and a Lisp compiler for designing molecules. Biology seen the way HN sees it: as the strangest codebase there is."
+      },
+      {
+        "slug": "who-watches-the-silicon",
+        "title": "Who Watches the Silicon?",
+        "kind": "deep-dive",
+        "tier": "deep",
+        "count": 11,
+        "minutes": 573,
+        "pitch": "Your threat model probably stops at the OS. These talks go below it: undocumented CPU instructions, hidden coprocessors, malicious USB firmware, and implants on motherboards."
+      },
+      {
+        "slug": "how-things-fall-over",
+        "title": "How Things Fall Over",
+        "kind": "canon",
+        "tier": "deep",
+        "count": 12,
+        "minutes": 436,
+        "pitch": "Deleted databases, a nuclear accident, a datacenter rebooted by one typo, and the ideas from safety science that explain why all of it was normal."
+      },
+      {
+        "slug": "small-profitable-nobodys-unicorn",
+        "title": "Small, Profitable, Nobody's Unicorn",
+        "kind": "canon",
+        "tier": "deep",
+        "count": 12,
+        "minutes": 559,
+        "pitch": "The talks HN sends to anyone who wants a business rather than a rocket ship: DHH's 2008 heresy, Jason Cohen's bootstrapping playbook, Maciej on barely succeeding, and a game studio that has stayed alive since 1994."
+      }
+    ],
+    "localState": {
+      "driver": "localStorage",
+      "keys": {
+        "likes": {
+          "type": "array<videoId>",
+          "default": [],
+          "description": "Liked videos; steers Home feed"
+        },
+        "dislikes": {
+          "type": "array<videoId>",
+          "default": [],
+          "description": "Disliked videos; mutually exclusive with likes"
+        },
+        "seen": {
+          "type": "array<videoId>",
+          "default": [],
+          "description": "Videos opened, newest last; capped at last 200; kept out of the Home feed"
+        },
+        "later": {
+          "type": "array<videoId>",
+          "default": [],
+          "description": "Watch later list, newest last"
+        }
+      }
+    }
+  },
+  "uiModel": {
+    "branding": {
+      "title": "HackerTube",
+      "description": "The YouTube videos that Hacker News keeps telling each other to watch.",
+      "lede": "The YouTube videos that Hacker News keeps telling each other to watch.",
+      "canonical": "https://hackertube.org/",
+      "openGraph": {
+        "siteName": "HackerTube",
+        "type": "website",
+        "title": "HackerTube",
+        "description": "The YouTube videos that Hacker News keeps telling each other to watch.",
+        "url": "https://hackertube.org/"
+      },
+      "twitter": {
+        "card": "summary",
+        "title": "HackerTube",
+        "description": "The YouTube videos that Hacker News keeps telling each other to watch."
+      },
+      "favicon": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff6600'/%3E%3Ctext x='16' y='23.5' text-anchor='middle' font-family='Helvetica,Arial,sans-serif' font-weight='700' font-size='22' fill='white'%3EH%3C/text%3E%3C/svg%3E"
+    },
+    "theme": {
+      "mode": "light-dark",
+      "default": "system (prefers-color-scheme; localStorage override via data-theme attribute)",
+      "toggle": "Top-bar button flips light/dark and persists to localStorage key 'theme'",
+      "storageKey": "theme",
+      "tokens": {
+        "light": {
+          "bg": "#ffffff",
+          "bg2": "#f2f2f2",
+          "bg3": "#e5e5e5",
+          "text": "#0f0f0f",
+          "muted": "#606060",
+          "line": "#e5e5e5",
+          "accent": "#ff6600",
+          "chip": "#f2f2f2",
+          "chipOn": "#0f0f0f",
+          "chipOnText": "#ffffff",
+          "hover": "rgba(0,0,0,.05)",
+          "good": "#065fd4"
+        },
+        "dark": {
+          "bg": "#0f0f0f",
+          "bg2": "#272727",
+          "bg3": "#3f3f3f",
+          "text": "#f1f1f1",
+          "muted": "#aaaaaa",
+          "line": "#303030",
+          "accent": "#ff6600",
+          "chip": "#272727",
+          "chipOn": "#f1f1f1",
+          "chipOnText": "#0f0f0f",
+          "hover": "rgba(255,255,255,.08)",
+          "good": "#3ea6ff"
+        }
+      },
+      "typography": {
+        "fontFamily": "Roboto, \"Segoe UI\", -apple-system, BlinkMacSystemFont, Arial, sans-serif",
+        "baseSize": "14px",
+        "baseLineHeight": 1.4,
+        "brand": {
+          "weight": 700,
+          "size": "20px",
+          "letterSpacing": "-0.8px"
+        }
+      },
+      "layout": {
+        "topBarHeight": "56px",
+        "sidebarWidth": "240px",
+        "sidebarCollapsedWidth": "72px",
+        "breakpoints": {
+          "mobileDrawer": "800px",
+          "watchTwoColumn": "1100px"
+        },
+        "radii": {
+          "card": "12px",
+          "chip": "8px",
+          "pill": "18px",
+          "thumbnail": "12px"
+        },
+        "videoGrid": "repeat(auto-fill, minmax(300px, 1fr)); gap 40px 16px"
+      },
+      "icons": "Inline SVG, 24x24, fill currentColor"
+    },
+    "navigation": {
+      "topBar": {
+        "menuButton": "Collapses sidebar on desktop (persisted as 'collapsed'); opens drawer under 800px",
+        "brand": {
+          "label": "HackerTube home",
+          "href": "/"
+        },
+        "search": {
+          "placeholder": "Search",
+          "ariaLabel": "Search",
+          "submitsTo": "/search/{q}"
+        },
+        "aboutButton": {
+          "href": "/about",
+          "label": "About HackerTube"
+        },
+        "themeToggle": {
+          "label": "Toggle theme"
+        }
+      },
+      "sidebar": [
+        {
+          "id": "home",
+          "label": "Home",
+          "href": "/"
+        },
+        {
+          "id": "longs",
+          "label": "Longs",
+          "href": "/browse?dur=xlong"
+        },
+        {
+          "id": "liked",
+          "label": "Liked",
+          "href": "/liked"
+        },
+        {
+          "id": "history",
+          "label": "History",
+          "href": "/history"
+        },
+        {
+          "id": "later",
+          "label": "Watch later",
+          "href": "/later"
+        },
+        {
+          "id": "categories",
+          "label": "Categories",
+          "href": "/categories"
+        },
+        {
+          "id": "playlists",
+          "label": "Playlists",
+          "href": "/playlists"
+        },
+        {
+          "id": "settings",
+          "label": "Settings",
+          "href": "/settings"
+        }
+      ],
+      "quickLinks": [
+        {
+          "label": "Recently recommended",
+          "href": "/browse?sort=recent"
+        },
+        {
+          "label": "Longs",
+          "href": "/browse?dur=xlong"
+        },
+        {
+          "label": "Hidden gems",
+          "href": "/browse?gems=1"
+        },
+        {
+          "label": "All videos",
+          "href": "/browse"
+        }
+      ]
+    },
+    "routing": {
+      "type": "SPA with History API pushState and real shareable paths",
+      "serverBehavior": "Returns the same HTML shell for every route path",
+      "legacyHashRedirect": "/#/watch/<id> -> /watch/<id>",
+      "notFound": "Renders 'Not found.' status view",
+      "routes": [
+        {
+          "path": "/",
+          "page": "home",
+          "title": "HackerTube",
+          "description": "Personalised mix of HN picks; hover a video to see why it is there.",
+          "api": [
+            "/api/feed"
+          ],
+          "params": [
+            "like",
+            "dislike",
+            "seen",
+            "seed",
+            "offset",
+            "n"
+          ]
+        },
+        {
+          "path": "/browse",
+          "page": "browse",
+          "title": "Browse all videos - HackerTube (or 'Longs' when dur=xlong)",
+          "description": "Every video, filtered and sorted. Longs = every video over an hour.",
+          "api": [
+            "/api/list"
+          ],
+          "params": [
+            "date",
+            "type",
+            "dur",
+            "gems",
+            "evergreen",
+            "sort",
+            "offset",
+            "n"
+          ]
+        },
+        {
+          "path": "/search/:q",
+          "page": "search",
+          "title": "HackerTube",
+          "description": "Semantic search understanding topics, with filters and shareable URLs.",
+          "api": [
+            "/api/search"
+          ],
+          "params": [
+            "q",
+            "date",
+            "type",
+            "dur",
+            "gems",
+            "evergreen",
+            "sort"
+          ]
+        },
+        {
+          "path": "/watch/:vid",
+          "page": "watch",
+          "title": "{video.title} - HackerTube",
+          "description": "Player, HN stats, summary, why HN likes it, tags, HN comments and up-next list.",
+          "api": [
+            "/api/video",
+            "/api/related"
+          ]
+        },
+        {
+          "path": "/c/:id",
+          "page": "category",
+          "title": "{category.name} - HackerTube",
+          "description": "One topic category, best first, with its area as breadcrumb.",
+          "api": [
+            "/api/browse",
+            "/api/list"
+          ]
+        },
+        {
+          "path": "/a/:id",
+          "page": "area",
+          "title": "HackerTube",
+          "description": "One topic area with chips for its categories.",
+          "api": [
+            "/api/browse",
+            "/api/list"
+          ]
+        },
+        {
+          "path": "/categories",
+          "page": "categories",
+          "title": "Categories - HackerTube",
+          "description": "Every topic area with its categories and counts, plus quick links.",
+          "api": [
+            "/api/browse"
+          ]
+        },
+        {
+          "path": "/playlists",
+          "page": "playlists",
+          "title": "Playlists - HackerTube",
+          "description": "Claude-curated playlists grouped into Start here and Deep dives.",
+          "api": [
+            "/api/playlists"
+          ]
+        },
+        {
+          "path": "/p/:slug",
+          "page": "playlist",
+          "title": "{playlist.title} - HackerTube",
+          "description": "One playlist: intro, ordered videos with notes, Play all on YouTube.",
+          "api": [
+            "/api/playlist"
+          ]
+        },
+        {
+          "path": "/liked",
+          "page": "liked",
+          "title": "HackerTube",
+          "description": "Liked videos from localStorage, newest first.",
+          "api": [
+            "/api/docs"
+          ]
+        },
+        {
+          "path": "/history",
+          "page": "history",
+          "title": "HackerTube",
+          "description": "Opened videos from localStorage, newest first, with Clear all watch history.",
+          "api": [
+            "/api/docs"
+          ]
+        },
+        {
+          "path": "/later",
+          "page": "later",
+          "title": "HackerTube",
+          "description": "Watch later list from localStorage, newest first.",
+          "api": [
+            "/api/docs"
+          ]
+        },
+        {
+          "path": "/settings",
+          "page": "settings",
+          "title": "Settings - HackerTube",
+          "description": "Toggle showing video frames instead of uploader thumbnails."
+        },
+        {
+          "path": "/about",
+          "page": "about",
+          "title": "About - HackerTube",
+          "description": "Why, how it was built, what you can do, fork it, privacy, credits.",
+          "api": [
+            "/api/stats",
+            "/api/export"
+          ]
+        },
+        {
+          "path": "/data",
+          "page": "data",
+          "title": "Data - HackerTube",
+          "description": "Downloadable data export, agent prompt, file list, license.",
+          "api": [
+            "/api/export"
+          ]
+        }
+      ]
+    },
+    "filters": [
+      {
+        "id": "date",
+        "label": "Upload date",
+        "options": [
+          {
+            "value": "year",
+            "label": "Past year"
+          },
+          {
+            "value": "2020s",
+            "label": "2020s"
+          },
+          {
+            "value": "2010s",
+            "label": "2010s"
+          },
+          {
+            "value": "2000s",
+            "label": "2000s"
+          }
+        ]
+      },
+      {
+        "id": "type",
+        "label": "Type",
+        "options": [
+          {
+            "value": "talk",
+            "label": "Talk"
+          },
+          {
+            "value": "lecture",
+            "label": "Lecture"
+          },
+          {
+            "value": "explainer",
+            "label": "Explainer"
+          },
+          {
+            "value": "tutorial",
+            "label": "Tutorial"
+          },
+          {
+            "value": "documentary",
+            "label": "Documentary"
+          },
+          {
+            "value": "interview",
+            "label": "Interview"
+          },
+          {
+            "value": "demo",
+            "label": "Demo"
+          },
+          {
+            "value": "commentary",
+            "label": "Commentary"
+          },
+          {
+            "value": "comedy",
+            "label": "Comedy"
+          },
+          {
+            "value": "music",
+            "label": "Music"
+          }
+        ]
+      },
+      {
+        "id": "dur",
+        "label": "Duration",
+        "options": [
+          {
+            "value": "short",
+            "label": "Under 4 minutes",
+            "range": "< 240s"
+          },
+          {
+            "value": "medium",
+            "label": "4–20 minutes",
+            "range": "240–1200s"
+          },
+          {
+            "value": "long",
+            "label": "20–60 minutes",
+            "range": "1200–3600s"
+          },
+          {
+            "value": "xlong",
+            "label": "Over 1 hour",
+            "range": "> 3600s"
+          }
+        ]
+      },
+      {
+        "id": "gems",
+        "label": "Features",
+        "options": [
+          {
+            "value": "1",
+            "label": "Hidden gems"
+          }
+        ]
+      },
+      {
+        "id": "evergreen",
+        "label": "Features",
+        "options": [
+          {
+            "value": "1",
+            "label": "Evergreen only"
+          }
+        ]
+      },
+      {
+        "id": "sort",
+        "label": "Sort by",
+        "options": [
+          {
+            "value": "",
+            "label": "Relevance (topic pages show 'Best first')"
+          },
+          {
+            "value": "recent",
+            "label": "Recently recommended"
+          },
+          {
+            "value": "date",
+            "label": "Upload date"
+          },
+          {
+            "value": "old",
+            "label": "Oldest first"
+          },
+          {
+            "value": "views",
+            "label": "View count"
+          },
+          {
+            "value": "liked",
+            "label": "Like ratio"
+          },
+          {
+            "value": "hn",
+            "label": "Most recommended"
+          }
+        ]
+      }
+    ],
+    "filterBehavior": {
+      "encoding": "One URL query parameter per option; clicking active option clears it; filtered pages are shareable.",
+      "carryOver": "Filters chosen on browse/topic/search pages carry over into a new search.",
+      "activeChips": "Active filters shown as removable chips with ×",
+      "onTopicPages": "Default order is Best first (hn is folded into the default sort option)."
+    },
+    "playlists": {
+      "tierHeadings": {
+        "start": {
+          "title": "Start here",
+          "blurb": "Broad, essential lists for your first visit."
+        },
+        "deep": {
+          "title": "Deep dives",
+          "blurb": "One obsession each, for when you want to go down a rabbit hole."
+        }
+      }
+    },
+    "features": {
+      "accounts": false,
+      "persistence": "Browser localStorage only; no server-side user data",
+      "homeFeed": true,
+      "semanticSearch": true,
+      "categoryBrowse": true,
+      "curatedPlaylists": true,
+      "likes": {
+        "storesIn": "likes",
+        "steersHomeFeed": true
+      },
+      "dislikes": {
+        "storesIn": "dislikes"
+      },
+      "watchLater": {
+        "storesIn": "later",
+        "toggleOnThumbnailsAndWatchPage": true
+      },
+      "history": {
+        "storesIn": "seen",
+        "maxEntries": 200,
+        "clearAll": true
+      },
+      "settings": {
+        "videoFramesInsteadOfThumbnails": {
+          "default": true,
+          "storageKey": "frames",
+          "description": "Shows a frame from the middle of the video instead of the uploader's thumbnail; falls back to regular thumbnail when missing.",
+          "offBehavior": "Shows original YouTube thumbnails (hqdefault.jpg)"
+        }
+      },
+      "infiniteScroll": true,
+      "shareableFilterUrls": true,
+      "playAllOnYouTube": {
+        "maxVideoIds": 50,
+        "urlTemplate": "https://www.youtube.com/watch_videos?video_ids={ids}"
+      },
+      "keyboardShortcuts": true,
+      "commentsOnWatchPage": "Real HN comments with stance, why, and links to news.ycombinator.com",
+      "exportAndFork": true
+    },
+    "preferences": {
+      "driver": "localStorage",
+      "keys": {
+        "frames": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show video frames instead of thumbnails"
+        },
+        "collapsed": {
+          "type": "boolean",
+          "default": false,
+          "description": "Desktop sidebar collapsed state"
+        },
+        "theme": {
+          "type": "string|null",
+          "default": null,
+          "values": [
+            "light",
+            "dark"
+          ],
+          "description": "Manual theme override"
+        }
+      }
+    },
+    "keyboardShortcuts": [
+      {
+        "keys": [
+          "/"
+        ],
+        "action": "Focus and select the search box"
+      },
+      {
+        "keys": [
+          "j"
+        ],
+        "action": "Select next video"
+      },
+      {
+        "keys": [
+          "k"
+        ],
+        "action": "Select previous video"
+      },
+      {
+        "keys": [
+          "Enter"
+        ],
+        "action": "Open the selected video"
+      },
+      {
+        "keys": [
+          "l"
+        ],
+        "action": "Like the selected or current video"
+      },
+      {
+        "keys": [
+          "w"
+        ],
+        "action": "Toggle Watch later for the selected or current video"
+      },
+      {
+        "keys": [
+          "p"
+        ],
+        "action": "Play (on a video page)"
+      },
+      {
+        "keys": [
+          "h"
+        ],
+        "action": "Go home"
+      },
+      {
+        "keys": [
+          "?"
+        ],
+        "action": "Show keyboard shortcuts help"
+      },
+      {
+        "keys": [
+          "Esc"
+        ],
+        "action": "Close help / leave the search box / close drawer"
+      }
+    ],
+    "playback": {
+      "player": {
+        "embedUrl": "https://www.youtube-nocookie.com/embed/{vid}?rel=0",
+        "autoplaySuffix": "&autoplay=1",
+        "allow": "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture",
+        "referrerPolicy": "strict-origin-when-cross-origin",
+        "allowFullscreen": true,
+        "privacyEnhanced": true,
+        "posterBehavior": "With frames on, watch page shows middle frame + play button; real iframe loads with autoplay on click. With frames off, iframe loads immediately."
+      },
+      "thumbnails": {
+        "framesMode": {
+          "youtube": "https://i.ytimg.com/vi/{vid}/hq2.jpg",
+          "local": "/frames/{vid}.jpg"
+        },
+        "thumbnailsMode": "https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+        "dataField": "https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
+        "fallbackChain": [
+          "local /frames/{vid}.jpg",
+          "youtube hq2.jpg",
+          "youtube hqdefault.jpg"
+        ]
+      },
+      "externalLinks": {
+        "youtubeWatch": "https://www.youtube.com/watch?v={vid}",
+        "hnComment": "https://news.ycombinator.com/item?id={hnCommentId}",
+        "playAll": "https://www.youtube.com/watch_videos?video_ids={commaSeparatedUpTo50}"
+      },
+      "commentFormatting": {
+        "markers": {
+          "[VIDEO]": "▶ this video pill",
+          "[LINK]": "link pill"
+        },
+        "textEscaped": true
+      }
+    },
+    "ui": {
+      "videoCard": "Thumbnail + duration badge + Watch later clock button, title (2-line clamp), channel, views • age",
+      "searchResultRow": "Thumbnail left, title, views • age, channel, summary snippet, optional 'Topic match · <category>' pill",
+      "upNextItem": "Small thumbnail + title + channel + views • age",
+      "formatting": {
+        "duration": "h:mm:ss when >= 1h, else m:ss",
+        "views": ">=1B -> x.xB views, >=1M -> x.xM views, >=1K -> rounded K views, else n views",
+        "age": "relative years/months/weeks/days ago, else 'today'",
+        "playlistLength": ">=60 min -> '<h> hr <m> min', else '<m> min'"
+      },
+      "aboutStats": [
+        "videos",
+        "HN comments read",
+        "topics in areas",
+        "years of HN"
+      ]
+    },
+    "dataPage": {
+      "title": "The data",
+      "lede": "Everything behind HackerTube, free to reuse. Give it to your AI agent and build your own."
+    },
+    "privacy": {
+      "accounts": false,
+      "tracking": "No accounts; likes, history and Watch later stored only in this browser",
+      "videoEmbed": "YouTube privacy-enhanced embed (youtube-nocookie.com)",
+      "searchRateLimitNote": "Search endpoint rate-limited (429/503); UI asks to retry in a minute"
+    }
+  }
+}
