@@ -39,7 +39,7 @@ export function PvSim({ subject, slug }: { subject: string; slug: string }) {
         y={{ label: "Current (A)", min: 0, max: 5.5 }}
         series={[
           { label: `${g} W/m², ${t} °C`, points: c.pts.map((x) => [x.v, x.i]), style: "main" },
-          { label: "1000 W/m², 25 °C", points: ref.pts.map((x) => [x.v, x.i]), style: "dashed" },
+          { label: "Reference, 1000 W/m², 25 °C", points: ref.pts.map((x) => [x.v, x.i]), style: "dashed" },
         ]}
         markers={[{ x: c.mpp.v, y: c.mpp.i, label: "MPP" }]}
       />
@@ -49,7 +49,7 @@ export function PvSim({ subject, slug }: { subject: string; slug: string }) {
         y={{ label: "Power (W)", min: 0, max: 90 }}
         series={[
           { label: `${g} W/m², ${t} °C`, points: c.pts.map((x) => [x.v, x.p]), style: "main" },
-          { label: "1000 W/m², 25 °C", points: ref.pts.map((x) => [x.v, x.p]), style: "dashed" },
+          { label: "Reference, 1000 W/m², 25 °C", points: ref.pts.map((x) => [x.v, x.p]), style: "dashed" },
         ]}
         markers={[{ x: c.mpp.v, y: c.mpp.p, label: `${c.mpp.p.toFixed(1)} W` }]}
       />

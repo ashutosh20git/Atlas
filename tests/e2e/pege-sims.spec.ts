@@ -58,8 +58,7 @@ test("Expt 4: inversion with an inductive load", async ({ page }) => {
 });
 
 test("Expt 4 bench: supply stays off until wired, and readings export", async ({ page }) => {
-  await page.goto("/labs/pege/full-converter");
-  await page.getByRole("button", { name: "Open the virtual bench" }).click();
+  await page.goto("/labs/pege/full-converter?tab=practice");
   await page.getByRole("button", { name: "Switch supply on" }).click();
   await expect(page.getByText(/stays off until the wiring is complete/)).toBeVisible();
   const connect = page.getByRole("button", { name: "Connect", exact: true });
@@ -78,8 +77,7 @@ test("Expt 4 bench: supply stays off until wired, and readings export", async ({
 });
 
 test("Expt 4 bench: 3D view by default, with a 2D drawing to switch to", async ({ page }) => {
-  await page.goto("/labs/pege/full-converter");
-  await page.getByRole("button", { name: "Open the virtual bench" }).click();
+  await page.goto("/labs/pege/full-converter?tab=practice");
   const view = page.getByRole("img", { name: /^3D bench\./ });
   await expect(view).toBeVisible();
   await expect(view.locator("canvas")).toBeVisible();
@@ -102,8 +100,7 @@ test("Expt 4 bench: without WebGL, the 2D drawing has the same steps", async ({ 
       return orig.call(this, type, ...rest);
     };
   });
-  await page.goto("/labs/pege/full-converter");
-  await page.getByRole("button", { name: "Open the virtual bench" }).click();
+  await page.goto("/labs/pege/full-converter?tab=practice");
   await expect(page.getByText("This browser cannot show the 3D bench, so it shows the 2D drawing.")).toBeVisible();
   await expect(page.getByRole("img", { name: /^Bench drawing\./ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show the 3D view" })).toHaveCount(0);
@@ -112,6 +109,47 @@ test("Expt 4 bench: without WebGL, the 2D drawing has the same steps", async ({ 
   await page.getByRole("button", { name: "Record reading" }).click();
   await expect(page.getByRole("cell", { name: "10.80" })).toBeVisible();
 });
+
+test("Practice lab: only on experiments with a bench, and the 3D code loads only when the tab opens", async ({ page }) => {
+  await page.goto("/labs/itct/huffman");
+  await expect(page.getByRole("tab", { name: "Manual" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Practice lab" })).toHaveCount(0);
+  await page.goto("/labs/pege/full-converter");
+  await expect(page.getByRole("tab", { name: "Manual" })).toHaveAttribute("aria-selected", "true");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Practice lab" }).click();
+  await expect(page).toHaveURL(/tab=practice/);
+  await expect(page.getByRole("img", { name: /^3D bench\./ }).locator("canvas")).toBeVisible();
+});
+
+const practice: { slug: string; steps: number; supply: string; cell: string }[] = [
+  { slug: "scr-vi", steps: 4, supply: "supply", cell: "0" },
+  { slug: "mosfet-vi", steps: 4, supply: "supply", cell: "0.00" },
+  { slug: "semi-converter", steps: 4, supply: "supply", cell: "10.80" },
+  { slug: "full-converter", steps: 4, supply: "supply", cell: "10.80" },
+  { slug: "pwm-inverter", steps: 4, supply: "supply", cell: "0.8" },
+  { slug: "dc-chopper", steps: 4, supply: "supply", cell: "12.00" },
+  { slug: "ac-regulator", steps: 4, supply: "supply", cell: "16.97" },
+  { slug: "pv-array", steps: 5, supply: "lamp", cell: "1000" },
+];
+for (const x of practice) {
+  test(`Practice lab ${x.slug}: wire in order, switch on, record a reading`, async ({ page }) => {
+    await page.goto(`/labs/pege/${x.slug}?tab=practice`);
+    const view = page.getByRole("img", { name: /^3D bench\./ });
+    await expect(view.locator("canvas")).toBeVisible();
+    await page.getByRole("button", { name: `Switch ${x.supply} on` }).click();
+    await expect(page.getByText(/stays off until the wiring is complete/)).toBeVisible();
+    const connect = page.getByRole("button", { name: "Connect", exact: true });
+    await expect(connect).toHaveCount(x.steps);
+    for (let i = 0; i < x.steps; i++) await connect.first().click();
+    await expect(view).toHaveAccessibleName(new RegExp(`Connected: ${x.steps} of ${x.steps}\\.`));
+    await page.getByRole("button", { name: `Switch ${x.supply} on` }).click();
+    await expect(view).toHaveAccessibleName(new RegExp(`${x.supply} on`, "i"));
+    await page.getByRole("button", { name: "Record reading" }).click();
+    await expect(page.getByRole("cell", { name: x.cell, exact: true }).first()).toBeVisible();
+  });
+}
 
 test("Expt 5: over-modulation", async ({ page }) => {
   await page.goto("/labs/pege/pwm-inverter");

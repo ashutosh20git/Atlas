@@ -74,12 +74,12 @@ export function Plot({
           {y.min < 0 && y.max > 0 ? <line x1={m.l} x2={W - m.r} y1={py(0)} y2={py(0)} stroke="var(--color-control)" /> : null}
           <text x={(m.l + W - m.r) / 2} y={H - 6} textAnchor="middle" fontSize="14" fill="var(--color-ink)">{x.label}</text>
           <text transform={`translate(16 ${(m.t + H - m.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize="14" fill="var(--color-ink)">{y.label}</text>
-          {series.map((s) => {
+          {series.map((s, i) => {
             const st = STYLE[s.style ?? "main"];
-            return <path key={s.label} d={path(s)} fill="none" stroke={st.stroke} strokeWidth={st.width} strokeDasharray={st.dash} />;
+            return <path key={i} d={path(s)} fill="none" stroke={st.stroke} strokeWidth={st.width} strokeDasharray={st.dash} />;
           })}
-          {markers.map((mk) => (
-            <g key={mk.label}>
+          {markers.map((mk, i) => (
+            <g key={i}>
               <circle cx={px(mk.x)} cy={py(mk.y)} r="5" fill="var(--color-page)" stroke="var(--color-ink)" strokeWidth="2" />
               <text x={px(mk.x) + 9} y={py(mk.y) - 9} fontSize="14" fill="var(--color-ink)">{mk.label}</text>
             </g>
@@ -88,8 +88,8 @@ export function Plot({
       </div>
       <figcaption className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
         <span className="font-semibold text-ink">{title}.</span>
-        {series.map((s) => (
-          <span key={s.label} className="inline-flex items-center gap-2">
+        {series.map((s, i) => (
+          <span key={i} className="inline-flex items-center gap-2">
             <svg width="28" height="8" aria-hidden="true">
               <line x1="0" x2="28" y1="4" y2="4" stroke={STYLE[s.style ?? "main"].stroke} strokeWidth={STYLE[s.style ?? "main"].width} strokeDasharray={STYLE[s.style ?? "main"].dash} />
             </svg>

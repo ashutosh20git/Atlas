@@ -34,17 +34,17 @@ Measured on 2026-12-18 against a local server (so real hosting adds its own serv
 
 | Page | First paint | Usable | Transferred |
 | --- | --- | --- | --- |
-| itct/huffman | 640 ms | 2223 ms | 406 KB |
-| itct/dmc | 636 ms | 2212 ms | 403 KB |
-| itct/text-file-chain | 668 ms | 2163 ms | 393 KB |
-| pege/scr-vi | 628 ms | 2136 ms | 390 KB |
-| pege/semi-converter | 636 ms | 2287 ms | 422 KB |
-| pege/full-converter | 640 ms | 2295 ms | 422 KB |
-| pege/pwm-inverter | 656 ms | 2335 ms | 440 KB |
-| pege/pv-array | 640 ms | 2234 ms | 409 KB |
+| itct/huffman | 628 ms | 2218 ms | 410 KB |
+| itct/dmc | 636 ms | 2216 ms | 407 KB |
+| itct/text-file-chain | 644 ms | 2159 ms | 397 KB |
+| pege/scr-vi | 628 ms | 2146 ms | 394 KB |
+| pege/semi-converter | 624 ms | 2290 ms | 426 KB |
+| pege/full-converter | 620 ms | 2287 ms | 425 KB |
+| pege/pwm-inverter | 652 ms | 2344 ms | 444 KB |
+| pege/pv-array | 620 ms | 2233 ms | 413 KB |
 
-The 3D bench is not part of these numbers: it loads only when a student opens it. From the tap on
-"Open the virtual bench" to a drawn 3D scene: 2258 ms, 250 KB more (same throttling). Without WebGL the
+The 3D bench is not part of these numbers: it loads only when a student opens the Practice lab tab.
+From the tap on "Practice lab" to a drawn 3D scene: 2233 ms, 251 KB more (same throttling). Without WebGL the
 2D drawing is shown instead.
 
 All within the 3 s target. Re-run on the real host before launch.
@@ -72,5 +72,5 @@ text deletion (`supabase/migrations/20261218000200_viva_retention.sql`). Some st
 - `content/timetable.sample.ts` is shown only when accounts are off. Sample rows in the database
   (`practical_slots.is_sample`) are removed with "Delete sample rows" on `/admin`; the launch check counts them.
 - `src/config/site.ts`: `privacyContact`, `privacyReviewed`, `batches`, `allowedEmailDomains`, `syllabusUrl`.
-- `src/lib/sim/pege/bench.ts`: `BENCH_CONFIRMED_BY` stays `null` until a PEGE teacher confirms the bench.
+- `src/lib/sim/pege/bench.ts`: `BENCH_CONFIRMED_BY` stays `null` until a PEGE teacher confirms all eight Practice lab setups in `benches.ts`.
 - All 16 experiment pages are `draft` and show "Not yet reviewed" (listed in `docs/launch-status.md`).

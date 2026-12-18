@@ -3,14 +3,17 @@ import { Suspense, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { Tabs } from "./Tabs";
 
-export const TAB_IDS = ["manual", "video", "quiz", "viva", "references"] as const;
+export const TAB_IDS = ["manual", "practice", "video", "quiz", "viva", "references"] as const;
 export type TabId = (typeof TAB_IDS)[number];
-const LABELS: Record<TabId, string> = { manual: "Manual", video: "Video", quiz: "Quiz", viva: "Viva", references: "References" };
+const LABELS: Record<TabId, string> = { manual: "Manual", practice: "Practice lab", video: "Video", quiz: "Quiz", viva: "Viva", references: "References" };
 
-type Panels = Record<TabId, ReactNode>;
+/** The Practice lab tab is optional: it is shown only for experiments that have a bench. */
+type Panels = Omit<Record<TabId, ReactNode>, "practice"> & { practice?: ReactNode };
 
-function isTab(v: string | null): v is TabId {
-  return v !== null && (TAB_IDS as readonly string[]).includes(v);
+const shown = (panels: Panels) => TAB_IDS.filter((id) => id !== "practice" || panels.practice);
+
+function isTab(panels: Panels, v: string | null): v is TabId {
+  return v !== null && (shown(panels) as readonly string[]).includes(v);
 }
 
 function TabsView({ panels, selected, onSelect }: { panels: Panels; selected: TabId; onSelect: (id: string) => void }) {
@@ -20,7 +23,7 @@ function TabsView({ panels, selected, onSelect }: { panels: Panels; selected: Ta
       idPrefix="exp"
       selected={selected}
       onSelect={onSelect}
-      items={TAB_IDS.map((id) => ({ id, label: LABELS[id], panel: panels[id] }))}
+      items={shown(panels).map((id) => ({ id, label: LABELS[id], panel: panels[id] }))}
     />
   );
 }
@@ -30,18 +33,18 @@ function UrlTabs({ panels }: { panels: Panels }) {
   // without remounting, so simulator and quiz state are kept.
   const tab = useSearchParams().get("tab");
   const select = (id: string) => {
-    if (!isTab(id)) return;
+    if (!isTab(panels, id)) return;
     const url = new URL(window.location.href);
     url.searchParams.set("tab", id);
     url.hash = "";
     window.history.replaceState(null, "", url);
   };
-  return <TabsView panels={panels} selected={isTab(tab) ? tab : "manual"} onSelect={select} />;
+  return <TabsView panels={panels} selected={isTab(panels, tab) ? tab : "manual"} onSelect={select} />;
 }
 
 function StaticTabs({ panels }: { panels: Panels }) {
   const [selected, setSelected] = useState<TabId>("manual");
-  return <TabsView panels={panels} selected={selected} onSelect={(id) => isTab(id) && setSelected(id)} />;
+  return <TabsView panels={panels} selected={selected} onSelect={(id) => isTab(panels, id) && setSelected(id)} />;
 }
 
 /** The open tab lives in the URL (?tab=quiz) so links can be shared (guide 6.2). */

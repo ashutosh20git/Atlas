@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Main, PageLoading } from "@/components/AppShell";
 import { ExperimentTabs } from "@/components/ExperimentTabs";
 import { ManualPanel } from "@/components/panels/ManualPanel";
+import { PracticePanel } from "@/components/panels/PracticePanel";
 import { ReferencesPanel } from "@/components/panels/ReferencesPanel";
 import { VideoPanel } from "@/components/panels/VideoPanel";
 import { VivaPanel } from "@/components/panels/VivaPanel";
@@ -11,6 +12,7 @@ import { Quiz } from "@/components/Quiz";
 import { ReviewStatus } from "@/components/ReviewStatus";
 import { TopBar } from "@/components/TopBar";
 import { allExperimentParams, getExperiment, getSubject } from "@/lib/content";
+import { benchFor } from "@/lib/sim/pege/benches";
 
 export function generateStaticParams() {
   return allExperimentParams();
@@ -49,6 +51,7 @@ async function ExperimentContent({ params }: { params: PageProps<"/labs/[subject
           <ExperimentTabs
             panels={{
               manual: <ManualPanel e={e} />,
+              practice: benchFor(subject, slug) ? <PracticePanel subject={subject} slug={slug} /> : undefined,
               video: <VideoPanel e={e} />,
               quiz: <Quiz questions={e.quiz} subject={subject} slug={slug} />,
               viva: <VivaPanel e={e} />,

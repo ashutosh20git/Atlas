@@ -36,7 +36,7 @@ export function launchFindings(i: LaunchInput): Finding[] {
   if (i.site.vivaPractice && !i.vivaEvalPassed) add("blocker", "AI viva", "The viva is switched on but docs/viva-eval-ai.md does not show a passed guide 10.5 evaluation.");
   if (i.env.VIVA_SHOW_SCORES === "1" && !i.vivaEvalPassed) add("blocker", "AI viva", "VIVA_SHOW_SCORES is on without a passed evaluation. Show feedback only.");
 
-  if (!i.benchConfirmedBy) add("blocker", "PEGE bench", "A PEGE teacher must confirm the bench's connection order and CRO probing (src/lib/sim/pege/bench.ts).");
+  if (!i.benchConfirmedBy) add("blocker", "PEGE bench", "A PEGE teacher must confirm the connection order and meter and CRO probing of all eight Practice lab benches (src/lib/sim/pege/benches.ts).");
 
   for (const e of i.experiments) if (e.review.status === "draft") add("draft", "Draft content", `${e.subject}/${e.slug}: ${e.title}`);
   return out;

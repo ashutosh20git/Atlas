@@ -5,7 +5,8 @@ import { spwm } from "@/lib/sim/pege/pwm";
 import { scrCurve, SCR_DEFAULTS, scrState, vbo } from "@/lib/sim/pege/scr";
 import { MOSFET_DEFAULTS, mosfetId, estimateVt } from "@/lib/sim/pege/mosfet";
 import { PV_DEFAULTS, pvCurve, pvCurrent } from "@/lib/sim/pege/pv";
-import { bench, initialBench, type BenchAction } from "@/lib/sim/pege/bench";
+import { bench, initialBench, type BenchAction, type BenchState } from "@/lib/sim/pege/bench";
+import { BENCHES } from "@/lib/sim/pege/benches";
 
 const VS = 24;
 
@@ -160,13 +161,14 @@ describe("Expt 8: PV array, single-diode model", () => {
 });
 
 describe("Expt 4: virtual bench rules (guide 8.2)", () => {
+  const b = BENCHES["pege/full-converter"];
   const all: BenchAction[] = [
     { type: "connect", link: "supply-bridge" },
     { type: "connect", link: "bridge-load" },
     { type: "connect", link: "cro-load" },
     { type: "connect", link: "gate-trigger" },
   ];
-  const run = (acts: BenchAction[]) => acts.reduce(bench, initialBench);
+  const run = (acts: BenchAction[]) => acts.reduce((st: BenchState, x) => bench(b, st, x), initialBench(b));
   it("the supply stays off until the wiring is complete", () => {
     const s = run([...all.slice(0, 3), { type: "power", on: true }]);
     expect(s.powered).toBe(false);
@@ -180,14 +182,15 @@ describe("Expt 4: virtual bench rules (guide 8.2)", () => {
   it("powers on when complete; disconnecting anything switches it off", () => {
     let s = run([...all, { type: "power", on: true }]);
     expect(s.powered).toBe(true);
-    s = bench(s, { type: "disconnect", link: "cro-load" });
+    s = bench(b, s, { type: "disconnect", link: "cro-load" });
     expect(s.powered).toBe(false);
     expect(s.connected).not.toContain("cro-load");
   });
   it("records α, Vdc and Vrms only while powered", () => {
-    let s = run([...all, { type: "alpha", deg: 60 }, { type: "record" }]);
+    let s = run([...all, { type: "set", control: "alpha", value: 60 }, { type: "record" }]);
     expect(s.readings).toEqual([]);
-    s = bench(bench(s, { type: "power", on: true }), { type: "record" });
+    s = bench(b, bench(b, s, { type: "power", on: true }), { type: "record" });
     expect(s.readings).toEqual([{ alpha: 60, vdc: 16.21, vrms: 21.53 }]);
+    expect(s.message).toBe("Recorded α = 60°.");
   });
 });

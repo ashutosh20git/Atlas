@@ -65,7 +65,7 @@ for (const p of pages) {
   await page.waitForLoadState("networkidle");
   let bytes = 0;
   cdp.on("Network.loadingFinished", (e) => (bytes += e.encodedDataLength));
-  const btn = page.getByRole("button", { name: "Open the virtual bench" });
+  const btn = page.getByRole("tab", { name: "Practice lab" });
   // Wait for hydration: the button works only then.
   await page.waitForFunction(() => document.querySelector("button") && Object.keys(document.querySelector("button")).some((k) => k.startsWith("__react")));
   const t0 = Date.now();
@@ -78,7 +78,7 @@ for (const p of pages) {
   await page.waitForTimeout(0);
   const benchMs = Date.now() - t0;
   await page.waitForLoadState("networkidle");
-  const row = { page: "pege/full-converter: open 3D bench", benchMs, extraKB: Math.round(bytes / 1024) };
+  const row = { page: "pege/full-converter: open Practice lab", benchMs, extraKB: Math.round(bytes / 1024) };
   console.log(JSON.stringify(row));
   rows.push(row);
   await ctx.close();

@@ -72,8 +72,11 @@ against the guide 8.2 table) and `src/components/sim/pege/` (screens). All value
 an R load and a 24 V RMS supply unless the page says otherwise. Device curves (Expts 1 and 2)
 and the PV model (Expt 8) use assumed parameters listed on the page, not datasheets.
 
-The Expt 4 virtual bench is a 3D scene (React Three Fiber, `src/components/sim/pege/Bench3D.tsx`) that
-loads only when a student opens it. Students can turn the bench, click the next cable to connect it, and see the
-load voltage on the CRO screen. Without WebGL, or by choice, the same steps use a 2D drawing. Both views draw the
-state from `src/lib/sim/pege/bench.ts` and `bench-view.ts`, so all rules are unit-tested once. Before release, a PEGE teacher must confirm the
-connection order and the CRO probing in `src/lib/sim/pege/bench.ts` for the lab's kit.
+Every PEGE experiment page has a Practice lab tab: a 3D virtual bench for that experiment (React Three
+Fiber, `src/components/sim/pege/Bench3D.tsx`) that loads only when the tab is opened. Students turn the
+bench, connect cables in order (click the next cable, or use the step list), switch on, change the
+settings and record readings into an observation table they can download as CSV. Meters and the CRO
+screen show live values. Without WebGL, or by choice, the same steps use a 2D drawing. The rules are in
+`src/lib/sim/pege/bench.ts` (one engine) and each experiment's setup in `benches.ts`: items, connection
+order, controls, readings. ITCT experiments are MATLAB labs and have no Practice lab tab. Before release,
+a PEGE teacher must confirm each setup's connection order and meter and CRO probing for the lab's kits.
