@@ -2,6 +2,7 @@ import "server-only";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { MDXContent } from "mdx/types";
+import { experimentPages } from "@content/pages";
 import { subjects, type SubjectSyllabus } from "@content/subjects";
 import * as huffmanManual from "@content/itct/huffman/manual.mdx";
 import huffmanMeta from "@content/itct/huffman/meta";
@@ -139,6 +140,13 @@ for (const e of experiments) {
   if (!s || !listed || listed.number !== e.meta.number || s.courseCode !== e.meta.courseCode || listed.co !== e.meta.co) {
     throw new Error(`content/${e.meta.subject}/${e.meta.slug}: meta does not match content/subjects.ts`);
   }
+}
+
+// The proxy's 404 check reads content/pages.ts; keep it the same as the registry above.
+{
+  const registered = experiments.map((e) => `${e.meta.subject}/${e.meta.slug}`).sort().join(", ");
+  const listed = [...experimentPages].sort().join(", ");
+  if (registered !== listed) throw new Error(`content/pages.ts does not match the registered experiments.\nRegistered: ${registered}\nListed: ${listed}`);
 }
 
 export function getExperiment(subject: string, slug: string): Experiment | undefined {
