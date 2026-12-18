@@ -12,7 +12,7 @@ export default function PrivacyPage() {
       <Main>
         <div className="max-w-[70ch]">
           <h1 className="text-title font-semibold">Privacy</h1>
-          <p className="mt-2 text-muted">Draft. The college must check this page before ATLAS launches.</p>
+          {site.privacyReviewed ? null : <p className="mt-2 text-muted">Draft. The college must check this page before ATLAS launches.</p>}
           <h2 className="mt-8 text-lg font-semibold">Without an account</h2>
           <p className="mt-2">
             Your batch and preparation progress are saved only in this browser, in local storage. Nothing is sent to a server.

@@ -15,6 +15,9 @@ export const site = {
   /** TEAM MUST SUPPLY before launch. */
   privacyContact: "privacy-contact@example.invalid",
 
+  /** Set to true only after the college has checked the privacy page and consent flow (guide 12). */
+  privacyReviewed: false,
+
   /** Official syllabus page. TEAM MUST SUPPLY a public link to the college's copy. */
   syllabusUrl: null as string | null,
 

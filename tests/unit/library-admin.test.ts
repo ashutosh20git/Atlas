@@ -97,4 +97,11 @@ describe("rate limiter", () => {
     expect(l.check("other", 30)).toBe(true);
     expect(l.check("ip", 1001)).toBe(true);
   });
+  it("is not reset by flooding it with new keys", () => {
+    const l = createLimiter({ limit: 2, windowMs: 60_000 });
+    l.check("attacker", 0);
+    l.check("attacker", 1);
+    for (let i = 0; i < 10_500; i++) l.check(`spray-${i}`, 2);
+    expect(l.check("attacker", 3)).toBe(false);
+  });
 });

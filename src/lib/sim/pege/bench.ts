@@ -1,5 +1,8 @@
 // Virtual bench for Expt 4 (guide 8.2). Pure state machine shared by the 3D and 2D views.
 // TEAM MUST CONFIRM: a PEGE teacher checks this order and the CRO probing for the real kit.
+
+/** The teacher who confirmed the order and probing for the lab's kit. null until then (never invent one). */
+export const BENCH_CONFIRMED_BY: string | null = null;
 import { rmsR, round2, semiVdcR } from "./converters";
 
 export const LINKS = [

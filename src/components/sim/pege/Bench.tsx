@@ -1,6 +1,6 @@
 "use client";
 import { useReducer } from "react";
-import { bench, initialBench, LINKS, readingsCsv, type LinkId } from "@/lib/sim/pege/bench";
+import { bench, BENCH_CONFIRMED_BY, initialBench, LINKS, readingsCsv, type LinkId } from "@/lib/sim/pege/bench";
 import { Button } from "../../Button";
 import { DataTable, td, th } from "../../DataTable";
 import { Stepper } from "../Stepper";
@@ -35,7 +35,8 @@ export function Bench() {
     <section aria-labelledby="bench" className="mt-8 border-t border-line pt-6">
       <h3 id="bench" className="text-lg font-semibold">Virtual bench</h3>
       <p className="mt-2 max-w-[70ch] rounded-sm border border-line bg-side px-3 py-2">
-        <span className="font-semibold">Safety.</span> On the real bench, switch off and have your wiring checked before power on. This simulation does not replace lab supervision. The connection order and CRO probing shown here are not yet confirmed by a PEGE teacher for the lab&apos;s kit.
+        <span className="font-semibold">Safety.</span> On the real bench, switch off and have your wiring checked before power on. This simulation does not replace lab supervision.
+        {BENCH_CONFIRMED_BY ? null : " The connection order and CRO probing shown here are not yet confirmed by a PEGE teacher for the lab's kit."}
       </p>
 
       <div className="mt-4 overflow-x-auto" role="region" aria-label="Bench drawing (scrolls sideways on small screens)" tabIndex={0}>
