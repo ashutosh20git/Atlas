@@ -1,0 +1,12 @@
+import { supabaseBrowser } from './supabase';
+export async function api(path:string,init:RequestInit={}) {
+  const supabase=supabaseBrowser();
+  const {data}=supabase?await supabase.auth.getSession():{data:{session:null}};
+  const headers=new Headers(init.headers);
+  if (data.session?.access_token) headers.set('Authorization',`Bearer ${data.session.access_token}`);
+  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type','application/json');
+  const response=await fetch(path,{...init,headers});
+  const body=await response.json().catch(()=>({}));
+  if (!response.ok) throw new Error(body.error||'Request failed');
+  return body;
+}
