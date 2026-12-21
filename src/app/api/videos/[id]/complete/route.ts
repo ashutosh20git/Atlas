@@ -1,6 +1,7 @@
 import { NextRequest,NextResponse } from 'next/server';
 import { canUpload,currentProfile,error } from '@/lib/server';
 import { posterBucket,supabaseAdmin,videoBucket } from '@/lib/supabase';
+import { sendNewUploadPush } from '@/lib/push';
 type Context={params:Promise<{id:string}>};
 export async function POST(request:NextRequest,{params}:Context) {
   try {
@@ -18,6 +19,7 @@ export async function POST(request:NextRequest,{params}:Context) {
     const hasPoster=posters?.some(file=>file.name===`${id}.jpg`);
     const {error:dbError}=await db.from('videos').update({status:'ready',poster_key:hasPoster?poster_key:null}).eq('id',id).eq('status','uploading');
     if (dbError) throw dbError;
+    await sendNewUploadPush('video', id).catch(() => {});
     return NextResponse.json({status:'ready'});
   } catch { return error('Could not complete the upload',503); }
 }

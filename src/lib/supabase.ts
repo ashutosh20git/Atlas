@@ -17,3 +17,4 @@ export function supabaseAdmin() {
 }
 export function videoBucket() { return process.env.SUPABASE_VIDEO_BUCKET || 'videos'; }
 export function posterBucket() { return process.env.SUPABASE_POSTER_BUCKET || 'video-posters'; }
+export function assignmentBucket() { return process.env.SUPABASE_ASSIGNMENT_BUCKET || 'assignments'; }
