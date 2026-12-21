@@ -1,40 +1,259 @@
 'use client';
-import { useEffect,useRef,useState } from 'react';
+
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UploadCloud,Film,CheckCircle2,Info } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Film, Info, Pause, Play, UploadCloud } from 'lucide-react';
 import * as tus from 'tus-js-client';
 import { AppShell } from '@/components/AppShell';
-import { api } from '@/lib/client';
+import { api, ApiError } from '@/lib/client';
 import { makePoster } from '@/lib/poster';
 import { supabaseBrowser } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
 
-export default function UploadPage(){
-  const router=useRouter();const [profile,setProfile]=useState<Profile|null|undefined>(undefined);const [file,setFile]=useState<File|null>(null);const [title,setTitle]=useState('');const [subject,setSubject]=useState('');const [description,setDescription]=useState('');const [minutes,setMinutes]=useState('');const [declaration,setDeclaration]=useState(false);const [busy,setBusy]=useState(false);const [progress,setProgress]=useState(0);const [message,setMessage]=useState('');const input=useRef<HTMLInputElement>(null);
-  useEffect(()=>{api('/api/me').then(d=>setProfile(d.profile)).catch(()=>setProfile(null));},[]);
-  function select(selected?:File){if(!selected)return;setFile(selected);if(!title)setTitle(selected.name.replace(/\.[^.]+$/,'').replace(/[-_]/g,' '));}
-  async function submit(e:React.FormEvent){e.preventDefault();setMessage('');if(!file)return setMessage('Choose a video file.');if(file.size>2*1024**3)return setMessage('Use a video smaller than 2 GB.');const client=supabaseBrowser();if(!client)return setMessage('Supabase is not configured.');const {data:{session}}=await client.auth.getSession();if(!session)return router.push('/signin');setBusy(true);try{
-    const draftKey=`atlas-upload:${session.user.id}:${file.name}:${file.size}:${file.lastModified}`;
-    let created:{id:string;source_key:string;poster_key?:string|null;poster_token?:string|null}|null=null;
-    const saved=localStorage.getItem(draftKey);
-    if(saved){try{const draft=JSON.parse(saved);const existing=await api(`/api/videos/${draft.id}`);if(existing.video.status==='uploading')created=draft;}catch{localStorage.removeItem(draftKey);}}
-    const resuming=!!created;
-    if(!created){created=await api('/api/videos',{method:'POST',body:JSON.stringify({title,subject,description,mime_type:file.type,bytes:file.size,duration_s:Number(minutes)*60,declaration})});localStorage.setItem(draftKey,JSON.stringify(created));}
-    if(!created) throw new Error('Could not create the video');
-    const uploadRecord=created;
-    const storageUrl=process.env.NEXT_PUBLIC_SUPABASE_STORAGE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const endpoint=`${storageUrl}/storage/v1/upload/resumable`;
-    await new Promise<void>((resolve,reject)=>{const upload=new tus.Upload(file,{endpoint,retryDelays:[0,1000,3000,5000,10000],chunkSize:6*1024*1024,uploadDataDuringCreation:true,removeFingerprintOnSuccess:true,metadata:{bucketName:process.env.NEXT_PUBLIC_SUPABASE_VIDEO_BUCKET||'videos',objectName:uploadRecord.source_key,contentType:file.type,cacheControl:'3600'},headers:{authorization:`Bearer ${session.access_token}`,apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||'','x-upsert':'false'},onError:reject,onProgress:(sent,total)=>setProgress(Math.round(sent/total*100)),onSuccess:()=>resolve()});if(resuming)upload.findPreviousUploads().then(previous=>{if(previous.length)upload.resumeFromPreviousUpload(previous[0]);upload.start();}).catch(reject);else upload.start();});
-    if(uploadRecord.poster_key && uploadRecord.poster_token){
-      const image=await makePoster(file);
-      if(image) await client.storage.from(process.env.NEXT_PUBLIC_SUPABASE_POSTER_BUCKET||'video-posters').uploadToSignedUrl(uploadRecord.poster_key,uploadRecord.poster_token,image,{contentType:'image/jpeg'});
+type UploadRecord = {
+  id: string;
+  source_key: string;
+  poster_key?: string | null;
+  poster_token?: string | null;
+};
+
+type UploadDraft = UploadRecord & {
+  form?: { title: string; subject: string; description: string; minutes: string; declaration: boolean };
+};
+
+type Stage = 'idle' | 'uploading' | 'paused' | 'finalizing';
+
+function draftKey(userId: string, file: File) {
+  return `atlas-upload:${userId}:${file.name}:${file.size}:${file.lastModified}:${file.type}`;
+}
+
+function readDraft(key: string): UploadDraft | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!value || typeof value !== 'object') return null;
+    const draft = value as UploadDraft;
+    return typeof draft.id === 'string' && typeof draft.source_key === 'string' ? draft : null;
+  } catch { return null; }
+}
+
+function saveDraft(key: string, draft: UploadDraft) {
+  try { localStorage.setItem(key, JSON.stringify(draft)); } catch { /* Resume across reloads needs browser storage. */ }
+}
+
+function clearDraft(key: string) {
+  try { localStorage.removeItem(key); } catch { /* The upload is already complete. */ }
+}
+
+export default function UploadPage() {
+  const router = useRouter();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const activeUpload = useRef<tus.Upload | null>(null);
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  const [file, setFile] = useState<File | null>(null);
+  const [title, setTitle] = useState('');
+  const [subject, setSubject] = useState('');
+  const [description, setDescription] = useState('');
+  const [minutes, setMinutes] = useState('');
+  const [declaration, setDeclaration] = useState(false);
+  const [resumeAvailable, setResumeAvailable] = useState(false);
+  const [stage, setStage] = useState<Stage>('idle');
+  const [progress, setProgress] = useState(0);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    api('/api/me').then(data => setProfile(data.profile)).catch(() => setProfile(null));
+    return () => { void activeUpload.current?.abort(); };
+  }, []);
+
+  function selectFile(selected?: File) {
+    if (!selected || stage !== 'idle') return;
+    setFile(selected);
+    setProgress(0);
+    setMessage('');
+    const saved = profile ? readDraft(draftKey(profile.id, selected)) : null;
+    setResumeAvailable(!!saved);
+    if (saved?.form) {
+      setTitle(saved.form.title);
+      setSubject(saved.form.subject);
+      setDescription(saved.form.description);
+      setMinutes(saved.form.minutes);
+      setDeclaration(saved.form.declaration);
+    } else {
+      setTitle(selected.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
     }
-    await api(`/api/videos/${uploadRecord.id}/complete`,{method:'POST'});localStorage.removeItem(draftKey);router.push(`/watch/${uploadRecord.id}`);
-  }catch(err){setMessage(err instanceof Error?err.message:'Upload failed');setBusy(false);}}
-  return <AppShell search={false}><div className="form-page"><div className="page-heading"><div className="eyebrow">CONTRIBUTE TO THE LIBRARY</div><h1>Upload a video</h1><p>Share a lesson, walkthrough or project that helps someone learn.</p></div>{profile===undefined?<p>Checking your account…</p>:!profile?<div className="gate"><h2>Sign in to upload</h2><p>Watching is open to everyone. Sharing a video requires a verified college account.</p><Link href="/signin" className="primary-button">Sign in</Link></div>:profile.state!=='active'?<div className="gate"><h2>Upload unavailable</h2><p>Your account is currently read-only.</p></div>:<form className="upload-form" onSubmit={submit}>
-    <div className="form-main"><div className="form-section"><h2>Video file</h2><p className="muted">MP4 or WebM · up to 2 GB · up to 60 minutes</p><input ref={input} className="visually-hidden" type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>select(e.target.files?.[0])}/><div className="dropzone" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();select(e.dataTransfer.files[0]);}}><div className="drop-icon">{file?<Film size={28}/>:<UploadCloud size={28}/>}</div><strong>{file?file.name:'Drag your video here'}</strong><p>{file?`${(file.size/1024/1024).toFixed(1)} MB selected`:'or choose a file from your device'}</p><button type="button" className="secondary-button" onClick={()=>input.current?.click()}>{file?'Choose another file':'Choose file'}</button></div>{busy&&<div className="progress"><div style={{width:`${progress}%`}}/></div>}{busy&&<p className="muted">Uploading… {progress}%</p>}</div>
-    <div className="form-section"><h2>Details</h2><label htmlFor="title">Title <span>*</span></label><input id="title" required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="What will people learn?"/><label htmlFor="subject">Subject <span>*</span></label><input id="subject" required maxLength={80} value={subject} onChange={e=>setSubject(e.target.value)} placeholder="e.g. Digital Signal Processing"/><label htmlFor="duration">Duration in minutes <span>*</span></label><input id="duration" required type="number" min="0.1" max="60" step="0.1" value={minutes} onChange={e=>setMinutes(e.target.value)} placeholder="e.g. 12.5"/><label htmlFor="description">Description</label><textarea id="description" rows={5} maxLength={5000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Add context, topics covered and anything useful to know."/></div></div>
-    <div className="form-side"><div className="tip-box"><Info size={19}/><div><strong>Before you publish</strong><p>Only upload videos you created or have permission to share. Avoid personal information about others.</p></div></div><label className="declaration"><input type="checkbox" checked={declaration} onChange={e=>setDeclaration(e.target.checked)} required/><span>This is my own work, or I have the right to share it, and it follows the guidelines.</span></label>{message&&<p className="form-error" role="alert">{message}</p>}<button disabled={busy} className="primary-button full" type="submit"><CheckCircle2 size={18}/>{busy?'Uploading…':'Publish video'}</button><p className="fine-print">Your video will be visible when the upload finishes.</p></div>
-  </form>}</div></AppShell>;
+  }
+
+  async function completeUpload(id: string, attempts = 1) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      try { await api(`/api/videos/${id}/complete`, { method: 'POST' }); return; }
+      catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 409 || attempt === attempts - 1) throw error;
+        await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 1000));
+      }
+    }
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setMessage('');
+    if (!file) { setMessage('Choose a video file.'); return; }
+    if (file.size > 2 * 1024 ** 3) { setMessage('Use a video smaller than 2 GB.'); return; }
+    const client = supabaseBrowser();
+    if (!client) { setMessage('Supabase is not configured.'); return; }
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) { router.push('/signin'); return; }
+
+    const key = draftKey(session.user.id, file);
+    setStage('uploading');
+    try {
+      let record: UploadRecord | null = null;
+      const saved = readDraft(key);
+      if (saved) {
+        try {
+          const existing = await api(`/api/videos/${saved.id}`);
+          if (existing.video.status === 'ready') {
+            clearDraft(key);
+            router.push(`/watch/${saved.id}`);
+            return;
+          }
+          if (existing.video.status === 'uploading' && existing.video.source_key === saved.source_key) record = saved;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) clearDraft(key);
+          else throw error;
+        }
+      }
+
+      const resuming = !!record;
+      if (!record) {
+        record = await api('/api/videos', { method: 'POST', body: JSON.stringify({
+          title, subject, description, mime_type: file.type, bytes: file.size,
+          duration_s: Number(minutes) * 60, declaration,
+        }) });
+      }
+      if (!record) throw new Error('Could not create the video');
+      const uploadRecord = record;
+      saveDraft(key, { ...uploadRecord, form: { title, subject, description, minutes, declaration } });
+      setResumeAvailable(!!readDraft(key));
+
+      if (resuming) {
+        try {
+          await completeUpload(uploadRecord.id);
+          clearDraft(key);
+          router.push(`/watch/${uploadRecord.id}`);
+          return;
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.status !== 409) throw error;
+        }
+      }
+
+      const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const endpoint = `${storageUrl}/storage/v1/upload/resumable`;
+      await new Promise<void>((resolve, reject) => {
+        const upload = new tus.Upload(file, {
+          endpoint,
+          chunkSize: 6 * 1024 * 1024,
+          retryDelays: [0, 3000, 5000, 10000, 20000],
+          uploadDataDuringCreation: true,
+          removeFingerprintOnSuccess: true,
+          fingerprint: async () => `${session.user.id}:${uploadRecord.id}:${file.name}:${file.size}:${file.lastModified}`,
+          metadata: {
+            bucketName: process.env.NEXT_PUBLIC_SUPABASE_VIDEO_BUCKET || 'videos',
+            objectName: uploadRecord.source_key,
+            contentType: file.type,
+            cacheControl: '3600',
+          },
+          headers: {
+            apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+            authorization: `Bearer ${session.access_token}`,
+            'x-upsert': 'false',
+          },
+          onBeforeRequest: async request => {
+            const { data: { session: current } } = await client.auth.getSession();
+            if (!current) throw new Error('Your sign-in expired. Sign in again to resume.');
+            request.setHeader('authorization', `Bearer ${current.access_token}`);
+          },
+          onProgress: (sent, total) => setProgress(Math.round(sent / total * 100)),
+          onError: error => { activeUpload.current = null; reject(error); },
+          onSuccess: () => { activeUpload.current = null; resolve(); },
+        });
+        activeUpload.current = upload;
+        upload.findPreviousUploads()
+          .then(previous => {
+            const matching = previous
+              .filter(item => item.metadata.objectName === uploadRecord.source_key && item.size === file.size)
+              .sort((a, b) => Date.parse(b.creationTime) - Date.parse(a.creationTime));
+            if (matching.length) upload.resumeFromPreviousUpload(matching[0]);
+            upload.start();
+          })
+          .catch(error => { activeUpload.current = null; reject(error); });
+      });
+
+      setStage('finalizing');
+      if (uploadRecord.poster_key && uploadRecord.poster_token) {
+        const image = await makePoster(file);
+        if (image) await client.storage.from(process.env.NEXT_PUBLIC_SUPABASE_POSTER_BUCKET || 'video-posters')
+          .uploadToSignedUrl(uploadRecord.poster_key, uploadRecord.poster_token, image, { contentType: 'image/jpeg' });
+      }
+      await completeUpload(uploadRecord.id, 3);
+      clearDraft(key);
+      router.push(`/watch/${uploadRecord.id}`);
+    } catch (error) {
+      const recoverable = !!readDraft(key);
+      const detail = error instanceof Error ? error.message : 'Upload interrupted.';
+      setMessage(recoverable ? `${detail} Select the same file to resume.` : detail);
+      setStage('idle');
+      setResumeAvailable(recoverable);
+    }
+  }
+
+  async function pause() {
+    const upload = activeUpload.current;
+    if (!upload || stage !== 'uploading') return;
+    await upload.abort();
+    if (activeUpload.current === upload) setStage('paused');
+  }
+
+  function resume() {
+    if (!activeUpload.current || stage !== 'paused') return;
+    setStage('uploading');
+    activeUpload.current.start();
+  }
+
+  return <AppShell search={false}><div className="form-page">
+    <div className="page-heading"><div className="eyebrow">CONTRIBUTE TO THE LIBRARY</div><h1>Upload a video</h1><p>Share a lesson, walkthrough or project that helps someone learn.</p></div>
+    {profile === undefined ? <p>Checking your account…</p>
+      : !profile ? <div className="gate"><h2>Sign in to upload</h2><p>Watching is open to everyone. Sharing a video requires a verified college account.</p><Link href="/signin" className="primary-button">Sign in</Link></div>
+      : profile.state !== 'active' ? <div className="gate"><h2>Upload unavailable</h2><p>Your account is currently read-only.</p></div>
+      : <form className="upload-form" onSubmit={submit}>
+        <div className="form-main">
+          <div className="form-section"><h2>Video file</h2><p className="muted">MP4 or WebM · up to 2 GB · up to 60 minutes</p>
+            <input ref={fileInput} className="visually-hidden" type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={event => selectFile(event.target.files?.[0])}/>
+            <div className="dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); selectFile(event.dataTransfer.files[0]); }}>
+              <div className="drop-icon">{file ? <Film size={28}/> : <UploadCloud size={28}/>}</div>
+              <strong>{file ? file.name : 'Drag your video here'}</strong>
+              <p>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB selected` : 'or choose a file from your device'}</p>
+              <button type="button" className="secondary-button" onClick={() => fileInput.current?.click()} disabled={stage !== 'idle'}>{file ? 'Choose another file' : 'Choose file'}</button>
+            </div>
+            {resumeAvailable && stage === 'idle' && <p className="resume-hint">An unfinished upload was found for this file. Its saved details are restored.</p>}
+            {stage !== 'idle' && <><div className="progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Video upload progress"><div style={{ width: `${progress}%` }}/></div><p className="muted">{stage === 'paused' ? `Paused at ${progress}%` : stage === 'finalizing' ? 'Finishing your video…' : `Uploading… ${progress}%`}</p></>}
+            {stage === 'uploading' && <button type="button" className="secondary-button" onClick={pause}><Pause size={16}/> Pause upload</button>}
+            {stage === 'paused' && <button type="button" className="secondary-button" onClick={resume}><Play size={16}/> Resume upload</button>}
+            <p className="fine-print upload-help">If your connection drops or you close this page, select the same file again to resume. Supabase retains partial uploads for up to 24 hours.</p>
+          </div>
+          <div className="form-section"><h2>Details</h2>
+            <label htmlFor="title">Title <span>*</span></label><input id="title" required minLength={3} maxLength={120} value={title} onChange={event => setTitle(event.target.value)} placeholder="What will people learn?"/>
+            <label htmlFor="subject">Subject <span>*</span></label><input id="subject" required maxLength={80} value={subject} onChange={event => setSubject(event.target.value)} placeholder="e.g. Digital Signal Processing"/>
+            <label htmlFor="duration">Duration in minutes <span>*</span></label><input id="duration" required type="number" min="0.1" max="60" step="0.1" value={minutes} onChange={event => setMinutes(event.target.value)} placeholder="e.g. 12.5"/>
+            <label htmlFor="description">Description</label><textarea id="description" rows={5} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} placeholder="Add context, topics covered and anything useful to know."/>
+          </div>
+        </div>
+        <div className="form-side"><div className="tip-box"><Info size={19}/><div><strong>Before you publish</strong><p>Only upload videos you created or have permission to share. Avoid personal information about others.</p></div></div>
+          <label className="declaration"><input type="checkbox" checked={declaration} onChange={event => setDeclaration(event.target.checked)} required/><span>This is my own work, or I have the right to share it, and it follows the guidelines.</span></label>
+          {message && <p className="form-error" role="alert">{message}</p>}
+          <button disabled={stage !== 'idle'} className="primary-button full" type="submit"><CheckCircle2 size={18}/>{stage !== 'idle' ? 'Uploading…' : resumeAvailable ? 'Resume upload' : 'Publish video'}</button>
+          <p className="fine-print">Your video will be visible when the upload finishes.</p>
+        </div>
+      </form>}
+  </div></AppShell>;
 }

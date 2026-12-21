@@ -54,9 +54,9 @@ a:hover { color: inherit; }
 .brand { position: relative; margin-right: 16px; display: flex; align-items: center; font-size: 20px; font-weight: 700; letter-spacing: -.8px; white-space: nowrap; }
 .brand-region { position: absolute; right: -17px; top: -4px; font-size: 10px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .search { flex: 0 1 640px; min-width: 0; display: flex; height: 40px; }
-.search input { flex: 1; min-width: 0; height: 40px; padding: 0 16px; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--bg3); border-right: 0; border-radius: 40px 0 0 40px; outline: none; }
+.search input { flex: 1; min-width: 0; height: 40px; padding: 0 16px; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--bg3); border-radius: 40px 0 0 40px; outline: none; }
 .search input:focus { border-color: var(--good); }
-.search button { width: 64px; height: 40px; border: 1px solid var(--bg3); background: var(--bg2); border-radius: 0 40px 40px 0; display: grid; place-items: center; }
+.search button { width: 64px; height: 40px; border: 1px solid var(--bg3); border-left: 0; background: var(--bg2); border-radius: 0 40px 40px 0; display: grid; place-items: center; }
 .search button:hover { background: var(--bg3); }
 .create-link { min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 18px; background: var(--bg2); font-weight: 500; white-space: nowrap; }
 .create-link:hover { background: var(--bg3); }
@@ -157,6 +157,8 @@ a:hover { color: inherit; }
 .form-error { padding: 10px 12px; color: #b43320; border: 1px solid #e9b8af; border-radius: 8px; }
 .progress { height: 6px; margin-top: 16px; border-radius: 3px; background: var(--bg3); overflow: hidden; }
 .progress div { height: 100%; background: var(--accent); }
+.resume-hint { margin: 12px 0; color: var(--good); font-size: 13px; }
+.upload-help { margin: 14px 0 0; text-align: left; line-height: 1.5; }
 .gate { max-width: 520px; padding: 28px; border: 1px solid var(--line); border-radius: 12px; }
 .gate h2 { margin-top: 0; font-weight: 500; }
 .gate p { color: var(--muted); }
