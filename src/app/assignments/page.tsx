@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { FileText, SearchX } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { AssignmentVote } from '@/components/AssignmentVote';
+import { api } from '@/lib/client';
 import type { Assignment } from '@/lib/types';
 
 function AssignmentList() {
@@ -16,15 +18,10 @@ function AssignmentList() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetch(`/api/assignments?q=${encodeURIComponent(query)}`)
-      .then(response => response.json())
-      .then(data => {
-        if (!active) return;
-        if (data.error) setError(data.error);
-        else { setAssignments(data.assignments); setError(''); }
-        setLoading(false);
-      })
-      .catch(() => { if (active) { setError('Could not load assignments'); setLoading(false); } });
+    api(`/api/assignments?q=${encodeURIComponent(query)}`)
+      .then(data => { if (active) { setAssignments(data.assignments); setError(''); } })
+      .catch(() => { if (active) setError('Could not load assignments'); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [query]);
 
@@ -33,10 +30,11 @@ function AssignmentList() {
     {loading ? <div className="empty">Loading assignments…</div>
       : error ? <div className="empty">{error}. Check your Supabase environment settings.</div>
       : assignments.length === 0 ? <div className="empty-state"><div className="empty-icon"><SearchX size={28}/></div><h2>{query ? 'No matching assignments' : 'No assignments yet'}</h2><p>{query ? 'Try another search.' : 'Uploaded assignments will appear here.'}</p></div>
-      : <div className="assignment-list">{assignments.map(assignment => <Link href={`/assignments/${assignment.id}`} className="assignment-row" key={assignment.id}>
-        <div className="assignment-row-icon"><FileText size={23}/></div>
-        <div className="assignment-row-content"><h2>{assignment.title}</h2><p>{assignment.subject} · Semester {assignment.semester} · {assignment.academic_year}</p><small>{assignment.uploader_name} · {new Date(assignment.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</small></div>
-      </Link>)}</div>}
+      : <div className="assignment-feed">{assignments.map(assignment => <article className="assignment-post" key={assignment.id}>
+        <div className="assignment-post-meta"><span className="assignment-post-icon"><FileText size={15}/></span><strong>{assignment.subject}</strong><span>·</span><span>{assignment.uploader_name}</span><span>·</span><time>{new Date(assignment.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></div>
+        <Link href={`/assignments/${assignment.id}`} className="assignment-post-link"><h2>{assignment.title}</h2>{assignment.description && <p>{assignment.description}</p>}</Link>
+        <div className="assignment-post-footer"><AssignmentVote id={assignment.id} upvotes={assignment.upvote_count} downvotes={assignment.downvote_count} initialVote={assignment.my_vote}/><span>Semester {assignment.semester} · {assignment.academic_year}</span><Link href={`/assignments/${assignment.id}`}>Open assignment</Link></div>
+      </article>)}</div>}
   </div></AppShell>;
 }
 

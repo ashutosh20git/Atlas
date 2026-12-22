@@ -205,6 +205,29 @@ a:hover { color: inherit; }
 .manage-actions button { display: flex; align-items: center; gap: 5px; padding: 6px 10px; border: 0; border-radius: 18px; background: var(--bg2); }
 .manage-actions button:hover { background: var(--bg3); }
 
+/* Support stays in the account menu and uses a separate ticket page. */
+.support-page { max-width: 900px; margin: 0 auto; padding: 24px 32px 60px; }
+.support-page .page-heading h1 { display: flex; align-items: center; gap: 10px; }
+.support-form { max-width: 720px; }
+.support-form .primary-button { margin-top: 18px; }
+.support-history { margin-top: 36px; }
+.support-history h2 { font-size: 20px; font-weight: 500; }
+.support-ticket { padding: 22px 0; border-top: 1px solid var(--line); }
+.support-ticket-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.support-ticket-head strong { display: block; font-size: 17px; font-weight: 500; }
+.support-ticket-head small { display: block; margin-top: 5px; color: var(--muted); overflow-wrap: anywhere; }
+.support-status { flex: none; padding: 4px 10px; border-radius: 12px; background: var(--bg2); font-size: 12px; text-transform: capitalize; }
+.status-resolved { color: var(--good); }
+.support-description, .support-reply p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.support-reply { margin-top: 16px; padding: 16px; border-radius: 10px; background: var(--bg2); }
+.support-reply p { margin: 7px 0; }
+.support-reply small { color: var(--muted); }
+.support-controls { display: flex; gap: 16px; margin: 16px 0; }
+.support-controls label, .support-reply-label { display: grid; gap: 6px; flex: 1; font-size: 14px; font-weight: 500; }
+.support-controls select, .support-reply-label textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--bg3); border-radius: 8px; background: var(--bg); color: var(--text); }
+.support-reply-label textarea { resize: vertical; }
+.support-actions { display: flex; gap: 8px; margin-top: 16px; }
+
 /* Assignments have their own list and file viewer. */
 .assignment-page, .assignment-detail { max-width: 1300px; margin: 0 auto; padding: 22px 32px 60px; }
 .assignment-heading { margin: 0 0 22px; }
@@ -233,6 +256,41 @@ a:hover { color: inherit; }
 .assignment-preview iframe { width: 100%; height: min(78vh, 900px); min-height: 520px; border: 0; background: white; }
 .assignment-preview img { display: block; max-width: 100%; max-height: 85vh; object-fit: contain; }
 
+.assignment-feed { max-width: 800px; border-top: 1px solid var(--line); }
+.assignment-post { padding: 17px 18px 20px; border-bottom: 1px solid var(--line); }
+.assignment-post:hover { background: var(--hover); }
+.assignment-post-meta { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+.assignment-post-meta strong { color: var(--text); font-weight: 500; }
+.assignment-post-icon { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--bg2); color: var(--accent); }
+.assignment-post-link { display: block; margin: 10px 0 16px; }
+.assignment-post-link h2 { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 600; }
+.assignment-post-link p { margin: 8px 0 0; color: var(--muted); line-height: 1.5; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.assignment-post-footer { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+.assignment-post-footer > a { margin-left: auto; color: var(--text); }
+.assignment-vote-wrap { display: inline-flex; flex-direction: column; }
+.assignment-votes { display: inline-flex; align-items: center; border-radius: 20px; background: var(--bg2); overflow: hidden; }
+.assignment-votes button { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.assignment-votes button:hover, .assignment-votes button.selected { color: var(--accent); background: var(--bg3); }
+.assignment-votes button:disabled { opacity: .6; cursor: wait; }
+.vote-error { max-width: 200px; color: #b43320; }
+.assignment-detail-votes { margin: 0 0 18px; }
+.assignment-assistant { position: fixed; z-index: 30; right: 24px; top: 68px; }
+.assistant-bubble { width: 50px; height: 50px; display: grid; place-items: center; margin-left: auto; border: 0; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 5px 18px rgba(0,0,0,.25); cursor: pointer; }
+.assistant-panel { width: min(380px, calc(100vw - 32px)); height: min(540px, calc(100vh - 140px)); display: flex; flex-direction: column; margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); box-shadow: 0 12px 36px rgba(0,0,0,.25); overflow: hidden; }
+.assistant-panel header { display: grid; gap: 3px; padding: 16px; border-bottom: 1px solid var(--line); }
+.assistant-panel header small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.assistant-messages { flex: 1; overflow-y: auto; padding: 14px; }
+.assistant-intro { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.assistant-message { max-width: 90%; width: fit-content; padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 14px; }
+.assistant-message.user { margin-left: auto; background: var(--accent); color: #fff; }
+.assistant-message.assistant { background: var(--bg2); }
+.assistant-context { padding: 6px 14px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.assistant-error { padding: 4px 14px; color: #b43320; font-size: 12px; }
+.assistant-panel form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
+.assistant-panel input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--bg3); border-radius: 18px; background: var(--bg); color: var(--text); }
+.assistant-panel form button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #fff; }
+.assistant-panel form button:disabled { opacity: .5; cursor: wait; }
+
 @media (max-width: 950px) {
   .watch-layout { grid-template-columns: 1fr; }
   .watch-side { padding-top: 16px; border-top: 1px solid var(--line); }
@@ -249,7 +307,7 @@ a:hover { color: inherit; }
   .create-link span { display: none; }
   .sidebar { display: none; }
   .content, .content.wide { margin-left: 0; }
-  .catalog, .form-page, .watch-page, .manage-page, .assignment-page, .assignment-detail { padding: 12px 16px 40px; }
+  .catalog, .form-page, .watch-page, .manage-page, .assignment-page, .assignment-detail, .support-page { padding: 12px 16px 40px; }
   .upload-form { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
@@ -263,6 +321,9 @@ a:hover { color: inherit; }
   .watch-title-row, .manage-row { flex-direction: column; align-items: flex-start; }
   .auth-card { padding: 24px; }
   .assignment-form-grid { grid-template-columns: 1fr; }
+  .support-controls { flex-direction: column; }
+  .assignment-assistant { right: 12px; top: 62px; }
+  .assignment-post { padding: 16px 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }

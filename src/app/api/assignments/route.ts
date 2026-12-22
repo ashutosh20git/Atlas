@@ -13,12 +13,16 @@ export async function GET(request: NextRequest) {
     const db = supabaseAdmin();
     const queryText = (request.nextUrl.searchParams.get('q') || '').trim().slice(0, 100).replace(/[%(),]/g, '');
     let query = db.from('assignments')
-      .select('id,uploader_name,branch_id,semester,subject,academic_year,title,description,created_at')
+      .select('id,uploader_name,branch_id,semester,subject,academic_year,title,description,created_at,upvote_count,downvote_count')
       .eq('status', 'live').order('created_at', { ascending: false }).limit(100);
     if (queryText) query = query.or(`title.ilike.%${queryText}%,subject.ilike.%${queryText}%,description.ilike.%${queryText}%`);
     const { data, error: dbError } = await query;
     if (dbError) throw dbError;
-    return NextResponse.json({ assignments: data || [] });
+    const user = await currentProfile(request).catch(() => null);
+    const votes = user && data?.length ? await db.from('assignment_votes').select('assignment_id,value').eq('voter_id', user.profile.id).in('assignment_id', data.map(row => row.id)) : null;
+    if (votes?.error) throw votes.error;
+    const mine = new Map((votes?.data || []).map(vote => [vote.assignment_id, vote.value]));
+    return NextResponse.json({ assignments: (data || []).map(row => ({ ...row, my_vote: mine.get(row.id) || 0 })) });
   } catch { return error('Assignments are unavailable', 503); }
 }
 

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Bell, Clapperboard, FileText, LogOut, Menu, Plus, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { Bell, Clapperboard, FileText, LifeBuoy, LogOut, Menu, Plus, Search, ShieldCheck, UserRound } from 'lucide-react';
 import { api } from '@/lib/client';
 import { browserPushEnabled, disableBrowserPush, enableBrowserPush } from '@/lib/browser-push';
 import { supabaseBrowser } from '@/lib/supabase';
@@ -130,7 +130,7 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
         </div>
         {profile ? <div className="top-popover-anchor">
           <button className="avatar account-trigger" onClick={() => { setAccountOpen(open => !open); setInboxOpen(false); setCreateOpen(false); }} aria-label="Account menu" aria-expanded={accountOpen}>{profile.display_name.slice(0, 1).toUpperCase()}</button>
-          {accountOpen && <div className="account-panel"><div className="account-panel-name">{profile.display_name}<small>{profile.role}</small></div>{profile.role === 'maintainer' && <Link href="/manage" onClick={() => setAccountOpen(false)}><ShieldCheck size={17}/> Manage videos</Link>}<button onClick={signOut}><LogOut size={17}/> Sign out</button></div>}
+          {accountOpen && <div className="account-panel"><div className="account-panel-name">{profile.display_name}<small>{profile.role}</small></div><Link href="/support" onClick={() => setAccountOpen(false)}><LifeBuoy size={17}/> Support & tickets</Link>{profile.role === 'maintainer' && <><Link href="/manage" onClick={() => setAccountOpen(false)}><ShieldCheck size={17}/> Manage videos</Link><Link href="/manage/support" onClick={() => setAccountOpen(false)}><LifeBuoy size={17}/> Support queue</Link></>}<button onClick={signOut}><LogOut size={17}/> Sign out</button></div>}
         </div> : <Link className="signin-button" href="/signin"><UserRound size={17}/> Sign in</Link>}
       </div>
     </header>
