@@ -37,7 +37,7 @@ npm install --prefix .next/atlas-browser playwright-core@1.51.1
 python -u aws/check.py
 ```
 
-GitHub Actions runs the same checks on every push and pull request. Use a full checkout for the legacy compatibility fixture. Browser checks use Edge on Windows and Chrome on Linux and macOS, with intercepted requests. The suite requires no AWS credentials. Keep the Terms and Privacy drafts under review until approved for release.
+GitHub Actions runs the same checks on every push and pull request. Use a full checkout for the legacy compatibility fixture. Browser checks use Edge on Windows and Chrome on Linux and macOS, with intercepted requests. The suite requires no AWS credentials.
 
 ## Team access and billing
 

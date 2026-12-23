@@ -121,8 +121,7 @@ function SignIn() {
         </div>
         {!live && mode === 'signin' && <button type="button" className="plain-button" onClick={() => choose('moderator')}>Moderator sign in with a code</button>}
       </form>}
-      {!recovery && <div><Link className="auth-guest" href="/"><ArrowLeft size={16}/>Continue as guest</Link>
-        {live && <div className="atlas-footer"><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></div>}</div>}
+      {!recovery && <Link className="auth-guest" href="/"><ArrowLeft size={16}/>Continue as guest</Link>}
     </section>
   </div>;
 }

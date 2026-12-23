@@ -22,7 +22,7 @@ async function check() {
         if(req.method()!=='GET') writes.push([p,req.postData()]);
         if(p==='/api/me' && req.method()==='PATCH') profile={...profile,...req.postDataJSON()};
         return route.fulfill({json:{profile,videos:[],featured:[],notifications:[],channels:[{id:'one',display_name:'Ocean Lab',subject:'Science',title:'Tides'}],
-          days:{},staff:[],site:{},tickets:[],id:'ticket-1'}});
+          days:{},staff:[],site:{},tickets:[]}});
       }
       const file=['/app.css','/app.js','/atlas.svg'].includes(p)?p.slice(1):'index.html';
       return route.fulfill({body:fs.readFileSync(path.join('.next','atlas',file)),contentType:{'index.html':'text/html','app.js':'text/javascript','app.css':'text/css','atlas.svg':'image/svg+xml'}[file]});
@@ -34,18 +34,15 @@ async function check() {
       const card=await page.locator('.auth-card').boundingBox();
       assert(Math.abs(card.x+card.width/2-width/2)<2);
       assert.equal(await page.locator('.sidebar,.topbar,.bottom-bar').count(),0);
+      assert.equal(await page.locator('.atlas-footer').count(),0);
       await page.getByText('Continue as guest').click();
       await page.getByText('Explore videos').waitFor();
+      assert.equal(await page.locator('.atlas-footer').count(),0);
     }
     for(const p of ['terms','privacy','guidelines','about','updates','status','help']){
       await visit(p);
-      await page.locator('.atlas-info h1').waitFor();
-      assert.equal(await page.locator('.atlas-info footer a').count(),7);
+      await page.getByRole('heading',{name:'Page not found'}).waitFor();
     }
-    await page.locator('[name=email]').fill('test@example.org');
-    await page.locator('[name=detail]').fill('Where are my videos?');
-    await page.getByText('Send request').click();
-    await page.getByText(/ticket-1/).waitFor();
     profile={id:'user',role:'agent',display_name:'Viewer',state:'active'};
     await visit('welcome');
     await page.getByRole('button',{name:'Science',exact:true}).click();
@@ -62,7 +59,7 @@ async function check() {
     await visit('dashboard');
     await page.getByText('Team access').waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS desktop and mobile sign-in, guest navigation, public pages, contact, welcome and dashboard access');
+    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome and dashboard access');
   } finally {await browser.close();}
 }
 check().catch(err=>{console.error(err);process.exitCode=1;});

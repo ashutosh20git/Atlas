@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AtlasFooter } from './AtlasPages';
 import { LayoutDashboard, Bot, Clock, FileVideo, History, House, Library, Plus, Settings, ShieldCheck, ThumbsUp, UsersRound } from 'lucide-react';
 import { live } from '@/lib/client';
 import type { Profile } from '@/lib/types';
@@ -64,7 +63,6 @@ export function Sidebar({ profile, wide, drawer, onClose }: { profile?: Profile 
           <Link key={href} href={href} className="nav-item" title={wide ? undefined : label} onClick={onClose}
             aria-current={(href === '/studio' ? pathname.startsWith('/studio') : pathname === href) ? 'page' : undefined}><Icon size={21}/><span>{label}</span></Link>)}</div>)}
       </nav>
-      {live && <AtlasFooter/>}
     </aside>
   </>;
 }

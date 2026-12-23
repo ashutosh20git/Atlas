@@ -8,7 +8,6 @@ import { useShell } from '@/components/shell-context';
 import { SubscribeButton } from '@/components/SubscribeButton';
 import { Avatar, Empty, Problem, ReachEnd, useTitle } from '@/components/ui';
 import { CardSkeletons, VideoCard } from '@/components/VideoCard';
-import { AtlasFooter } from '@/components/AtlasPages';
 import { api, live } from '@/lib/client';
 import { useFeed } from '@/lib/feed';
 import { count } from '@/lib/format';
@@ -111,7 +110,6 @@ function Catalog() {
     {loadingMore && <CardSkeletons count={4}/>}
     {error && page && <Problem text={error} onRetry={() => void more()}/>}
     {page?.next && !error && !loadingMore && <ReachEnd key={page.next} onReach={() => void more()}/>}
-    {live && <AtlasFooter/>}
   </div>;
 }
 

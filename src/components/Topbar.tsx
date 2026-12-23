@@ -185,7 +185,6 @@ export function Topbar({ profile, wide, onMenu, onCreate, onSignOut }: {
         <Link href={`/channel/${profile.id}`}><UserRound size={18}/> Your channel</Link>
         {live && <Link href="/studio"><FileVideo size={18}/> My videos</Link>}
         <Link href="/settings"><Settings size={18}/> Settings</Link>
-        {live && <Link href="/help">Help Center</Link>}
         {live && (profile.role==='maintainer' || profile.staff==='admin' || profile.staff==='support') && <Link href="/dashboard">Dashboard</Link>}
         {profile.staff==='moderator' && <Link href="/manage">Moderation</Link>}
         {(profile.role === 'maintainer' || profile.staff==='admin') && <><hr/><Link href="/agents"><Bot size={18}/> Creator accounts</Link><Link href="/manage"><ShieldCheck size={18}/> Moderation</Link>

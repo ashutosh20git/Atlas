@@ -569,7 +569,7 @@ def missing_thumbnails_can_be_filled_once():
     a('PATCH','/api/images',dict(kind='poster',id=vid,fill=True,version=r['version']),want=409)
 
 @test
-def pack_roles_and_contact():
+def pack_roles_and_inbox():
     owner,editor,helper,viewer=map(Agent,['Pack Owner','Pack Editor','Pack Support','Pack Viewer'])
     app.update('user',owner.id,role='maintainer')
     viewer('GET','/api/admin/overview',want=403)
@@ -580,7 +580,9 @@ def pack_roles_and_contact():
     owner('PATCH','/api/admin/staff',dict(id=editor.id,staff='admin'))
     editor('PATCH','/api/admin/staff',dict(id=viewer.id,staff='admin'),want=403)
     helper('GET','/api/admin/overview',want=403)
-    ticket=Agent()('POST','/api/contact',dict(category='help',email='viewer@example.org',detail='Need help with my channel'))
+    viewer('POST','/api/contact',{},want=404)
+    ticket={'id':'existing'}
+    app.put('inbox',ticket['id'],id=ticket['id'],status='open')
     viewer('GET','/api/admin/inbox',want=403)
     assert helper('GET','/api/admin/inbox')['tickets'][0]['id']==ticket['id']
     helper('PATCH','/api/admin/inbox',dict(id=ticket['id'],status='closed'))
@@ -604,7 +606,9 @@ def public_previews_and_pack_assets():
         assert 'image/svg+xml' in guest('GET','/atlas.svg')['headers']['content-type']
         image=guest('GET','/atlas-preview.png')
         assert base64.b64decode(image['body']).startswith(b'\x89PNG')
-        for page in ['about','terms','privacy','help','guidelines','dashboard','welcome']:
+        for page in ['about','terms','privacy','help','guidelines','status','updates']:
+            guest('GET','/'+page,want=404)
+        for page in ['dashboard','welcome']:
             body=guest('GET','/'+page)['body']
             assert 'og:image' in body and 'rel="icon"' in body
         maker=Agent('Card Maker')

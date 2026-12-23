@@ -279,6 +279,8 @@ def route(e):
     method=http['method']
     ip=http['sourceIp']
     if not path.startswith('/api/'):
+        if path.rstrip('/') in ('/about','/help','/terms','/privacy','/guidelines','/updates','/status'):
+            return {**asset('index.html',e),'statusCode':404}
         if path in ('/atlas.svg','/atlas-preview.png','/app.js','/app.css'): return asset(path[1:],e)
         if re.fullmatch('/watch/[a-f0-9-]{36}',path):
             video=get('videos',path.split('/')[-1])
@@ -350,7 +352,7 @@ def route(e):
     if path=='/api/me' and method=='GET':
         if not user: return {'profile':None}
         return {'profile':{**public(user),'avatar_url':image('avatar',uid,user.get('avatar')),'banner_url':image('banner',uid,user.get('banner'))}}
-    if method!='GET' and path!='/api/contact' and not path.endswith('/view'):
+    if method!='GET' and not path.endswith('/view'):
         check(user,'Sign in required',401)
         check(user['state']=='active','Account restricted',403)
         limit('write'+uid,180)
@@ -383,16 +385,6 @@ def route(e):
         show=rollout==100 or bool(uid and int(digest(uid)[:8],16)%100<rollout)
         featured=many([('videos',vid) for vid in settings.get('featured',[])]) if show else []
         return {'announcement':settings.get('announcement',''),'featured':cards([v for v in featured if v and listed(v)])}
-    if path=='/api/contact' and method=='POST':
-        category=b.get('category')
-        check(category in ('help','copyright','security','privacy'))
-        detail=text(b,'detail',2000,10)
-        address=text(b,'email',254,3)
-        check(re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',address),'Enter a contact email')
-        limit('contact'+ip,5,3600)
-        ticket=str(time.time_ns())+secrets.token_hex(4)
-        put('inbox',ticket,id=ticket,category=category,detail=detail,email=address,created_at=date(),status='open')
-        return {'id':ticket}
     if path.startswith('/api/admin/'):
         return admin(path,method,staff,b)
     if path=='/api/me/terms' and method=='POST':
