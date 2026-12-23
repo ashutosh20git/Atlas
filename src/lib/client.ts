@@ -1,4 +1,8 @@
 import { supabaseBrowser } from './supabase';
+
+/** True on AWS, where every feature is available. */
+export const live = !!process.env.NEXT_PUBLIC_ATLAS_AWS;
+
 export class ApiError extends Error {
   constructor(message:string, public status:number) { super(message); this.name='ApiError'; }
 }
@@ -12,4 +16,44 @@ export async function api(path:string,init:RequestInit={}) {
   const body=await response.json().catch(()=>({}));
   if (!response.ok) throw new ApiError(body.error||'Request failed',response.status);
   return body;
+}
+
+export function send(path:string,method:string,body?:unknown) {
+  return api(path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})});
+}
+
+export function reason(cause:unknown,fallback:string) {
+  return cause instanceof ApiError ? cause.message : fallback;
+}
+
+/** The loading line at the top of the page follows these requests. */
+let active=0;
+const watchers=new Set<()=>void>();
+export const busy={
+  get:()=>active>0,
+  subscribe:(notify:()=>void)=>{watchers.add(notify);return ()=>{watchers.delete(notify);};},
+};
+export async function tracked<T>(work:Promise<T>):Promise<T> {
+  active++; watchers.forEach(notify=>notify());
+  try { return await work; }
+  finally { active--; watchers.forEach(notify=>notify()); }
+}
+
+/** Upload a picture or a captions file, then attach it to the video or the channel. */
+export async function putFile(kind:'avatar'|'banner'|'poster'|'captions',file:Blob,id?:string):Promise<string> {
+  const target=await send('/api/images','POST',{kind,id,bytes:file.size});
+  const stored=await fetch(target.url,{method:'PUT',headers:{'Content-Type':target.content_type},body:file.slice(0,file.size,target.content_type)});
+  if (!stored.ok) throw new ApiError('The file did not upload. Try again.',stored.status);
+  return (await send('/api/images','PATCH',{kind,id,version:target.version})).url;
+}
+
+const links=new Map<string,{at:number;value:Promise<{url:string;urls?:Record<string,string>}>}>();
+/** Signed links for a video, reused for an hour. */
+export function playLinks(id:string,fresh=false) {
+  const known=links.get(id);
+  if (known && !fresh && Date.now()-known.at<3_600_000) return known.value;
+  const value=api(`/api/videos/${id}/play`);
+  links.set(id,{at:Date.now(),value});
+  value.catch(()=>links.delete(id));
+  return value as Promise<{url:string;urls?:Record<string,string>}>;
 }

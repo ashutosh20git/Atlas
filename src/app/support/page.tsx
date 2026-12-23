@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LifeBuoy, Send } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
 import { api, ApiError } from '@/lib/client';
 import type { SupportTicket } from '@/lib/support';
 
@@ -31,7 +30,7 @@ export default function SupportPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create ticket'); }
     finally { setBusy(false); }
   }
-  return <AppShell search={false}><div className="support-page">
+  return <div className="support-page">
     <div className="page-heading"><div className="eyebrow">HELP & SUPPORT</div><h1><LifeBuoy size={28}/> Support</h1><p>Tell us what you need. You can track your request and read the moderator&apos;s reply here.</p></div>
     {signedOut ? <div className="gate"><h2>Sign in to contact support</h2><p>Use your verified campus account to submit and track requests.</p><Link className="primary-button" href="/signin">Sign in</Link></div> : <>
       <form className="form-section support-form" onSubmit={submit}>
@@ -48,5 +47,5 @@ export default function SupportPage() {
         {ticket.reply && <div className="support-reply"><strong>Moderator reply</strong><p>{ticket.reply}</p><small>{ticket.reply_sent_at ? 'Sent by email' : 'Email delivery pending'}</small></div>}
       </article>)}</section>
     </>}
-  </div></AppShell>;
+  </div>;
 }

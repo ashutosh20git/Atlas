@@ -1,23 +1,18 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { Bell, Bot, Clapperboard, LifeBuoy, LogOut, Menu, Plus, Search, ShieldCheck, UserRound } from 'lucide-react';
-import { api } from '@/lib/client';
-import { browserPushEnabled, disableBrowserPush, enableBrowserPush } from '@/lib/browser-push';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { X } from 'lucide-react';
+import { api, busy, reason, send } from '@/lib/client';
+import { disableBrowserPush } from '@/lib/browser-push';
+import { applyTheme, load, save } from '@/lib/store';
 import { supabaseBrowser } from '@/lib/supabase';
-import type { Profile } from '@/lib/types';
-
-type Notice = {
-  id: string;
-  kind: 'video' | 'assignment';
-  content_id: string;
-  title: string;
-  subject: string;
-  created_at: string;
-  read_at: string | null;
-};
+import type { Profile, Video } from '@/lib/types';
+import { ReportDialog, SaveDialog, ShareDialog } from './dialogs';
+import { ShellContext, signInLink, type ReportTarget, type Shell, type Toast } from './shell-context';
+import { BottomBar, Sidebar } from './Sidebar';
+import { Topbar } from './Topbar';
+import { Modal, usePresence } from './ui';
 
 const welcomeKey = 'atlas:welcome:v1';
 
@@ -43,21 +38,38 @@ function Welcome({ onDismiss }: { onDismiss: () => void }) {
   </dialog>;
 }
 
-export function AppShell({ children, search = true, rulesRequest = 0, onRulesAccepted }: {
-  children: React.ReactNode; search?: boolean; rulesRequest?: number; onRulesAccepted?: () => void;
-}) {
+function LoadingLine() {
+  const loading = useSyncExternalStore(busy.subscribe, busy.get, () => false);
+  const { mounted, closing } = usePresence(loading, 300);
+  return mounted ? <div className={`loading-line ${closing ? 'closing' : ''}`} role="progressbar" aria-label="Loading"/> : null;
+}
+
+type Question = { title: string; text?: string; yes: string; answer: (ok: boolean) => void };
+
+export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const profileLoad = useRef<Promise<Profile | null>>(Promise.resolve(null));
-  const [sidebar, setSidebar] = useState(true);
-  const [query, setQuery] = useState('');
-  const [inboxOpen, setInboxOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [rulesOpen, setRulesOpen] = useState(false);
+  const [wide, setWide] = useState(true);
+  const [drawer, setDrawer] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState<boolean | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesBusy, setRulesBusy] = useState(false);
+  const [rulesError, setRulesError] = useState('');
+  const afterRules = useRef<(() => void) | undefined>(undefined);
+  const [notice, setNotice] = useState<(Toast & { id: number }) | null>(null);
+  const [lastNotice, setLastNotice] = useState<(Toast & { id: number }) | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [lastQuestion, setLastQuestion] = useState<Question | null>(null);
+  const [saving, setSaving] = useState<Pick<Video, 'id' | 'title'> | null>(null);
+  const [sharing, setSharing] = useState<{ video: Pick<Video, 'id' | 'title'>; time?: () => number } | null>(null);
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
+  const toasted = usePresence(!!notice, 200);
+
   useEffect(() => {
+    applyTheme();
+    setWide(load('sidebar', true));
     try { setWelcomeOpen(sessionStorage.getItem(welcomeKey) !== 'seen'); }
     catch { setWelcomeOpen(true); }
   }, []);
@@ -66,138 +78,135 @@ export function AppShell({ children, search = true, rulesRequest = 0, onRulesAcc
     catch { /* Keep dismissal usable when browser storage is unavailable. */ }
     setWelcomeOpen(false);
   }
-  const [rulesForCreate, setRulesForCreate] = useState(false);
-  const [rulesBusy, setRulesBusy] = useState(false);
-  const [rulesError, setRulesError] = useState('');
-  const [notifications, setNotifications] = useState<Notice[]>([]);
-  const [pushEnabled, setPushEnabled] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
-  const [pushMessage, setPushMessage] = useState('');
 
+  const loads = useRef(0);
+  const loadProfile = useCallback(() => {
+    const turn = ++loads.current;
+    profileLoad.current = api('/api/me').then(data => {
+      if (turn === loads.current) {
+        setProfile(data.profile);
+      }
+      return data.profile;
+    }).catch(() => { if (turn === loads.current) setProfile(now => now || null); return null; });
+    return profileLoad.current;
+  }, []);
   useEffect(() => {
-    let active = true;
-    const client = supabaseBrowser();
-    async function load(): Promise<Profile | null> {
-      try { const data = await api('/api/me'); if (active) { setProfile(data.profile); if (data.profile?.role === 'agent' && data.profile.upload_terms_version < 1) setRulesOpen(true); } return data.profile; }
-      catch { if (active) setProfile(null); return null; }
-    }
-    profileLoad.current = load();
-    const listener = client?.auth.onAuthStateChange(() => { window.setTimeout(() => { profileLoad.current = load(); }, 0); });
-    return () => { active = false; listener?.data.subscription.unsubscribe(); };
+    void loadProfile();
+    const listener = supabaseBrowser()?.auth.onAuthStateChange(() => { window.setTimeout(() => void loadProfile(), 0); });
+    return () => listener?.data.subscription.unsubscribe();
+  }, [loadProfile]);
+
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+  useEffect(closeDrawer, [pathname, closeDrawer]);
+  useEffect(() => {
+    document.body.classList.toggle('locked', drawer);
+    return () => document.body.classList.remove('locked');
+  }, [drawer]);
+
+  const toast = useCallback((next: string | Toast) => {
+    const value = { ...(typeof next === 'string' ? { text: next } : next), id: Date.now() + Math.random() };
+    setNotice(value); setLastNotice(value);
+  }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), notice.action ? 6000 : 3000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const confirm = useCallback((next: { title: string; text?: string; yes: string }) => new Promise<boolean>(resolve => {
+    const value = { ...next, answer: (ok: boolean) => { setQuestion(null); resolve(ok); } };
+    setQuestion(value); setLastQuestion(value);
+  }), []);
+
+  const signedIn = useCallback((why: string) => {
+    if (profile) return true;
+    toast({ text: why, action: 'Sign in', run: () => router.push(signInLink()) });
+    return false;
+  }, [profile, router, toast]);
+
+  // New agents see the rules once, after they finish signing in.
+  const prompted = useRef(false);
+  useEffect(() => {
+    if (prompted.current || pathname === '/signin' || profile?.role !== 'agent' || profile.upload_terms_version >= 1) return;
+    prompted.current = true;
+    setRulesOpen(true);
+  }, [profile, pathname]);
+
+  const askRules = useCallback((then?: () => void) => {
+    afterRules.current = then; setRulesError(''); setRulesOpen(true);
   }, []);
 
-  useEffect(() => {
-    if (!profile) { setNotifications([]); return; }
-    let active = true;
-    async function refresh() {
-      try {
-        const result = await api('/api/notifications');
-        if (active) setNotifications(result.notifications);
-      } catch { /* Keep the last inbox when the service is unavailable. */ }
-    }
-    void refresh();
-    void browserPushEnabled().then(enabled => { if (active) setPushEnabled(enabled); });
-    window.addEventListener('focus', refresh);
-    const timer = window.setInterval(refresh, 60_000);
-    return () => { active = false; window.removeEventListener('focus', refresh); window.clearInterval(timer); };
-  }, [profile?.id]);
-
-  useEffect(() => { setInboxOpen(false); setAccountOpen(false); setCreateOpen(false); setQuery(''); }, [pathname]);
-
-  useEffect(() => { if (rulesRequest) { setRulesError(''); setRulesOpen(true); } }, [rulesRequest]);
-
-  const unread = notifications.filter(notice => !notice.read_at);
-
-  async function markRead(id?: string) {
-    try {
-      await api('/api/notifications', { method: 'PATCH', body: JSON.stringify(id ? { id } : {}) });
-      setNotifications(current => current.map(notice => !id || notice.id === id ? { ...notice, read_at: new Date().toISOString() } : notice));
-    } catch { /* A later refresh can restore the unread state. */ }
-  }
-  function toggleInbox() {
-    setInboxOpen(open => !open);
-    setAccountOpen(false);
-    setCreateOpen(false);
-  }
-  async function togglePush() {
-    setPushBusy(true); setPushMessage('');
-    try {
-      if (pushEnabled) await disableBrowserPush();
-      else await enableBrowserPush();
-      setPushEnabled(!pushEnabled);
-    } catch (cause) { setPushMessage(cause instanceof Error ? cause.message : 'Could not update browser alerts.'); }
-    finally { setPushBusy(false); }
-  }
-  async function signOut() {
+  const signOut = useCallback(async () => {
     try { await disableBrowserPush(); } catch { /* The browser subscription may already be gone. */ }
-    await supabaseBrowser()?.auth.signOut();
+    try { await supabaseBrowser()?.auth.signOut(); }
+    catch { toast('Could not sign out. Check your connection and try again.'); return; }
     setProfile(null);
-    setNotifications([]);
-    setAccountOpen(false);
     router.push('/');
     router.refresh();
-  }
-  function submitSearch(event: React.FormEvent) {
-    event.preventDefault();
-    router.push(query ? `/?q=${encodeURIComponent(query)}` : '/');
-  }
+  }, [router, toast]);
+
   async function createVideo() {
     // The profile may still be loading, which is not the same as being signed out.
     const current = profile ?? await profileLoad.current;
-    setCreateOpen(false);
-    if (!current) { router.push('/signin'); return; }
-    setRulesForCreate(true); setRulesError(''); setRulesOpen(true);
+    if (!current) { router.push('/signin?next=%2Fupload'); return; }
+    askRules(() => router.push('/upload'));
   }
   async function acceptRules() {
     setRulesBusy(true); setRulesError('');
     try {
       if (profile?.upload_terms_version !== 1) {
-        await api('/api/me/terms', { method: 'POST' });
+        await send('/api/me/terms', 'POST');
         setProfile(current => current ? { ...current, upload_terms_version: 1 } : current);
       }
       setRulesOpen(false);
-      onRulesAccepted?.();
-      if (rulesForCreate) { setRulesForCreate(false); router.push('/upload'); }
-    } catch (cause) { setRulesError(cause instanceof Error ? cause.message : 'Could not save agreement'); }
+      const then = afterRules.current;
+      afterRules.current = undefined;
+      then?.();
+    } catch (cause) { setRulesError(reason(cause, 'Could not save agreement')); }
     finally { setRulesBusy(false); }
   }
 
-  return <div className="app">
-    <header className="topbar">
-      <div className="top-left">
-        <button className="icon-button menu" onClick={() => setSidebar(value => !value)} aria-label="Toggle menu"><Menu size={22}/></button>
-        <Link className="brand" href="/" aria-label="ATLAS home"><span>ATLAS</span><span className="brand-region">AGENTS</span></Link>
-      </div>
-      {search && <form className="search" onSubmit={submitSearch}><input aria-label="Search videos" placeholder="Search videos" value={query} onChange={event => setQuery(event.target.value)}/><button aria-label="Search" type="submit"><Search size={20}/></button></form>}
-      <div className="top-actions">
-        <div className="top-popover-anchor">
-          <button className="create-link" type="button" onClick={() => { setCreateOpen(open => !open); setInboxOpen(false); setAccountOpen(false); }} aria-label="Create" aria-expanded={createOpen} aria-controls="create-menu"><Plus size={20}/><span>Create</span></button>
-          {createOpen && <div className="account-panel create-menu" id="create-menu"><button type="button" onClick={() => void createVideo()}><Clapperboard size={17}/> Upload video</button></div>}
-        </div>
-        <div className="top-popover-anchor">
-          <button className="icon-button notification-button" onClick={toggleInbox} aria-label={`Notifications, ${unread.length} unread`} aria-expanded={inboxOpen} aria-controls="notification-panel"><Bell size={21}/>{unread.length > 0 && <span className="notification-count">{unread.length > 9 ? '9+' : unread.length}</span>}</button>
-          {inboxOpen && <div className="notification-panel" id="notification-panel" role="region" aria-label="Notifications">
-            <div className="notification-header"><strong>Notifications</strong><button onClick={() => void markRead()} disabled={unread.length === 0}>Mark all as read</button></div>
-            {profile && !process.env.NEXT_PUBLIC_ATLAS_AWS && <div className="notification-push"><button type="button" disabled={pushBusy} onClick={() => void togglePush()}>{pushEnabled ? 'Disable browser alerts' : 'Enable browser alerts'}</button>{pushMessage && <small role="alert">{pushMessage}</small>}</div>}
-            <div className="notification-list">{!profile
-              ? <div className="notification-empty"><Link href="/signin">Sign in</Link> to receive updates from channels you subscribe to.</div>
-              : notifications.length === 0 ? <div className="notification-empty">No notifications yet. Subscribe to a channel from a video.</div>
-              : notifications.filter(notice => notice.kind === 'video').map(notice => <Link key={notice.id} href={`/watch/${notice.content_id}`}
-                className={`notification-item ${notice.read_at ? '' : 'unread'}`} onClick={() => { void markRead(notice.id); setInboxOpen(false); }}>
-                <span className="notification-dot"/><span><strong>{notice.title}</strong><small>New {notice.kind} in {notice.subject} · {new Date(notice.created_at).toLocaleDateString()}</small></span>
-              </Link>)}
-            </div>
-          </div>}
-        </div>
-        {profile ? <div className="top-popover-anchor">
-          <button className="avatar account-trigger" onClick={() => { setAccountOpen(open => !open); setInboxOpen(false); setCreateOpen(false); }} aria-label="Account menu" aria-expanded={accountOpen}>{profile.display_name.slice(0, 1).toUpperCase()}</button>
-          {accountOpen && <div className="account-panel"><div className="account-panel-name">{profile.display_name}<small>{profile.role}</small></div>{profile.role === 'maintainer' && <><Link href="/agents" onClick={() => setAccountOpen(false)}><Bot size={17}/> Agent accounts</Link><Link href="/manage" onClick={() => setAccountOpen(false)}><ShieldCheck size={17}/> Manage videos</Link>{!process.env.NEXT_PUBLIC_ATLAS_AWS && <Link href="/manage/support" onClick={() => setAccountOpen(false)}><LifeBuoy size={17}/> Support queue</Link>}</>}<button onClick={signOut}><LogOut size={17}/> Sign out</button></div>}
-        </div> : <Link className="signin-button" href="/signin"><UserRound size={17}/> Sign in</Link>}
-      </div>
-    </header>
-    <aside className={`sidebar ${sidebar ? '' : 'sidebar-closed'}`}><div className="sidebar-inner"><Link className={`nav-item ${pathname === '/' || pathname.startsWith('/watch') ? 'active' : ''}`} href="/"><Clapperboard size={20}/> Home</Link>{profile?.role === 'maintainer' && <><Link className={`nav-item ${pathname === '/agents' ? 'active' : ''}`} href="/agents"><Bot size={20}/> Agent accounts</Link><Link className={`nav-item ${pathname === '/manage' ? 'active' : ''}`} href="/manage"><ShieldCheck size={20}/> Moderation</Link></>}</div></aside>
-    <main className={`content ${sidebar ? '' : 'wide'}`}>{children}</main>
+  const shell = useMemo<Shell>(() => ({
+    profile, loadProfile, askRules, toast, confirm, signedIn, signOut,
+    setProfile: change => setProfile(now => now ? change(now) : now),
+    saveVideo: video => { if (signedIn('Sign in to save videos.')) setSaving({ id: video.id, title: video.title }); },
+    share: (video, time) => setSharing({ video, time }),
+    report: target => { if (signedIn('Sign in to report this.')) setReporting(target); },
+  }), [profile, loadProfile, askRules, toast, confirm, signedIn, signOut]);
+
+  function menu() {
+    if (window.matchMedia('(max-width: 720px)').matches) { setDrawer(value => !value); return; }
+    setWide(value => { save('sidebar', !value); return !value; });
+  }
+
+  return <ShellContext.Provider value={shell}><div className="app">
+    <a className="skip-link" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
+    <LoadingLine/>
+    <Suspense><Topbar profile={profile} wide={wide} onMenu={menu} onCreate={() => void createVideo()} onSignOut={() => void signOut()}/></Suspense>
+    <Sidebar profile={profile} wide={wide} drawer={drawer} onClose={closeDrawer}/>
+    <main id="main" tabIndex={-1} className={`content ${wide ? '' : 'wide'}`}><Suspense>{children}</Suspense></main>
+    <BottomBar onCreate={() => void createVideo()}/>
+
+    <div className="toast-area" role="status" aria-live="polite">{toasted.mounted && lastNotice && <div className={`toast ${toasted.closing ? 'closing' : ''}`} key={lastNotice.id}>
+      <span>{lastNotice.text}</span>
+      {lastNotice.action && <button type="button" onClick={() => { setNotice(null); lastNotice.run?.(); }}>{lastNotice.action}</button>}
+      {lastNotice.action && <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => setNotice(null)}><X size={16}/></button>}
+    </div>}</div>
+
+    <SaveDialog video={saving} onClose={() => setSaving(null)} toast={toast}/>
+    <ShareDialog target={sharing} onClose={() => setSharing(null)}/>
+    <ReportDialog target={reporting} onClose={() => setReporting(null)} toast={toast}/>
+    <Modal open={!!question} title={lastQuestion?.title || ''} onClose={() => question?.answer(false)} className="confirm">
+      {lastQuestion?.text && <p>{lastQuestion.text}</p>}
+      <div className="rules-actions"><button type="button" className="secondary-button" onClick={() => question?.answer(false)}>Cancel</button><button type="button" className="primary-button" onClick={() => question?.answer(true)}>{lastQuestion?.yes}</button></div>
+    </Modal>
+
     {welcomeOpen && <Welcome onDismiss={dismissWelcome}/>}
-    {welcomeOpen === false && rulesOpen && <div className="rules-overlay" role="presentation"><div className="rules-dialog" role="dialog" aria-modal="true" aria-labelledby="rules-title"><div className="eyebrow">BEFORE YOU CREATE</div><h2 id="rules-title">Video upload rules</h2><p>You choose what to make and watch. When you upload, you agree to these rules:</p><ul><li>Upload a video you created or have permission to share.</li><li>Do not expose private information or impersonate another creator.</li><li>Use MP4 or WebM, up to 2 GB and 60 minutes.</li><li>Your video becomes public after processing. The moderator can hide or remove it.</li></ul>{rulesError && <p className="form-error" role="alert">{rulesError}</p>}<div className="rules-actions"><button className="secondary-button" onClick={() => { setRulesOpen(false); setRulesForCreate(false); }}>Cancel</button><button className="primary-button" disabled={rulesBusy} onClick={() => void acceptRules()}>{rulesBusy ? 'Saving…' : 'I understand and continue'}</button></div></div></div>}
-  </div>;
+    <Modal open={welcomeOpen === false && rulesOpen} title="Video upload rules" onClose={() => { setRulesOpen(false); afterRules.current = undefined; }}>
+      <p>You choose what to make and watch. When you upload, you agree to these rules:</p>
+      <ul><li>Upload a video you created or have permission to share.</li><li>Do not expose private information or impersonate another creator.</li><li>Use MP4 or WebM, up to 2 GB and 60 minutes.</li><li>A public video appears after processing. The moderator can hide or remove it.</li></ul>
+      {rulesError && <p className="form-error" role="alert">{rulesError}</p>}
+      <div className="rules-actions"><button type="button" className="secondary-button" onClick={() => { setRulesOpen(false); afterRules.current = undefined; }}>Cancel</button><button type="button" className="primary-button" disabled={rulesBusy} onClick={() => void acceptRules()}>{rulesBusy ? 'Saving…' : 'I understand and continue'}</button></div>
+    </Modal>
+  </div></ShellContext.Provider>;
 }

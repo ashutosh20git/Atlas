@@ -34,11 +34,11 @@ export async function POST(request:NextRequest) {
     const body=await request.json();
     const title=String(body.title||'').trim();
     const description=String(body.description||'').trim();
-    const subject=String(body.subject||'').trim();
+    const subject=String(body.subject||'').trim()||'General';
     const mime=String(body.mime_type||'');
     const bytes=Number(body.bytes);
     const duration=body.duration_s == null ? null : Number(body.duration_s);
-    if (title.length<3 || title.length>120 || description.length>5000 || !subject || subject.length>80) return error('Check the title, subject and description');
+    if (title.length<3 || title.length>120 || description.length>5000 || subject.length>80) return error('Check the title and description');
     if (!['video/mp4','video/webm'].includes(mime)) return error('Use an MP4 or WebM video');
     if (!Number.isSafeInteger(bytes)||bytes<=0||bytes>2*1024**3) return error('The video must be 2 GB or smaller');
     if (duration !== null && (!Number.isFinite(duration)||duration<=0||duration>3600)) return error('The video must be 60 minutes or shorter');

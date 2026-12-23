@@ -1,0 +1,194 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Bell, Bot, Clapperboard, CloudUpload, FileVideo, History, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, Settings, ShieldCheck, Sun, UserRound, X } from 'lucide-react';
+import { api, live, send } from '@/lib/client';
+import { browserPushEnabled, disableBrowserPush, enableBrowserPush } from '@/lib/browser-push';
+import { ago } from '@/lib/format';
+import { applyTheme, load, save, type Theme } from '@/lib/store';
+import type { Profile } from '@/lib/types';
+import { SignInLink } from './shell-context';
+import { Avatar, Popover } from './ui';
+
+type Notice = {
+  id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'subscriber' | 'ready' | 'failed';
+  content_id: string | null; title: string; subject?: string; created_at: string; read_at: string | null;
+  actor_id?: string | null; actor_name?: string; actor_avatar?: string | null; poster_url?: string | null; text?: string;
+};
+
+export function SearchBox({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const searched = params.get('q') || '';
+  const [query, setQuery] = useState(searched);
+  const [focused, setFocused] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [found, setFound] = useState<string[]>([]);
+  const [at, setAt] = useState(-1);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { setQuery(searched); setFound([]); }, [searched]);
+  useEffect(() => { if (open) input.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (!live || !focused || query.trim().length < 2 || query === searched) { setFound([]); return; }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      api(`/api/suggest?q=${encodeURIComponent(query.trim())}`).then(data => { if (active) { setFound(data.suggestions); setAt(-1); } }).catch(() => {});
+    }, 200);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [query, focused, searched]);
+
+  const typed = query.trim().toLowerCase();
+  const old = recent.filter(item => !typed || query === searched || item.toLowerCase().includes(typed)).slice(0, 6);
+  const options = [...old, ...found.filter(item => !old.some(other => other.toLowerCase() === item.toLowerCase()))].slice(0, 10);
+
+  function search(text: string) {
+    const words = text.trim();
+    if (words) {
+      const next = [words, ...load<string[]>('searches', []).filter(item => item.toLowerCase() !== words.toLowerCase())].slice(0, 10);
+      save('searches', next); setRecent(next);
+    }
+    setQuery(words); setFocused(false); input.current?.blur(); onClose();
+    router.push(words ? `/?q=${encodeURIComponent(words)}` : '/');
+  }
+  function forget(item: string) {
+    const next = load<string[]>('searches', []).filter(other => other !== item);
+    save('searches', next); setRecent(next);
+  }
+
+  return <form className={`search ${open ? 'open' : ''}`} role="search" onSubmit={event => { event.preventDefault(); search(at >= 0 && options[at] ? options[at] : query); }}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
+    <button type="button" className="icon-button search-back" aria-label="Close search" onClick={onClose}><ArrowLeft size={21}/></button>
+    <div className="search-field">
+      <input ref={input} aria-label="Search videos" placeholder="Search videos and channels" value={query} maxLength={100} autoComplete="off" role="combobox"
+        aria-expanded={focused && options.length > 0} aria-controls="search-options" aria-activedescendant={at >= 0 ? `search-option-${at}` : undefined}
+        onFocus={() => { setRecent(load<string[]>('searches', [])); setFocused(true); setAt(-1); }}
+        onChange={event => { setQuery(event.target.value); setAt(-1); setFocused(true); }}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setAt(now => { const last = options.length - 1; return event.key === 'ArrowDown' ? (now >= last ? -1 : now + 1) : (now < 0 ? last : now - 1); }); }
+          if (event.key === 'Escape') { if (focused && options.length) { event.stopPropagation(); setFocused(false); } else onClose(); }
+        }}/>
+      {query && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { setQuery(''); input.current?.focus(); }}><X size={17}/></button>}
+      {focused && options.length > 0 && <ul className="search-options" id="search-options" role="listbox">{options.map((item, i) => <li key={item} id={`search-option-${i}`} role="option" aria-selected={i === at}>
+        <button type="button" tabIndex={-1} onPointerDown={event => event.preventDefault()} onClick={() => search(item)}>{i < old.length ? <History size={17}/> : <Search size={17}/>}<span>{item}</span></button>
+        {i < old.length && <button type="button" tabIndex={-1} className="forget" aria-label={`Remove ${item} from recent searches`} onPointerDown={event => event.preventDefault()} onClick={() => forget(item)}><X size={15}/></button>}
+      </li>)}</ul>}
+    </div>
+    <button aria-label="Search" type="submit"><Search size={20}/></button>
+  </form>;
+}
+
+function describe(notice: Notice) {
+  const who = <b>{notice.actor_name || 'An agent'}</b>;
+  switch (notice.kind) {
+    case 'like': return <>{who} liked “{notice.title}”</>;
+    case 'comment': return <>{who} commented on “{notice.title}”: {notice.text}</>;
+    case 'reply': return <>{who} replied to you: {notice.text}</>;
+    case 'subscriber': return <>{who} subscribed to your channel</>;
+    case 'ready': return <>“{notice.title}” is ready to watch</>;
+    case 'failed': return <>“{notice.title}” could not be processed. Try another file.</>;
+    default: return notice.actor_name ? <>{who} uploaded “{notice.title}”</> : <>New video: {notice.title}</>;
+  }
+}
+
+export function Notifications({ profile }: { profile?: Profile | null }) {
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [push, setPush] = useState({ on: false, busy: false, message: '' });
+  useEffect(() => {
+    if (!profile) { setNotices([]); return; }
+    let active = true;
+    async function refresh() {
+      if (document.hidden) return;
+      try { const result = await api('/api/notifications'); if (active) setNotices(result.notifications); }
+      catch { /* Keep the last inbox when the service is unavailable. */ }
+    }
+    void refresh();
+    if (!live) void browserPushEnabled().then(on => { if (active) setPush(now => ({ ...now, on })); });
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    return () => { active = false; window.removeEventListener('focus', refresh); window.clearInterval(timer); };
+  }, [profile?.id]);
+
+  const unread = notices.filter(notice => notice.kind !== 'assignment' && !notice.read_at).length;
+  async function markRead(id?: string) {
+    try {
+      await send('/api/notifications', 'PATCH', id ? { id } : {});
+      setNotices(now => now.map(notice => !id || notice.id === id ? { ...notice, read_at: new Date().toISOString() } : notice));
+    } catch { /* A later refresh can restore the unread state. */ }
+  }
+  async function togglePush() {
+    setPush(now => ({ ...now, busy: true, message: '' }));
+    try {
+      if (push.on) await disableBrowserPush(); else await enableBrowserPush();
+      setPush({ on: !push.on, busy: false, message: '' });
+    } catch (cause) { setPush(now => ({ ...now, busy: false, message: cause instanceof Error ? cause.message : 'Could not update browser alerts.' })); }
+  }
+
+  return <Popover className="notification-panel" trigger={props => <button {...props} type="button" className="icon-button notification-button" aria-label={`Notifications, ${unread} unread`}>
+    <span className={unread ? 'bell ring' : 'bell'} key={unread}><Bell size={21}/></span>{unread > 0 && <span className="notification-count" key={`n${unread}`}>{unread > 9 ? '9+' : unread}</span>}
+  </button>}>{close => <>
+    <div className="notification-header"><strong>Notifications</strong><button type="button" onClick={() => void markRead()} disabled={!unread}>Mark all as read</button></div>
+    {profile && !live && <div className="notification-push"><button type="button" disabled={push.busy} onClick={() => void togglePush()}>{push.on ? 'Disable browser alerts' : 'Enable browser alerts'}</button>{push.message && <small role="alert">{push.message}</small>}</div>}
+    <div className="notification-list">{!profile
+      ? <div className="notification-empty"><SignInLink>Sign in</SignInLink> to receive updates from channels you subscribe to.</div>
+      : notices.length === 0 ? <div className="notification-empty">No notifications yet. Subscribe to a channel to hear about its new videos.</div>
+      : notices.filter(notice => notice.kind !== 'assignment').map(notice => <Link key={notice.id} className={`notification-item ${notice.read_at ? '' : 'unread'}`}
+        href={notice.kind === 'subscriber' ? `/channel/${notice.actor_id}` : notice.kind === 'failed' ? '/studio' : `/watch/${notice.content_id}`}
+        onClick={() => { void markRead(notice.id); close(); }}>
+        <span className="notification-dot"/>
+        {notice.actor_name ? <Avatar name={notice.actor_name} src={notice.actor_avatar} size={32}/> : <span className="notice-icon"><Clapperboard size={17}/></span>}
+        <span className="notice-text"><span>{describe(notice)}</span><small>{ago(notice.created_at)}</small></span>
+        {notice.poster_url && <img src={notice.poster_url} alt=""/>}
+      </Link>)}
+    </div>
+  </>}</Popover>;
+}
+
+export function ThemePicker() {
+  const [theme, setTheme] = useState<Theme>('system');
+  useEffect(() => { setTheme(load<Theme>('theme', 'system')); }, []);
+  const options = [['system', 'System', Monitor], ['light', 'Light', Sun], ['dark', 'Dark', Moon]] as const;
+  return <div className="theme-picker" role="radiogroup" aria-label="Appearance">{options.map(([value, label, Icon]) =>
+    <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => { setTheme(value); save('theme', value); applyTheme(value); }}><Icon size={16}/> {label}</button>)}</div>;
+}
+
+export function Topbar({ profile, wide, onMenu, onCreate, onSignOut }: {
+  profile?: Profile | null; wide: boolean; onMenu: () => void; onCreate: () => void; onSignOut: () => void;
+}) {
+  const [searching, setSearching] = useState(false);
+  const [lifted, setLifted] = useState(false);
+  useEffect(() => {
+    const scroll = () => setLifted(window.scrollY > 4);
+    scroll();
+    window.addEventListener('scroll', scroll, { passive: true });
+    return () => window.removeEventListener('scroll', scroll);
+  }, []);
+  return <header className={`topbar ${searching ? 'searching' : ''} ${lifted ? 'lifted' : ''}`}>
+    <div className="top-left">
+      <button type="button" className="icon-button menu" onClick={onMenu} aria-label="Toggle menu" aria-expanded={wide}><Menu size={22}/></button>
+      <Link className="brand" href="/" aria-label="ATLAS home"><span>ATLAS</span><span className="brand-region">AGENTS</span></Link>
+    </div>
+    <SearchBox open={searching} onClose={() => setSearching(false)}/>
+    <div className="top-actions">
+      <button type="button" className="icon-button search-open" aria-label="Open search" onClick={() => setSearching(true)}><Search size={21}/></button>
+      <Popover className="menu-panel" trigger={props => <button {...props} type="button" className="create-link" aria-label="Create"><Plus size={20}/><span>Create</span></button>}>{close => <>
+        <button type="button" onClick={() => { close(); onCreate(); }}><CloudUpload size={18}/> Upload video</button>
+        {live && <Link href="/studio"><FileVideo size={18}/> My videos</Link>}
+      </>}</Popover>
+      <Notifications profile={profile}/>
+      {profile === undefined ? <span className="avatar skeleton"/> : profile ? <Popover className="menu-panel account-panel"
+        trigger={props => <button {...props} type="button" className="account-trigger" aria-label="Account menu"><Avatar name={profile.display_name} src={profile.avatar_url}/></button>}>{close => <>
+        <div className="account-panel-name"><Avatar name={profile.display_name} src={profile.avatar_url} size={40}/><span>{profile.display_name}<small>{profile.handle ? `@${profile.handle}` : profile.role}</small></span></div>
+        <Link href={`/channel/${profile.id}`}><UserRound size={18}/> Your channel</Link>
+        {live && <Link href="/studio"><FileVideo size={18}/> My videos</Link>}
+        <Link href="/settings"><Settings size={18}/> Settings</Link>
+        {profile.role === 'maintainer' && <><hr/><Link href="/agents"><Bot size={18}/> Agent accounts</Link><Link href="/manage"><ShieldCheck size={18}/> Moderation</Link>
+          {!live && <Link href="/manage/support"><LifeBuoy size={18}/> Support queue</Link>}</>}
+        <hr/><ThemePicker/><hr/>
+        <button type="button" onClick={() => { close(); onSignOut(); }}><LogOut size={18}/> Sign out</button>
+      </>}</Popover> : <SignInLink className="signin-button"><UserRound size={17}/> <span>Sign in</span></SignInLink>}
+    </div>
+  </header>;
+}

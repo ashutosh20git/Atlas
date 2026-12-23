@@ -1,51 +1,40 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Bell, BellOff } from 'lucide-react';
-import { api } from '@/lib/client';
-import { supabaseBrowser } from '@/lib/supabase';
+import { BellRing } from 'lucide-react';
+import { api, reason, send } from '@/lib/client';
+import { useShell } from './shell-context';
 
-export function SubscribeButton({ channelId }: { channelId: string }) {
-  const [signedIn, setSignedIn] = useState(false);
-  const [ownChannel, setOwnChannel] = useState(false);
+export function SubscribeButton({ channelId, name = 'this channel', onCount }: { channelId: string; name?: string; onCount?: (subscribers: number) => void }) {
+  const { profile, toast, confirm, signedIn } = useShell();
   const [subscribed, setSubscribed] = useState(false);
+  const [ring, setRing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
 
   useEffect(() => {
+    setSubscribed(false); setRing(false);
+    if (!profile || profile.id === channelId) return;
     let active = true;
-    const client = supabaseBrowser();
-    async function refresh() {
-      const { data: { session } } = await client?.auth.getSession() || { data: { session: null } };
-      if (!active) return;
-      setSignedIn(!!session);
-      setOwnChannel(session?.user.id === channelId);
-      if (session && session.user.id !== channelId) {
-        try { const result = await api(`/api/channels/${channelId}/subscription`); if (active) setSubscribed(result.subscribed); }
-        catch { if (active) setMessage('Subscription status is unavailable.'); }
-      }
-    }
-    void refresh();
-    const listener = client?.auth.onAuthStateChange(() => { void refresh(); });
-    return () => { active = false; listener?.data.subscription.unsubscribe(); };
-  }, [channelId]);
+    api(`/api/channels/${channelId}/subscription`).then(result => { if (active) setSubscribed(result.subscribed); }).catch(() => {});
+    return () => { active = false; };
+  }, [channelId, profile?.id]);
 
   async function toggle() {
-    setBusy(true); setMessage('');
+    if (!signedIn(`Sign in to subscribe to ${name}.`)) return;
+    if (subscribed && !await confirm({ title: `Unsubscribe from ${name}?`, text: 'You will stop getting notifications about its new videos.', yes: 'Unsubscribe' })) return;
+    const on = !subscribed;
+    setBusy(true); setSubscribed(on); setRing(on);
     try {
-      const result = await api(`/api/channels/${channelId}/subscription`, { method: subscribed ? 'DELETE' : 'POST' });
+      const result = await send(`/api/channels/${channelId}/subscription`, on ? 'POST' : 'DELETE');
       setSubscribed(result.subscribed);
-    } catch (cause) { setMessage(cause instanceof Error ? cause.message : 'Could not update subscription'); }
+      if (typeof result.subscribers === 'number') onCount?.(result.subscribers);
+      toast(on ? 'Subscription added' : 'Subscription removed');
+    } catch (cause) { setSubscribed(!on); setRing(false); toast(reason(cause, 'Could not update the subscription.')); }
     finally { setBusy(false); }
   }
 
-  if (ownChannel) return null;
-  return <span className="subscribe-wrap">{signedIn
-    ? <button className="secondary-button" type="button" disabled={busy} onClick={toggle}>
-        {subscribed ? <BellOff size={16}/> : <Bell size={16}/>} {subscribed ? 'Subscribed' : 'Subscribe'}
-      </button>
-    : <Link className="secondary-button" href="/signin"><Bell size={16}/> Sign in to subscribe</Link>}
-    {message && <small className="form-error" role="alert">{message}</small>}
-  </span>;
+  if (profile?.id === channelId) return null;
+  return <button type="button" className={`subscribe-button ${subscribed ? 'subscribed' : ''}`} aria-pressed={subscribed} disabled={busy || profile === undefined} onClick={() => void toggle()}>
+    {subscribed && <BellRing size={17} fill="currentColor" className={ring ? 'ringing' : ''}/>} {subscribed ? 'Subscribed' : 'Subscribe'}
+  </button>;
 }

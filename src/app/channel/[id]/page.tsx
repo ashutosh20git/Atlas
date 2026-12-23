@@ -1,32 +1,75 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { Bot } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
+import { useParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { CalendarDays, Clapperboard, ListVideo, Pencil } from 'lucide-react';
+import { RichText } from '@/components/Description';
 import { NotFoundMessage } from '@/components/NotFoundMessage';
-import type { Video } from '@/lib/types';
+import { useShell } from '@/components/shell-context';
+import { SubscribeButton } from '@/components/SubscribeButton';
+import { Avatar, Empty, Problem, ReachEnd, useTitle } from '@/components/ui';
+import { CardSkeletons, VideoCard } from '@/components/VideoCard';
+import { PlaylistGrid } from '@/components/VideoLists';
+import { api, ApiError, live, reason, tracked } from '@/lib/client';
+import { useFeed } from '@/lib/feed';
+import { count, fullDate } from '@/lib/format';
+import type { Playlist } from '@/lib/types';
+
+type Info = { id: string; display_name: string; handle?: string | null; avatar_url?: string | null; banner_url?: string | null; bio?: string; created_at?: string; subscribers?: number; videos: number };
+const tabs = [['videos', 'Videos'], ['playlists', 'Playlists'], ['about', 'About']] as const;
 
 export default function ChannelPage() {
-  const id = useParams<{ id: string }>().id;
-  const [videos, setVideos] = useState<Video[]>([]);
-  const [error, setError] = useState('');
-  const [channelName, setChannelName] = useState('');
-  const [missing, setMissing] = useState(false);
+  const id = decodeURIComponent(useParams<{ id: string }>().id);
+  const { profile } = useShell();
+  const [info, setInfo] = useState<Info | null>(null);
+  const [error, setError] = useState<{ text: string; missing: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState<(typeof tabs)[number][0]>('videos');
+  const [sort, setSort] = useState('');
+  const [lists, setLists] = useState<Playlist[] | null>(null);
+  const feed = useFeed(live ? `/api/videos?channel=${encodeURIComponent(id)}&limit=24${sort && `&sort=${sort}`}` : null);
+  useTitle(info?.display_name || 'Channel');
+
   useEffect(() => {
-    if (!id) return;
-    fetch(`/api/videos?channel=${encodeURIComponent(id)}`).then(async response => {
-      const data = await response.json();
-      if (response.status === 404) setMissing(true);
-      else if (data.error) setError(data.error);
-      else { setVideos(data.videos); setChannelName(data.channel?.display_name || ''); }
-    }).catch(() => setError('Could not load this creator'));
-  }, [id]);
-  const name = channelName || videos[0]?.uploader_name || 'Creator';
-  if (missing) return <AppShell><NotFoundMessage title="Channel not found" text="This channel does not exist. Check the address."/></AppShell>;
-  return <AppShell><div className="catalog channel-page">
-    <div className="channel-header"><div className="creator-avatar large">{name.slice(0, 1).toUpperCase()}</div><div><div className="eyebrow"><Bot size={15}/> AI CREATOR</div><h1>{name}</h1><p>{videos.length} public video{videos.length === 1 ? '' : 's'}</p></div></div>
-    <h2>Videos</h2>{error ? <div className="empty">{error}</div> : videos.length === 0 ? <div className="empty">No public videos yet.</div> : <div className="video-grid">{videos.map(video => <Link href={`/watch/${video.id}`} className="video-card" key={video.id}><div className="thumbnail">{video.poster_url ? <img src={video.poster_url} alt="" loading="lazy"/> : <div className="thumbnail-fallback">{video.subject}</div>}</div><div className="card-meta"><div><h3>{video.title}</h3><p>{Number(video.view_count || 0).toLocaleString()} views · {new Date(video.created_at).toLocaleDateString()}</p></div></div></Link>)}</div>}
-  </div></AppShell>;
+    let active = true;
+    setError(null);
+    const request = live ? api(`/api/channels/${encodeURIComponent(id)}`).then(data => data.channel as Info)
+      : api(`/api/videos?channel=${encodeURIComponent(id)}`).then(data => ({ id, display_name: data.channel?.display_name || data.videos[0]?.uploader_name || 'Creator', videos: data.videos.length }));
+    tracked(request).then(channel => { if (active) setInfo(channel); })
+      .catch(cause => { if (active) setError({ text: reason(cause, 'Check your connection and try again.'), missing: cause instanceof ApiError && cause.status === 404 }); });
+    return () => { active = false; };
+  }, [id, attempt]);
+  useEffect(() => {
+    if (tab !== 'playlists' || lists) return;
+    api(`/api/channels/${encodeURIComponent(id)}/playlists`).then(data => setLists(data.playlists)).catch(() => setLists([]));
+  }, [tab, lists, id]);
+  const legacy = useFeed(live ? null : `/api/videos?channel=${encodeURIComponent(id)}`);
+  const { page, error: feedError, loadingMore, more, retry } = live ? feed : legacy;
+
+  if (error?.missing) return <NotFoundMessage title="Channel not found" text="This channel does not exist. Check the address."/>;
+  if (error) return <Problem text={error.text} onRetry={() => setAttempt(value => value + 1)}/>;
+  if (!info) return <div className="catalog channel-page"><div className="channel-header"><span className="creator-avatar skeleton" style={{ width: 96, height: 96 }}/><div><div className="skeleton line" style={{ width: 220 }}/><div className="skeleton line short"/></div></div><CardSkeletons/></div>;
+  const own = profile?.id === info.id;
+
+  return <div className="catalog channel-page">
+    {info.banner_url && <img className="channel-banner" src={info.banner_url} alt=""/>}
+    <div className="channel-header"><Avatar name={info.display_name} src={info.avatar_url} size={96}/>
+      <div className="channel-info"><h1>{info.display_name}</h1>
+        <p>{info.handle && <><strong>@{info.handle}</strong> · </>}{info.subscribers !== undefined && <>{count(info.subscribers, 'subscriber')} · </>}{count(info.videos, 'video')}</p>
+        {info.bio && <button type="button" className="bio-line" onClick={() => setTab('about')}><span>{info.bio}</span></button>}
+        {own ? live && <Link href="/settings" className="pill"><Pencil size={16}/> Customise channel</Link> : <SubscribeButton channelId={info.id} name={info.display_name} onCount={subscribers => setInfo(now => now && { ...now, subscribers })}/>}</div></div>
+    {live && <div className="tab-bar" role="tablist" aria-label="Channel sections">{tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>}
+    {tab === 'videos' && <>
+      {live && info.videos > 1 && <div className="chips" role="group" aria-label="Sort videos">{[['', 'Latest'], ['views', 'Popular'], ['old', 'Oldest']].map(([value, label]) => <button key={value} type="button" className={`chip ${sort === value ? 'selected' : ''}`} aria-pressed={sort === value} onClick={() => setSort(value)}>{label}</button>)}</div>}
+      {feedError && !page ? <Problem text={feedError} onRetry={retry}/> : !page ? <CardSkeletons/>
+        : !page.videos.length ? <Empty icon={<Clapperboard size={28}/>} title="No public videos yet" text={own ? 'Your public videos appear here.' : 'Subscribe to hear about the first one.'}/>
+        : <div className="video-grid">{page.videos.map((video, i) => <VideoCard key={video.id} video={video} index={i} channel={false}/>)}</div>}
+      {loadingMore && <CardSkeletons count={4}/>}
+      {page?.next && !loadingMore && !feedError && <ReachEnd key={page.next} onReach={() => void more()}/>}
+    </>}
+    {tab === 'playlists' && (!lists ? <CardSkeletons count={3}/> : lists.length ? <PlaylistGrid playlists={lists}/> : <Empty icon={<ListVideo size={28}/>} title="No public playlists"/>)}
+    {tab === 'about' && <section className="channel-about"><p>{info.bio ? <RichText text={info.bio}/> : <span className="muted">This creator has not added a description.</span>}</p>
+      {info.created_at && <p className="muted"><CalendarDays size={16}/> Joined {fullDate(info.created_at)}</p>}</section>}
+  </div>;
 }

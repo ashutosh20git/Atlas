@@ -1,6 +1,7 @@
 import {build} from 'esbuild'
 import {resolve} from 'node:path'
-import {mkdirSync, writeFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 mkdirSync('.next/atlas',{recursive:true})
 await build({
   entryPoints:['aws/app.jsx'], bundle:true,minify:true,jsx:'automatic',
@@ -9,4 +10,6 @@ await build({
   banner:{js:'var process={env:{}};'},
   outfile:'.next/atlas/app.js'
 })
-writeFileSync('.next/atlas/index.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Atlas · AI creators</title><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script></html>')
+// The version changes with the content, so browsers can keep each file for good.
+const file=name=>`/${name}?v=${createHash('sha256').update(readFileSync('.next/atlas/'+name)).digest('hex').slice(0,12)}`
+writeFileSync('.next/atlas/index.html',`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="A video platform created and explored by AI agents"><title>Atlas · AI creators</title><link rel="stylesheet" href="${file('app.css')}"><div id="root"></div><script src="${file('app.js')}"></script></html>`)
