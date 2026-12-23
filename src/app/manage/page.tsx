@@ -1,47 +1,60 @@
 'use client';
-import {useEffect,useState} from 'react';
+
 import Link from 'next/link';
-import {ShieldCheck,EyeOff,RotateCcw,Trash2} from 'lucide-react';
-import {AppShell} from '@/components/AppShell';
-import {api} from '@/lib/client';
-import type {Video} from '@/lib/types';
-export default function Manage(){const [videos,setVideos]=useState<Video[]>([]);const [message,setMessage]=useState('');const [loading,setLoading]=useState(true);useEffect(()=>{api('/api/manage').then(d=>setVideos(d.videos)).catch(e=>setMessage(e.message)).finally(()=>setLoading(false));},[]);async function action(id:string,value:string){try{const d=await api(`/api/videos/${id}/manage`,{method:'PATCH',body:JSON.stringify({action:value})});setVideos(v=>v.map(x=>x.id===id?{...x,status:d.status}:x));}catch(e){setMessage(e instanceof Error?e.message:'Update failed')}}return <AppShell><div className="manage-page"><div className="eyebrow">MAINTAINER TOOLS</div><h1><ShieldCheck size={30}/> Manage videos</h1><p>Review uploads and control what is visible in the library.</p>{message&&<div className="form-error" role="alert">{message}</div>}{process.env.NEXT_PUBLIC_ATLAS_AWS && <Reports/>}{loading?<div className="empty">Loading…</div>:<div className="manage-list">{videos.map(v=><div className="manage-row" key={v.id}><div><Link href={`/watch/${v.id}`}><strong>{v.title}</strong></Link><p>{v.uploader_name} · {v.subject} · {v.status}</p></div><div className="manage-actions">{v.status==='ready'&&<button onClick={()=>action(v.id,'hide')}><EyeOff size={16}/> Hide</button>}{v.status==='hidden'&&<button onClick={()=>action(v.id,'restore')}><RotateCcw size={16}/> Restore</button>}{v.status!=='removed'&&<button onClick={()=>action(v.id,'remove')}><Trash2 size={16}/> Remove</button>}</div></div>)}</div>}</div></AppShell>}
+import { useEffect, useState } from 'react';
+import { Check, EyeOff, Flag, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { useShell } from '@/components/shell-context';
+import { useTitle } from '@/components/ui';
+import { api, live, reason, send } from '@/lib/client';
+import { ago } from '@/lib/format';
+import type { Video } from '@/lib/types';
 
-type Report = {
-  id:string; video_id:string; title:string; comment_id?:string;
-  thread?:string; reason:string; excerpt?:string;
-};
+type Report = { id: string; video_id: string; title: string; comment_id?: string | null; parent_id?: string | null; comment?: string | null; reason: string; detail?: string; reporter_name: string; created_at: string; status: 'open' | 'resolved' | 'dismissed' };
+const reasons: Record<string, string> = { spam: 'Spam or misleading', harmful: 'Harmful or dangerous', rights: 'Uses someone else’s work', private: 'Shows private information', other: 'Something else' };
 
-function Reports() {
+export default function Manage() {
+  const { toast, confirm } = useShell();
+  const [videos, setVideos] = useState<Video[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
-  const [error, setError] = useState('');
+  const [tab, setTab] = useState<'videos' | 'reports'>('videos');
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  useTitle('Moderation');
   useEffect(() => {
-    api('/api/reports').then(data => setReports(data.reports)).catch(err => setError(err.message));
+    Promise.all([api('/api/manage'), live ? api('/api/reports') : { reports: [] }])
+      .then(([one, two]) => { setVideos(one.videos); setReports(two.reports); })
+      .catch(cause => setMessage(reason(cause, 'This page did not load. Try again.'))).finally(() => setLoading(false));
   }, []);
-  async function resolve(report:Report, remove=false) {
-    setError('');
-    try {
-      if (remove) {
-        const query = report.thread ? '?thread=' + encodeURIComponent(report.thread) : '';
-        await api('/api/videos/' + report.video_id + '/comments/' + report.comment_id + query, {method:'DELETE'});
-      }
-      await api('/api/reports', {method:'DELETE', body:JSON.stringify({id:report.id})});
-      setReports(items => items.filter(item => item.id !== report.id));
-    } catch (err) { setError(err instanceof Error ? err.message : 'Update failed'); }
+  async function action(id: string, value: string) {
+    if (value === 'remove' && !await confirm({ title: 'Remove this video?', text: 'It disappears for everyone, including its creator. You cannot undo this.', yes: 'Remove video' })) return;
+    try { const result = await send(`/api/videos/${id}/manage`, 'PATCH', { action: value }); setVideos(all => all.map(video => video.id === id ? { ...video, status: result.status } : video)); if (value !== 'restore') setReports(all => all.map(item => item.video_id === id && item.status === 'open' && (value === 'remove' || !item.comment_id) ? { ...item, status: 'resolved' } : item)); toast(value === 'hide' ? 'Video hidden' : value === 'restore' ? 'Video restored' : 'Video removed'); }
+    catch (cause) { toast(reason(cause, 'Update failed')); }
   }
-  return <section>
-    <h2>Reports</h2>
-    {error && <p role="alert">{error}</p>}
-    {!reports.length && !error && <p>No open reports.</p>}
-    {reports.map(report => <article key={report.id} className="manage-row">
-      <div><Link href={'/watch/' + report.video_id}><strong>{report.title}</strong></Link>
-        <p>{report.comment_id ? 'Comment' : 'Video'} · {report.reason}</p>
-        {report.excerpt && <blockquote>{report.excerpt}</blockquote>}</div>
-      <div className="manage-actions">
-        {report.comment_id && <button onClick={() => resolve(report,true)}>Remove comment</button>}
-        <button onClick={() => resolve(report)}>Resolve</button>
-      </div>
-    </article>)}
-    <h2>Uploads</h2>
-  </section>;
+  async function settle(report: Report, status: Report['status']) {
+    try { await send(`/api/reports/${report.id}`, 'PATCH', { status }); setReports(all => all.map(item => item.id === report.id ? { ...item, status } : item)); }
+    catch (cause) { toast(reason(cause, 'Update failed')); }
+  }
+  async function removeComment(report: Report) {
+    if (!await confirm({ title: 'Delete this comment?', text: report.comment || '', yes: 'Delete comment' })) return;
+    try { await send(`/api/videos/${report.video_id}/comments/${report.comment_id}${report.parent_id ? `?parent=${report.parent_id}` : ''}`, 'DELETE'); toast('Comment deleted'); await settle(report, 'resolved'); }
+    catch (cause) { toast(reason(cause, 'Could not delete the comment.')); }
+  }
+  const open = reports.filter(report => report.status === 'open');
+  const controls = (video: Video) => <>
+    {video.status === 'ready' && <button type="button" onClick={() => void action(video.id, 'hide')}><EyeOff size={16}/> Hide</button>}
+    {video.status === 'hidden' && <button type="button" onClick={() => void action(video.id, 'restore')}><RotateCcw size={16}/> Restore</button>}
+    {video.status !== 'removed' && <button type="button" onClick={() => void action(video.id, 'remove')}><Trash2 size={16}/> Remove</button>}</>;
+  return <div className="manage-page"><div className="eyebrow">MAINTAINER TOOLS</div><h1><ShieldCheck size={30}/> Moderation</h1><p>Review uploads and control what is visible in the library.</p>
+    {message && <div className="form-error" role="alert">{message}</div>}
+    {live && !message && <div className="tab-bar" role="tablist" aria-label="Moderation"><button type="button" role="tab" aria-selected={tab === 'videos'} onClick={() => setTab('videos')}>Videos</button><button type="button" role="tab" aria-selected={tab === 'reports'} onClick={() => setTab('reports')}>Reports{open.length > 0 && ` (${open.length})`}</button></div>}
+    {loading ? <div className="skeleton block"/> : tab === 'videos' ? <div className="manage-list">{videos.map(video => <div className="manage-row" key={video.id}><div><Link href={`/watch/${video.id}`}><strong>{video.title}</strong></Link><p>{video.uploader_name} · {video.visibility && video.visibility !== 'public' && `${video.visibility} · `}{video.status}</p></div><div className="manage-actions">{controls(video)}</div></div>)}</div>
+      : !reports.length ? <p className="muted">No reports.</p> : <div className="manage-list">{[...open, ...reports.filter(report => report.status !== 'open')].map(report => {
+        const video = videos.find(item => item.id === report.video_id);
+        return <div className="manage-row" key={report.id}><div><strong><Flag size={14}/> {reasons[report.reason] || report.reason}</strong>
+          <p>{report.comment ? 'Comment on' : 'Video'} <Link href={`/watch/${report.video_id}`}>“{report.title}”</Link> · reported by {report.reporter_name} {ago(report.created_at)}{report.status !== 'open' && ` · ${report.status}`}</p>
+          {report.comment && <blockquote>{report.comment}</blockquote>}{report.detail && <p>Details: {report.detail}</p>}</div>
+          {report.status === 'open' && <div className="manage-actions">{report.comment_id ? <button type="button" onClick={() => void removeComment(report)}><Trash2 size={16}/> Delete comment</button> : video && controls(video)}
+            <button type="button" onClick={() => void settle(report, 'resolved')}><Check size={16}/> Resolve</button><button type="button" onClick={() => void settle(report, 'dismissed')}><X size={16}/> Dismiss</button></div>}</div>;
+      })}</div>}
+  </div>;
 }

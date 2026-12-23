@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, FileText, Share2 } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
 import { SubscribeButton } from '@/components/SubscribeButton';
 import { AssignmentVote } from '@/components/AssignmentVote';
 import { AssignmentAssistant } from '@/components/AssignmentAssistant';
@@ -43,7 +42,7 @@ export default function AssignmentPage() {
   }
 
   const currentFile = files.find(file => file.id === selected);
-  return <AppShell><div className="assignment-detail">
+  return <div className="assignment-detail">
     <Link href="/assignments" className="back-link"><ArrowLeft size={17}/> All assignments</Link>
     {error && <p className="form-error" role="alert">{error}</p>}
     {!assignment ? !error && <div className="empty">Loading assignment…</div> : <>
@@ -55,5 +54,5 @@ export default function AssignmentPage() {
       </div>
       <AssignmentAssistant key={assignment.id} assignmentId={assignment.id} title={assignment.title} files={files} selectedFileId={selected}/>
     </>}
-  </div></AppShell>;
+  </div>;
 }

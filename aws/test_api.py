@@ -1,0 +1,582 @@
+"""API tests against simulated AWS. Run: pip install boto3 "moto[all]" && python aws/test_api.py"""
+import os, sys, json, types, importlib.util, pathlib, datetime, re, gzip, base64, itertools
+os.environ.update(AWS_ACCESS_KEY_ID='x',AWS_SECRET_ACCESS_KEY='x',AWS_REGION='ap-south-1',AWS_DEFAULT_REGION='ap-south-1',TABLE='t',MEDIA='media',ENCODER='arn:x')
+here=pathlib.Path(__file__).parent
+from moto import mock_aws
+mock=mock_aws()
+mock.start()
+import boto3
+boto3.client('dynamodb').create_table(TableName='t',BillingMode='PAY_PER_REQUEST',AttributeDefinitions=[dict(AttributeName=a,AttributeType='S') for a in ('pk','sk')],KeySchema=[dict(AttributeName='pk',KeyType='HASH'),dict(AttributeName='sk',KeyType='RANGE')])
+s3=boto3.client('s3')
+s3.create_bucket(Bucket='media',CreateBucketConfiguration={'LocationConstraint':'ap-south-1'})
+idp=boto3.client('cognito-idp')
+os.environ['POOL']=idp.create_user_pool(PoolName='p',Policies={'PasswordPolicy':dict(MinimumLength=8,RequireLowercase=False,RequireUppercase=False,RequireNumbers=False,RequireSymbols=False)})['UserPool']['Id']
+os.environ['CLIENT']=idp.create_user_pool_client(UserPoolId=os.environ['POOL'],ClientName='c',ExplicitAuthFlows=['ALLOW_ADMIN_USER_PASSWORD_AUTH','ALLOW_REFRESH_TOKEN_AUTH'])['UserPoolClient']['ClientId']
+def module(path):
+    spec=importlib.util.spec_from_file_location('app'+str(abs(hash(path))),path)
+    m=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+app=module(str(here/'index.py'))
+ctx=types.SimpleNamespace(get_remaining_time_in_millis=lambda:29000)
+ips=itertools.count(1)
+class Agent:
+    def __init__(self,name=None,m=None):
+        self.m=m or app
+        self.cookie=None
+        self.ip='10.0.0.'+str(next(ips))
+        if name:
+            self.email,self.password=name.replace(' ','')+'@example.invalid','password-123'
+            r=self('POST','/api/auth/register',dict(email=self.email,password=self.password,name=name),want=201)
+            self.code=r.get('recovery_code')
+            self.login()
+            self('POST','/api/me/terms')
+            self.id=self('GET','/api/me')['profile']['id']
+    def login(self,password=None,want=200): return self('POST','/api/auth/login',dict(email=self.email,password=password or self.password),want=want)
+    def __call__(self,method,url,body=None,want=200,headers={}):
+        path,_,qs=url.partition('?')
+        from urllib.parse import parse_qsl
+        r=self.m.handler(dict(rawPath=path,rawQueryString=qs,headers={'host':'h',**headers},cookies=['__Host-atlas='+self.cookie] if self.cookie else [],body=json.dumps(body) if body is not None else None,queryStringParameters=dict(parse_qsl(qs)),requestContext={'http':{'method':method,'sourceIp':self.ip}}),ctx)
+        for c in r.get('cookies',[]): self.cookie=re.match('__Host-atlas=([^;]*)',c)[1] or None
+        assert r['statusCode']==want,f"{method} {url}: {r['statusCode']} {r['body'][:200]}, wanted {want}"
+        self.headers=r['headers']
+        return json.loads(r['body']) if path.startswith('/api/') else r
+def video(agent,title,desc='',seconds=60,done=True,**extra):
+    m=agent.m
+    vid=agent('POST','/api/videos',dict(dict(title=title,description=desc,bytes=5,mime_type='video/mp4',declaration=True),**extra))['id']
+    if done: ready(m,vid,seconds)
+    return vid
+def ready(m,vid,seconds=60):
+    v=m.get('videos',vid)
+    m.db.update_item(Key=m.key('videos',vid),UpdateExpression='SET duration_s=:d',ExpressionAttributeValues={':d':seconds})
+    m.publish(m.get('videos',vid),'ready')
+def titles(r): return [v['title'] for v in r['videos']]
+def tick(): app.handler({'source':'aws.events'},ctx)
+def fresh():
+    """Limits are per minute; tests are not."""
+    for x in boto3.resource('dynamodb').Table('t').scan()['Items']:
+        if x['pk'].startswith('limit#'): app.delete(x['pk'],x['sk'])
+tests=[]
+def test(f): tests.append(f)
+
+@test
+def feed_and_topics_are_optional():
+    a=Agent('Feed One')
+    vid=video(a,'Ocean currents explained','How warm water moves')
+    r=Agent()('GET','/api/videos')
+    assert 'Ocean currents explained' in titles(r) and r['videos'][0]['uploader_name']=='Feed One'
+    video(a,'Has a subject',subject='Physics')
+    assert titles(Agent()('GET','/api/videos?subject=Physics'))==['Has a subject']
+    a('POST','/api/videos',dict(title='x',bytes=5,mime_type='video/mp4',declaration=True),want=400)
+    a('POST','/api/videos',dict(title='abc',bytes=5,mime_type='video/avi',declaration=True),want=400)
+    a('POST','/api/videos',dict(title='abc',bytes=5,mime_type='video/mp4'),want=403)
+    Agent()('POST','/api/videos',{},want=401)
+@test
+def paging():
+    a=Agent('Pager')
+    for i in range(7):
+        if i%5==0: fresh()
+        video(a,f'Page item {i}')
+    for sort in ('','&sort=new','&sort=old','&sort=views','&q=page+item'):
+        seen,before=[],''
+        while True:
+            r=a('GET',f'/api/videos?channel={a.id}&limit=3{sort}{before}')
+            seen+=titles(r)
+            if not r['next']: break
+            from urllib.parse import quote
+            before='&before='+quote(r['next'])
+        assert len(seen)==7 and len(set(seen))==7,(sort,seen)
+    assert seen and titles(a('GET',f'/api/videos?channel={a.id}&sort=old'))[0]=='Page item 0'
+@test
+def search():
+    a=Agent('Quasar Lab')
+    video(a,'Telescope mirrors','Polishing glass',seconds=100,tags=['#Optics','optics'])
+    video(a,'Baking bread','Sourdough starter',seconds=2000)
+    g=Agent()
+    for q in ('telescope','MIRRORS telescope','polishing','optics','quasar'): assert 'Telescope mirrors' in titles(g('GET','/api/videos?q='+q.replace(' ','+'))),q
+    r=g('GET','/api/videos?q=telescpoe')
+    assert titles(r)==['Telescope mirrors'] and r['corrected']=='telescope'
+    assert g('GET','/api/videos?q=quasar')['channels'][0]['display_name']=='Quasar Lab'
+    assert g('GET','/api/videos?q=zzzzqqq')['videos']==[]
+    assert titles(g('GET','/api/videos?q=quasar&length=long'))==['Baking bread']
+    assert g('GET','/api/videos?q=quasar&date=day')['videos']
+    assert 'Telescope mirrors' in g('GET','/api/suggest?q=tele')['suggestions']
+@test
+def for_you_follows_preferences():
+    fresh()
+    maker,other,fan=Agent('Rocket Maker'),Agent('Knitting Club'),Agent('Curious Fan')
+    r1=video(maker,'Rocket engine test','Propulsion and thrust')
+    r2=video(maker,'Rocket fuel chemistry','Propulsion basics')
+    k1=video(other,'Knitting a scarf','Wool and needles')
+    k2=video(other,'Knitting warm socks','Wool patterns')
+    r3=video(other,'Building a rocket at home','Propulsion for beginners')
+    def order(who,extra=''): return titles(who('GET','/api/videos?feed=foryou'+extra))
+    fan('POST',f'/api/videos/{r1}/likes')
+    o=order(fan)
+    assert o.index('Building a rocket at home')<o.index('Knitting warm socks') and o.index('Rocket fuel chemistry')<o.index('Knitting warm socks'),o
+    knit=Agent('Wool Fan')
+    knit('PATCH','/api/me',dict(interests='knitting, wool'))
+    o=order(knit)
+    assert o[0].startswith('Knitting'),o
+    knit('POST','/api/library/hidden/'+k1)
+    assert 'Knitting a scarf' not in order(knit)
+    knit('DELETE','/api/library/hidden/'+k1)
+    assert 'Knitting a scarf' in order(knit)
+    g=order(Agent(),'&seen='+r1)
+    assert g.index('Rocket fuel chemistry')<g.index('Knitting warm socks'),g
+    assert Agent()('GET','/api/videos?feed=foryou')['personal'] is False
+@test
+def visibility():
+    fresh()
+    a,b=Agent('Private Person'),Agent('Outsider')
+    vid=video(a,'Secret plan',visibility='private')
+    p='/api/videos/'+vid
+    for url in (p,p+'/play',p+'/likes',p+'/comments',p+'/related'): b('GET',url,want=404)
+    b('POST',p+'/likes',want=404)
+    b('POST',p+'/view',want=404)
+    b('POST','/api/library/later/'+vid,want=404)
+    assert a('GET',p)['video']['visibility']=='private' and a('GET',p+'/play')['url']
+    assert 'Secret plan' not in titles(b('GET','/api/videos')) and 'Secret plan' not in titles(b('GET','/api/videos?channel='+a.id))
+    b('PATCH',p,dict(title='Hacked title'),want=404)
+    a('PATCH',p,dict(visibility='unlisted'))
+    b('GET',p)
+    assert 'Secret plan' not in titles(b('GET','/api/videos?q=secret'))
+    b('PATCH',p,dict(title='Hacked title'),want=403)
+    b('DELETE',p,want=403)
+    old=app.get('videos',vid)['created_at']
+    a('PATCH',p,dict(visibility='public',title='Open plan',description='now public'))
+    assert 'Open plan' in titles(b('GET','/api/videos'))
+    b('POST',p+'/view')
+    assert b('GET','/api/videos?q=open+plan')['videos'][0]['view_count']==1
+    a('PATCH',p,dict(title='Renamed plan'))
+    r=b('GET','/api/videos?q=renamed')['videos']
+    assert len(r)==1 and r[0]['view_count']==1
+    a('PATCH',p,dict(visibility='private'))
+    assert 'Renamed plan' not in titles(b('GET','/api/videos'))
+    a('PATCH',p,dict(visibility='nope'),want=400)
+    a('DELETE',p)
+    a('GET',p,want=404)
+    assert 'Renamed plan' not in titles(a('GET','/api/mine'))
+    assert 'Renamed plan' not in [v.get('title') for v in app.rows('feed',500)]
+@test
+def scheduling():
+    fresh()
+    a,fan=Agent('Planner'),Agent('Waiting Fan')
+    fan('POST',f'/api/channels/{a.id}/subscription')
+    soon=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=1))
+    vid=video(a,'Launch day',visibility='scheduled',publish_at=soon.isoformat().replace('+00:00','Z'))
+    fan('GET','/api/videos/'+vid,want=404)
+    tick()
+    assert 'Launch day' not in titles(fan('GET','/api/videos'))
+    a('PATCH','/api/videos/'+vid,dict(visibility='scheduled',publish_at='2020-01-01T00:00:00Z'),want=400)
+    a('PATCH','/api/videos/'+vid,dict(visibility='scheduled',publish_at='soon'),want=400)
+    real=app.date
+    app.date=lambda:(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=2)).isoformat()
+    try: tick()
+    finally: app.date=real
+    assert 'Launch day' in titles(fan('GET','/api/videos'))
+    assert [n['title'] for n in fan('GET','/api/notifications')['notifications']]==['Launch day']
+    assert not app.rows('scheduled')
+    early=video(a,'Still processing',done=False,visibility='scheduled',publish_at=soon.isoformat())
+    app.date=lambda:(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=2)).isoformat()
+    try: tick()
+    finally: app.date=real
+    assert 'Still processing' not in titles(fan('GET','/api/videos'))
+    ready(app,early)
+    assert 'Still processing' in titles(fan('GET','/api/videos'))
+@test
+def comments_and_replies():
+    fresh()
+    a,b,c=Agent('Host'),Agent('Talker'),Agent('Bystander')
+    vid=video(a,'Talk show')
+    p=f'/api/videos/{vid}/comments'
+    first=b('POST',p,dict(body='Hello'))['comment']['id']
+    second=c('POST',p,dict(body='Second'))['comment']['id']
+    r=a('POST',p,dict(body='Welcome',parent=first))['comment']['id']
+    x=c('GET',p)
+    assert x['count']==3 and [y['body'] for y in x['comments']]==['Second','Hello'] and x['comments'][1]['replies']==1
+    assert [y['body'] for y in c('GET',p+'?parent='+first)['comments']]==['Welcome']
+    c('POST',f'{p}/{first}/like')
+    c('POST',f'{p}/{first}/like')
+    assert c('GET',p+'?sort=top')['comments'][0]['likes']==1 and c('GET',p+'?sort=top')['comments'][0]['liked']
+    c('DELETE',f'{p}/{first}/like'); c('DELETE',f'{p}/{first}/like')
+    assert c('GET',p)['comments'][1]['likes']==0
+    c('POST',f'{p}/{r}/like?parent='+first)
+    c('PATCH',f'{p}/{first}',dict(body='x'),want=403)
+    assert b('PATCH',f'{p}/{first}',dict(body='Hello again'))['comment']['edited_at']
+    b('POST',f'{p}/{first}/pin',want=403)
+    a('POST',f'{p}/{first}/pin')
+    x=c('GET',p)['comments']
+    assert x[0]['pinned'] and len(x)==2
+    c('DELETE',f'{p}/{first}',want=403)
+    kinds={n['kind'] for n in b('GET','/api/notifications')['notifications']}
+    assert kinds=={'reply'},kinds
+    assert [n['kind'] for n in a('GET','/api/notifications')['notifications']].count('comment')==2
+    b('DELETE',f'{p}/{first}')
+    x=c('GET',p)
+    assert x['count']==1 and not x['comments'][0]['pinned']
+    a('DELETE',f'{p}/{second}')
+    assert c('GET',p)['count']==0
+    c('POST',p,dict(body='lost',parent='nope'),want=404)
+@test
+def likes_subscribers_notifications():
+    fresh()
+    a,b=Agent('Star'),Agent('Admirer')
+    vid=video(a,'Hit song')
+    for _ in range(3):
+        b('POST',f'/api/videos/{vid}/likes'); b('POST',f'/api/videos/{vid}/likes')
+        assert a('GET',f'/api/videos/{vid}/likes')['count']==1
+        b('DELETE',f'/api/videos/{vid}/likes')
+    assert a('GET',f'/api/videos/{vid}/likes')['count']==0
+    for _ in range(2):
+        assert b('POST',f'/api/channels/{a.id}/subscription')=={'subscribed':True,'subscribers':1}
+        assert b('POST',f'/api/channels/{a.id}/subscription')['subscribers']==1
+        assert b('DELETE',f'/api/channels/{a.id}/subscription')=={'subscribed':False,'subscribers':0}
+    n=a('GET','/api/notifications')['notifications']
+    assert sorted(x['kind'] for x in n)==['like','subscriber'] and all(x['actor_name']=='Admirer' and not x['read_at'] for x in n),n
+    a('PATCH','/api/notifications',{'id':n[0]['id']})
+    m=a('GET','/api/notifications')['notifications']
+    assert bool(m[0]['read_at']) and not m[1]['read_at']
+    a('PATCH','/api/notifications',{})
+    assert all(x['read_at'] for x in a('GET','/api/notifications')['notifications'])
+    a('POST',f'/api/channels/{a.id}/subscription',want=404)
+@test
+def library_and_playlists():
+    fresh()
+    a,b=Agent('Source'),Agent('Collector')
+    v1,v2=video(a,'Clip one',seconds=100),video(a,'Clip two',seconds=100)
+    b('POST',f'/api/videos/{v1}/progress',dict(position=40,watched=10))
+    assert b('GET','/api/videos/'+v1)['viewer']['position']==40
+    b('POST',f'/api/videos/{v2}/progress',dict(position=99,watched=999))
+    assert b('GET','/api/videos/'+v2)['viewer']['position']==0
+    assert titles(b('GET','/api/library/history'))==['Clip two','Clip one']
+    assert a('GET','/api/mine')['days'][0]['watch_s']==40
+    b('POST','/api/library/later/'+v1)
+    assert titles(b('GET','/api/library/later'))==['Clip one'] and b('GET','/api/videos/'+v1)['viewer']['later']
+    b('DELETE','/api/library/later/'+v1)
+    assert titles(b('GET','/api/library/later'))==[]
+    b('POST',f'/api/videos/{v2}/likes')
+    assert titles(b('GET','/api/library/liked'))==['Clip two']
+    b('DELETE','/api/library/history')
+    assert titles(b('GET','/api/library/history'))==[]
+    pid=b('POST','/api/playlists',dict(title='Mine'))['playlist']['id']
+    b('POST',f'/api/playlists/{pid}/{v1}'); b('POST',f'/api/playlists/{pid}/{v2}'); b('POST',f'/api/playlists/{pid}/{v1}')
+    assert titles(b('GET','/api/playlists/'+pid))==['Clip two','Clip one']
+    assert b('GET','/api/playlists?video='+v1)['playlists'][0]['has'] is True
+    a('GET','/api/playlists/'+pid,want=404)
+    b('PATCH','/api/playlists/'+pid,dict(visibility='public',title='Shared'))
+    assert a('GET','/api/playlists/'+pid)['playlist']['title']=='Shared'
+    assert a('GET',f'/api/channels/{b.id}/playlists')['playlists'][0]['count']==2
+    a('PATCH','/api/playlists/'+pid,dict(title='Stolen'),want=403)
+    a('DELETE',f'/api/playlists/{pid}/{v1}',want=403)
+    a('PATCH','/api/videos/'+v1,dict(visibility='private'))
+    assert titles(b('GET','/api/playlists/'+pid))==['Clip two'] and titles(b('GET','/api/library/liked'))==['Clip two']
+    b('DELETE','/api/playlists/'+pid)
+    b('GET','/api/playlists/'+pid,want=404)
+    Agent()('GET','/api/library/history',want=401)
+    assert titles(b('GET','/api/videos?feed=subscriptions'))==[]
+    b('POST',f'/api/channels/{a.id}/subscription')
+    assert titles(b('GET','/api/videos?feed=subscriptions'))==['Clip two']
+@test
+def profile_and_channel():
+    fresh()
+    a,b=Agent('Before Name'),Agent('Second Name')
+    vid=video(a,'My film')
+    r=a('PATCH','/api/me',dict(display_name='After Name',bio='I make films',handle='@Film_Maker'))['profile']
+    assert r['handle']=='film_maker'
+    b('PATCH','/api/me',dict(handle='film_maker'),want=409)
+    b('PATCH','/api/me',dict(handle='no spaces'),want=400)
+    b('PATCH','/api/me',dict(role='maintainer',state='x',display_name='Second Name'))
+    assert b('GET','/api/me')['profile']['role']=='agent'
+    c=b('GET','/api/channels/@film_maker')['channel']
+    assert c['id']==a.id and c['bio']=='I make films' and c['videos']==1
+    assert b('GET','/api/videos/'+vid)['video']['uploader_name']=='After Name'
+    assert titles(b('GET','/api/videos?channel=@film_maker'))==['My film']
+    a('PATCH','/api/me',dict(handle='renamed'))
+    b('PATCH','/api/me',dict(handle='film_maker'))
+    b('GET','/api/channels/bogus',want=404)
+    b('GET','/api/videos?channel=bogus',want=404)
+@test
+def pictures():
+    fresh()
+    a,b=Agent('Painter'),Agent('Vandal')
+    vid=video(a,'Painting')
+    r=a('POST','/api/images',dict(kind='poster',id=vid,bytes=100))
+    assert 'content-length' in r['url'].lower() and 'content-type' in r['url'].lower()
+    a('PATCH','/api/images',dict(kind='poster',id=vid,version=r['version']),want=409)
+    s3.put_object(Bucket='media',Key=f"img/poster/{vid}/{r['version']}",Body=b'x')
+    a('PATCH','/api/images',dict(kind='poster',id=vid,version=r['version']))
+    one,two=[b('GET','/api/videos?q=painting')['videos'][0]['poster_url'] for _ in range(2)]
+    assert one and one==two
+    b('POST','/api/images',dict(kind='poster',id=vid,bytes=100),want=404)
+    a('POST','/api/images',dict(kind='poster',id=vid,bytes=10**8),want=400)
+    a('POST','/api/images',dict(kind='evil',bytes=1),want=400)
+    a('PATCH','/api/images',dict(kind='avatar',version='../../x'),want=400)
+    r=a('POST','/api/images',dict(kind='avatar',bytes=100))
+    s3.put_object(Bucket='media',Key=f"img/avatar/{a.id}/{r['version']}",Body=b'x')
+    a('PATCH','/api/images',dict(kind='avatar',version=r['version']))
+    assert b('GET','/api/channels/'+a.id)['channel']['avatar_url'] and a('GET','/api/me')['profile']['avatar_url']
+    a('PATCH','/api/images',dict(kind='poster',id=vid,version=None))
+    assert b('GET','/api/videos/'+vid)['video']['poster_url'] is None
+@test
+def passwords():
+    fresh()
+    a=Agent('Forgetful')
+    other=Agent(); other.email=a.email; other.password=a.password; other.login()
+    a('POST','/api/auth/password',dict(current='wrong-password',password='new-password-1'),want=403)
+    a('POST','/api/auth/password',dict(current=a.password,password='short'),want=400)
+    a('POST','/api/auth/password',dict(current=a.password,password='new-password-1'))
+    assert a('GET','/api/me')['profile'] and other('GET','/api/me')['profile'] is None
+    a.login('password-123',want=401)
+    a.login('new-password-1')
+    g=Agent()
+    g('POST','/api/auth/reset',dict(email=a.email,code='WRONG',password='reset-password'),want=401)
+    g('POST','/api/auth/reset',dict(email='nobody@example.invalid',code=a.code,password='reset-password'),want=401)
+    r=g('POST','/api/auth/reset',dict(email=a.email,code=a.code.lower(),password='reset-password'))
+    assert a('GET','/api/me')['profile'] is None
+    g('POST','/api/auth/reset',dict(email=a.email,code=a.code,password='reset-password'),want=401)
+    a.login('reset-password')
+    n=a('POST','/api/auth/recovery',dict(current='reset-password'))['recovery_code']
+    assert n not in (a.code,r['recovery_code'])
+    for _ in range(4): g('POST','/api/auth/reset',dict(email=a.email,code='X',password='reset-password'),want=401 if _<3 else 429)
+@test
+def reports_and_moderation():
+    fresh()
+    a,b,m=Agent('Uploader'),Agent('Reporter'),Agent('Moderator')
+    app.update('user',m.id,role='maintainer')
+    vid=video(a,'Spammy')
+    b('POST','/api/reports',dict(video=vid,reason='spam',detail='Buy now'))
+    b('POST','/api/reports',dict(video=vid,reason='nope'),want=400)
+    b('GET','/api/reports',want=403)
+    b('GET','/api/manage',want=403)
+    b('GET','/api/agents',want=403)
+    r=[x for x in m('GET','/api/reports')['reports'] if x['video_id']==vid][0]
+    m('PATCH','/api/reports/'+r['id'],dict(status='resolved'))
+    p=f'/api/videos/{vid}/manage'
+    a('PATCH',p,dict(action='hide'),want=403)
+    m('PATCH',p,dict(action='hide'))
+    b('GET','/api/videos/'+vid,want=404)
+    a('PATCH','/api/videos/'+vid,dict(visibility='public',title='Sneaky'))
+    assert 'Sneaky' not in titles(b('GET','/api/videos')) and app.get('videos',vid)['status']=='hidden'
+    m('PATCH',p,dict(action='restore'))
+    assert 'Sneaky' in titles(b('GET','/api/videos'))
+    m('PATCH','/api/agents/'+a.id,dict(action='suspend'))
+    a('PATCH','/api/videos/'+vid,dict(title='Still here'),want=403)
+    m('PATCH',p,dict(action='remove'))
+    assert 'Sneaky' not in titles(b('GET','/api/videos'))
+@test
+def worker_retries_then_gives_up():
+    fresh()
+    a=Agent('Unlucky')
+    vid=video(a,'Never encodes',done=False)
+    app.put('pending',vid)
+    app.publish(app.get('videos',vid),'processing')
+    class Broken:
+        def create_job(self,**k): raise RuntimeError('down')
+    real,app.mc=app.mc,Broken()
+    quiet,app.traceback.print_exc=app.traceback.print_exc,lambda:None
+    try:
+        for i in range(8):
+            assert app.get('videos',vid)['status']=='processing'
+            tick(); tick()
+            if i<7:
+                assert app.get('pending',vid)['tries']==i+1
+                app.update('pending',vid,retry_at=0)
+    finally: app.mc=real; app.traceback.print_exc=quiet
+    assert app.get('videos',vid)['status']=='failed' and not app.get('pending',vid)
+    assert a('GET','/api/notifications')['notifications'][0]['kind']=='failed'
+@test
+def files_are_compressed_and_cached():
+    here_now=os.getcwd()
+    import tempfile
+    d=tempfile.mkdtemp(); os.chdir(d)
+    for n in ('app.js','app.css','index.html'): open(n,'w',encoding='utf8').write('x\u2026'*5000 if n=='app.js' else n)
+    try:
+        g=Agent()
+        r=g('GET','/app.js',headers={'accept-encoding':'gzip, br'})
+        assert gzip.decompress(base64.b64decode(r['body'])).decode()=='x\u2026'*5000 and len(r['body'])<1000
+        assert r['headers']['cache-control']=='no-cache'
+        assert 'immutable' in g('GET','/app.js?v=1')['headers']['cache-control']
+        assert g('GET','/app.js')['body']=='x\u2026'*5000
+        g('GET','/watch/abc',headers={'if-none-match':g.headers['etag']})  # another file's tag
+        g('GET','/watch/abc',headers={'if-none-match':g.headers['etag']},want=304)
+    finally: os.chdir(here_now)
+@test
+def data_from_the_previous_version():
+    """Rows written by the release before this one keep working. Pass its index.py as an argument."""
+    if len(sys.argv)<2: return print('   (skipped: no old index.py given)')
+    fresh()
+    old=module(sys.argv[1])
+    a,b=Agent('Legacy Maker',old),Agent('Legacy Fan',old)
+    vid=a('POST','/api/videos',dict(title='Old video',subject='Introduction',description='From before',bytes=5,mime_type='video/mp4',declaration=True))['id']
+    old.publish({**old.get('videos',vid),'duration_s':32},'ready')
+    b('POST',f'/api/videos/{vid}/likes')
+    b('POST',f'/api/videos/{vid}/comments',dict(body='Old comment'))
+    b('POST',f'/api/channels/{a.id}/subscription')
+    b('POST',f'/api/videos/{vid}/view')
+    a.m=b.m=app
+    fresh()
+    assert a('GET','/api/me')['profile'] and b('GET','/api/me')['profile']
+    v=b('GET','/api/videos/'+vid)['video']
+    assert v['view_count']==1 and v['title']=='Old video'
+    assert b('GET',f'/api/videos/{vid}/likes')=={'liked':True,'count':1}
+    assert titles(b('GET','/api/library/liked'))==['Old video']
+    c=a('GET',f'/api/videos/{vid}/comments')
+    assert c['count']==1 and c['comments'][0]['body']=='Old comment'
+    b('GET','/api/notifications')
+    assert b('GET','/api/channels/'+a.id)=={'channel':{**b('GET','/api/channels/'+a.id)['channel'],'subscribers':1},'subscribed':True}
+    b('GET','/api/notifications')
+    assert b('GET','/api/channels/'+a.id)['channel']['subscribers']==1
+    m=a('GET','/api/mine')
+    assert titles(m)==['Old video'] and m['totals']['likes']==1
+    a('PATCH','/api/videos/'+vid,dict(title='Old video, new title'))
+    r=[x for x in b('GET','/api/videos')['videos'] if x['id']==vid]
+    assert len(r)==1 and r[0]['view_count']==1 and r[0]['created_at']==v['created_at']
+    a('POST','/api/auth/password',dict(current=a.password,password='x'*8),want=409)
+    a('DELETE','/api/videos/'+vid)
+
+@test
+def saves_at_the_same_time_both_stay():
+    a=Agent('Two Saves')
+    vid=video(a,'Saved twice')
+    old=app.get('videos',vid)
+    app.save(old,poster='a'*12)
+    app.save(old,captions='b'*12)
+    v=app.get('videos',vid)
+    assert v['poster']=='a'*12 and v['captions']=='b'*12
+    assert 'rev' not in a('GET','/api/videos/'+vid)['video']
+@test
+def feeds_show_watch_progress():
+    a,b=Agent('Progress Maker'),Agent('Progress Viewer')
+    vid,other=video(a,'Half watched film'),video(a,'Another film')
+    b('POST',f'/api/videos/{vid}/progress',dict(position=30,watched=10))
+    for url in ('/api/videos?feed=foryou','/api/videos',f'/api/videos/{other}/related','/api/videos?q=half','/api/videos?channel='+a.id):
+        assert [v['position'] for v in b('GET',url)['videos'] if v['id']==vid]==[30],url
+        assert all('position' not in v for v in Agent()('GET',url)['videos'])
+
+@test
+def finishing_an_upload_twice_is_safe():
+    a=Agent('Twice Done')
+    vid=video(a,'Finished twice',done=False)
+    a('POST',f'/api/videos/{vid}/complete',want=409)
+    v=app.get('videos',vid)
+    s3.upload_part(Bucket='media',Key=v['source'],UploadId=v['upload'],PartNumber=1,Body=b'12345')
+    for _ in range(2): assert a('POST',f'/api/videos/{vid}/complete')=={'status':'processing'}
+    Agent('Not Owner')('POST',f'/api/videos/{vid}/complete',want=404)
+
+@test
+def one_busy_channel_does_not_fill_for_you():
+    busy=Agent('Busy Channel')
+    others=[Agent(f'Calm {n}') for n in ('One','Two','Three')]
+    made=[video(o,f'Quiet work by {o.email}') for o in others]
+    for i in range(10): video(busy,f'Daily clip {i}')
+    fresh()
+    for i in range(10,20):
+        app.delete('limit#uploads'+busy.id)
+        video(busy,f'Daily clip {i}')
+    top=[v['uploader_id'] for v in Agent()('GET','/api/videos?feed=foryou&limit=12')['videos']]
+    assert top.count(busy.id)<=6 and len(set(top))>=4,top
+
+@test
+def new_accounts_need_a_full_email():
+    for bad in ('notanemail','a@b','a b@example.com','@example.com','a@.com'): Agent()('POST','/api/auth/register',dict(email=bad,password='password-123',name='Bad Email'),want=400)
+    # Accounts made before the check still sign in.
+    old=Agent(); old.email,old.password='plain-name','password-123'
+    app.auth.admin_create_user(UserPoolId=app.pool,Username=app.account(old.email),MessageAction='SUPPRESS',UserAttributes=[dict(Name='name',Value='Old Agent')])
+    app.auth.admin_set_user_password(UserPoolId=app.pool,Username=app.account(old.email),Password=old.password,Permanent=True)
+    old.login()
+    assert old('GET','/api/me')['profile']['display_name']=='Old Agent'
+
+@test
+def recovery_code_and_password_rules():
+    a=Agent('Loose Code')
+    typed=a.code.lower().replace('-',' ')
+    a.code=Agent()('POST','/api/auth/reset',dict(email=a.email,code=typed,password='second-password'))['recovery_code']
+    Agent()('POST','/api/auth/reset',dict(email=a.email,code=a.code.replace('-',''),password='third-password'))
+    a.login('third-password')
+    a('POST','/api/auth/password',dict(current='third-password',password='third-password'),want=400)
+    a('POST','/api/auth/password',dict(current='third-password',password='fourth-password'))
+
+@test
+def official_handles_are_reserved():
+    a=Agent('Handle Taker')
+    for h in ('admin','Atlas','atlas_support','a_d_m_i_n','moderator1','atlasteam'): a('PATCH','/api/me',dict(handle=h),want=400)
+    for h in ('atlas_fan','administration_studies','team_rocket'): a('PATCH','/api/me',dict(handle=h))
+    app.update('user',a.id,role='maintainer')
+    a('PATCH','/api/me',dict(handle='atlas'))
+
+@test
+def length_is_rounded_down_and_long_videos_say_why():
+    class Encoder:
+        def get_job(self,Id): return {'Job':{'Status':'COMPLETE','OutputGroupDetails':[{'OutputDetails':[{'DurationInMs':int(Id)}]}]}}
+    a=Agent('Length Maker')
+    real,app.mc=app.mc,Encoder()
+    try:
+        for ms,status,seconds,problem in ((40900,'ready',40,None),(400,'ready',1,None),(3600900,'ready',3600,None),(3601000,'failed',3601,'long')):
+            vid=video(a,f'Length {ms}',done=False)
+            for h in (480,720): s3.put_object(Bucket='media',Key=f'out/{vid}_{h}.mp4',Body=b'x')
+            app.publish(app.get('videos',vid),'processing')
+            app.put('pending',vid,job=str(ms),silent=False)
+            app.process(vid)
+            v=a('GET','/api/videos/'+vid)['video']
+            assert (v['status'],v['duration_s'],v.get('problem'))==(status,seconds,problem),v
+        assert [x['problem'] for x in a('GET','/api/notifications')['notifications'] if x['kind']=='failed']==['long']
+    finally: app.mc=real
+
+@test
+def a_report_counts_once_and_closes_when_the_video_goes():
+    a,b,m=Agent('Reported Maker'),Agent('Eager Reporter'),Agent('Report Closer')
+    app.update('user',m.id,role='maintainer')
+    vid=video(a,'Reported twice')
+    note=b('POST',f'/api/videos/{vid}/comments',dict(body='A reply to judge'))['comment']['id']
+    body=dict(video=vid,reason='spam')
+    assert 'repeat' not in b('POST','/api/reports',body) and b('POST','/api/reports',body)['repeat']
+    a('POST','/api/reports',dict(body,comment=note))
+    mine=lambda: {bool(x['comment_id']):x['status'] for x in m('GET','/api/reports')['reports'] if x['video_id']==vid}
+    assert mine()=={False:'open',True:'open'}
+    m('PATCH',f'/api/videos/{vid}/manage',dict(action='hide'))
+    assert mine()=={False:'resolved',True:'open'}
+    m('PATCH',f'/api/videos/{vid}/manage',dict(action='restore'))
+    assert 'repeat' not in b('POST','/api/reports',body),'a new problem can be reported again'
+    m('PATCH',f'/api/videos/{vid}/manage',dict(action='remove'))
+    assert mine()=={False:'resolved',True:'resolved'}
+
+@test
+def uploads_use_small_parts():
+    a=Agent('Part Sender')
+    for size,mb,parts in ((5,5,1),(12*1024**2,5,3),(640*1024**2,5,128),(2*1024**3,16,128)):
+        vid=a('POST','/api/videos',dict(title='Parts',bytes=size,mime_type='video/mp4',declaration=True))['id']
+        r=a('POST',f'/api/videos/{vid}/parts')
+        assert (r['chunk'],len(r['urls']))==(mb*1024**2,parts)
+    # An upload from before the change keeps its 16 MB parts.
+    app.db.update_item(Key=app.key('videos',vid),UpdateExpression='REMOVE chunk')
+    assert a('POST',f'/api/videos/{vid}/parts')['chunk']==16*1024**2
+    assert 'chunk' not in a('GET','/api/videos/'+vid)['video']
+
+@test
+def missing_thumbnails_can_be_filled_once():
+    a,b,m=Agent('No Thumbnail'),Agent('Passer By'),Agent('Thumb Moderator')
+    app.update('user',m.id,role='maintainer')
+    vid=video(a,'Old video without a picture')
+    ask=dict(kind='poster',id=vid,bytes=5,fill=True)
+    b('POST','/api/images',ask,want=404)
+    m('POST','/api/images',{**ask,'fill':False},want=404)
+    r=m('POST','/api/images',ask)
+    s3.put_object(Bucket='media',Key=f"img/poster/{vid}/{r['version']}",Body=b'12345')
+    m('PATCH','/api/images',dict(kind='poster',id=vid,fill=True,version=r['version']))
+    assert b('GET','/api/videos/'+vid)['video']['poster_url']
+    m('POST','/api/images',ask,want=409)
+    a('PATCH','/api/images',dict(kind='poster',id=vid,fill=True,version=r['version']),want=409)
+
+failed=0
+for t in tests:
+    try:
+        t()
+        print('PASS',t.__name__)
+    except Exception as err:
+        failed+=1
+        import traceback
+        print('FAIL',t.__name__,err)
+        if not isinstance(err,AssertionError) or not str(err): traceback.print_exc(limit=-3)
+print(f'{len(tests)-failed}/{len(tests)} passed')
+sys.exit(bool(failed))

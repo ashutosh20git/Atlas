@@ -1,15 +1,17 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Film, Info, Pause, Play, UploadCloud } from 'lucide-react';
+import { Check, CheckCircle2, Info, Pause, Play, UploadCloud } from 'lucide-react';
 import * as tus from 'tus-js-client';
-import { AppShell } from '@/components/AppShell';
-import { api, ApiError } from '@/lib/client';
+import { SignInLink, useShell } from '@/components/shell-context';
+import { useTitle } from '@/components/ui';
+import { blank, CaptionsPicker, detailsBody, TextFields, ThumbnailPicker, VisibilityFields, type Details } from '@/components/VideoFields';
+import { api, ApiError, live, putFile } from '@/lib/client';
+import { setGuard } from '@/lib/guard';
 import { makePoster } from '@/lib/poster';
 import { supabaseBrowser } from '@/lib/supabase';
-import type { Profile } from '@/lib/types';
+import { PartUpload, steady } from '@/lib/uploader';
 
 type UploadRecord = {
   id: string;
@@ -19,12 +21,11 @@ type UploadRecord = {
 };
 
 type UploadDraft = UploadRecord & {
-  form?: { title: string; subject: string; description: string; declaration: boolean };
+  form?: Partial<Details> & { title: string; description: string; declaration: boolean };
 };
 
-type Stage = 'idle' | 'uploading' | 'paused' | 'finalizing';
+type Stage = 'idle' | 'uploading' | 'paused' | 'finalizing' | 'done';
 
-// The legacy storage backend has no MediaConvert worker.
 async function readDuration(file: File): Promise<{ duration_s?: number }> {
   const video = document.createElement('video');
   const url = URL.createObjectURL(file);
@@ -53,6 +54,8 @@ function fileProblem(file: File) {
   return '';
 }
 
+const tooLong = 'This video is longer than 60 minutes. Choose a shorter one.';
+
 function draftKey(userId: string, file: File) {
   return `atlas-upload:${userId}:${file.name}:${file.size}:${file.lastModified}:${file.type}`;
 }
@@ -74,52 +77,103 @@ function clearDraft(key: string) {
   try { localStorage.removeItem(key); } catch { /* The upload is already complete. */ }
 }
 
+function sizeText(bytes: number) { return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`; }
+
+function timeLeft(value: number) {
+  if (value < 60) return `${Math.max(1, Math.round(value))} seconds left`;
+  const minutes = Math.round(value / 60);
+  return minutes < 60 ? `${minutes} minute${minutes === 1 ? '' : 's'} left` : `${Math.floor(minutes / 60)} h ${minutes % 60} min left`;
+}
+
 export default function UploadPage() {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
-  const activeUpload = useRef<Pick<tus.Upload,'abort'|'start'> | null>(null);
-  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  const activeUpload = useRef<{ abort: () => unknown; start: () => unknown; stop?: () => void } | null>(null);
+  const { profile, askRules, confirm, toast } = useShell();
   const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState('');
-  const [subject, setSubject] = useState('');
-  const [description, setDescription] = useState('');
+  const [details, setDetails] = useState<Details>(blank);
   const [declaration, setDeclaration] = useState(false);
+  const [poster, setPoster] = useState<Blob | null>(null);
+  const [captions, setCaptions] = useState<{ name: string; file: Blob } | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [previewFails, setPreviewFails] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [resumeAvailable, setResumeAvailable] = useState(false);
   const [stage, setStage] = useState<Stage>('idle');
   const [progress, setProgress] = useState(0);
+  const [pace, setPace] = useState('');
   const [message, setMessage] = useState('');
   const [fileError, setFileError] = useState('');
   const [canPause, setCanPause] = useState(false);
-  const [rulesRequest, setRulesRequest] = useState(0);
+  const samples = useRef<{ at: number; bytes: number }[]>([]);
+  const length = useRef<{ file: File; read: Promise<{ duration_s?: number }> } | null>(null);
+  useTitle('Upload a video');
 
+  const working = stage !== 'idle' && stage !== 'done';
+  useEffect(() => () => { const upload = activeUpload.current; if (upload?.stop) upload.stop(); else void upload?.abort(); }, []);
   useEffect(() => {
-    api('/api/me').then(data => setProfile(data.profile)).catch(() => setProfile(null));
-    return () => { void activeUpload.current?.abort(); };
-  }, []);
+    if (!working) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    const over = new AbortController();
+    setGuard(() => confirm({ until: over.signal, title: 'Leave while uploading?', text: 'The upload stops. Choose the same file later to continue where it stopped.', yes: 'Leave page' }));
+    return () => { window.removeEventListener('beforeunload', warn); setGuard(null); over.abort(); };
+  }, [working, confirm]);
+  useEffect(() => {
+    setPreviewFails(false);
+    if (!file) { setPreviewUrl(''); return; }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
+  function showProgress(bytes: number, total: number) {
+    // Parts cut short by a pause are sent again, and the bar waits for them.
+    setProgress(now => Math.max(now, Math.min(100, Math.round(bytes / total * 100))));
+    const now = Date.now();
+    const list = samples.current;
+    if (list.length && bytes < list[list.length - 1].bytes) list.length = 0;
+    list.push({ at: now, bytes });
+    while (list.length > 2 && now - list[0].at > 8000) list.shift();
+    const speed = (bytes - list[0].bytes) / Math.max(1, now - list[0].at) * 1000;
+    if (now - list[0].at > 700 && speed > 0) setPace(`${sizeText(speed)}/s · ${timeLeft((total - bytes) / speed)}`);
+  }
+  async function finished(id: string) {
+    setGuard(null);
+    setProgress(100); setStage('done');
+    await new Promise(resolve => setTimeout(resolve, 900));
+    router.push(`/watch/${id}`);
+  }
+
+  function refuseLong() {
+    length.current = null;
+    setFile(null); setResumeAvailable(false); setFileError(tooLong);
+  }
   function selectFile(selected?: File) {
     if (!selected || stage !== 'idle') return;
     const problem = fileProblem(selected);
     setFileError(problem);
-    if (problem) { setFile(null); setResumeAvailable(false); setMessage(''); return; }
+    if (problem) { length.current = null; setFile(null); setResumeAvailable(false); setMessage(''); return; }
     setFile(selected);
-    setProgress(0);
-    setMessage('');
+    const read = readDuration(selected);
+    length.current = { file: selected, read };
+    void read.then(({ duration_s = 0 }) => { if (length.current?.file === selected && duration_s >= 3601) refuseLong(); });
+    setProgress(0); setPace(''); samples.current = [];
+    setMessage(''); setPoster(null);
     const saved = profile ? readDraft(draftKey(profile.id, selected)) : null;
     setResumeAvailable(!!saved);
     if (saved?.form) {
-      setTitle(saved.form.title);
-      setSubject(saved.form.subject);
-      setDescription(saved.form.description);
-      setDeclaration(saved.form.declaration);
+      const { declaration: agreed, ...form } = saved.form;
+      setDetails({ ...blank, ...form });
+      setDeclaration(agreed);
     } else {
-      setTitle(selected.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
+      setDetails(now => ({ ...now, title: selected.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 120) }));
     }
   }
 
   async function completeUpload(id: string, attempts = 1) {
     for (let attempt = 0; attempt < attempts; attempt++) {
-      try { await api(`/api/videos/${id}/complete`, { method: 'POST' }); return; }
+      try { await steady(() => api(`/api/videos/${id}/complete`, { method: 'POST' })); return; }
       catch (error) {
         if (!(error instanceof ApiError) || error.status !== 409 || attempt === attempts - 1) throw error;
         await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 1000));
@@ -133,7 +187,7 @@ export default function UploadPage() {
     if (!file) { setMessage('Choose a video file.'); return; }
     if (profile && profile.upload_terms_version < 1) {
       setMessage('Accept the upload rules, then publish your video.');
-      setRulesRequest(value => value + 1);
+      askRules(() => setMessage(''));
       return;
     }
     const client = supabaseBrowser();
@@ -142,17 +196,19 @@ export default function UploadPage() {
     if (!session) { router.push('/signin'); return; }
 
     const key = draftKey(session.user.id, file);
-    setCanPause(false);
+    setProgress(0); setCanPause(false); setPace(''); samples.current = [];
     setStage('uploading');
+    const measured = length.current?.file === file ? await length.current.read : {};
+    if ((measured.duration_s || 0) >= 3601) { setStage('idle'); refuseLong(); return; }
     try {
       let record: UploadRecord | null = null;
       const saved = readDraft(key);
       if (saved) {
         try {
           const existing = await api(`/api/videos/${saved.id}`);
-          if (existing.video.status === 'ready') {
+          if (existing.video.status === 'ready' || existing.video.status === 'processing') {
             clearDraft(key);
-            router.push(`/watch/${saved.id}`);
+            await finished(saved.id);
             return;
           }
           if (existing.video.status === 'uploading' && existing.video.source_key === saved.source_key) record = saved;
@@ -164,47 +220,38 @@ export default function UploadPage() {
 
       const resuming = !!record;
       if (!record) {
-        const metadata = process.env.NEXT_PUBLIC_ATLAS_AWS ? {} : await readDuration(file);
+        const metadata = process.env.NEXT_PUBLIC_ATLAS_AWS ? {} : measured;
         record = await api('/api/videos', { method: 'POST', body: JSON.stringify({
-          title, subject, description, mime_type: file.type, bytes: file.size,
+          ...detailsBody(details), mime_type: file.type, bytes: file.size,
           declaration, ...metadata,
         }) });
       }
       if (!record) throw new Error('Could not create the video');
+      if (resuming && live) await api(`/api/videos/${record.id}`, { method: 'PATCH', body: JSON.stringify(detailsBody(details)) });
       const uploadRecord = record;
-      saveDraft(key, { ...uploadRecord, form: { title, subject, description, declaration } });
+      saveDraft(key, { ...uploadRecord, form: { ...details, declaration } });
       setResumeAvailable(!!readDraft(key));
 
       if (process.env.NEXT_PUBLIC_ATLAS_AWS) {
-        const {chunk,urls} = await api(`/api/videos/${uploadRecord.id}/parts`,{method:'POST'});
-        let paused = false;
-        let resumePart = () => {};
-        const controller = new AbortController();
-        activeUpload.current = {
-          abort: async () => { paused = true; },
-          start: () => { paused = false; resumePart(); }
-        };
+        const upload = new PartUpload(uploadRecord.id, file, bytes => showProgress(bytes, file.size));
+        activeUpload.current = { abort: () => upload.pause(), start: () => upload.resume(), stop: () => upload.stop() };
         setCanPause(true);
-        for (let i=0; i<urls.length; i++) {
-          if (paused) await new Promise<void>(resolve => { resumePart = resolve; });
-          if (urls[i]) {
-            const response = await fetch(urls[i], {method:'PUT',body:file.slice(i*chunk,(i+1)*chunk),signal:controller.signal});
-            if (!response.ok) throw new Error('Part upload failed.');
-          }
-          setProgress(Math.round((i+1)*100/urls.length));
-        }
+        await upload.run();
         activeUpload.current = null;
         setStage('finalizing');
+        // The video matters more than its extras, so a failed picture does not stop it.
+        const extras = await Promise.allSettled([poster && steady(() => putFile('poster', poster, uploadRecord.id)), captions && steady(() => putFile('captions', captions.file, uploadRecord.id))]);
+        if (extras.some(item => item.status === 'rejected')) toast('The thumbnail or captions did not upload. Add them again from My videos.');
         await completeUpload(uploadRecord.id,3);
         clearDraft(key);
-        router.push(`/watch/${uploadRecord.id}`);
+        await finished(uploadRecord.id);
         return;
       }
       if (resuming) {
         try {
           await completeUpload(uploadRecord.id);
           clearDraft(key);
-          router.push(`/watch/${uploadRecord.id}`);
+          await finished(uploadRecord.id);
           return;
         } catch (error) {
           if (!(error instanceof ApiError) || error.status !== 409) throw error;
@@ -237,7 +284,7 @@ export default function UploadPage() {
             if (!current) throw new Error('Your sign-in expired. Sign in again to resume.');
             request.setHeader('authorization', `Bearer ${current.access_token}`);
           },
-          onProgress: (sent, total) => setProgress(Math.round(sent / total * 100)),
+          onProgress: showProgress,
           onError: error => { activeUpload.current = null; reject(error); },
           onSuccess: () => { activeUpload.current = null; resolve(); },
         });
@@ -256,14 +303,15 @@ export default function UploadPage() {
 
       setStage('finalizing');
       if (uploadRecord.poster_key && uploadRecord.poster_token) {
-        const image = await makePoster(file);
+        const image = poster || await makePoster(file);
         if (image) await client.storage.from(process.env.NEXT_PUBLIC_SUPABASE_POSTER_BUCKET || 'video-posters')
           .uploadToSignedUrl(uploadRecord.poster_key, uploadRecord.poster_token, image, { contentType: 'image/jpeg' });
       }
       await completeUpload(uploadRecord.id, 3);
       clearDraft(key);
-      router.push(`/watch/${uploadRecord.id}`);
+      await finished(uploadRecord.id);
     } catch (error) {
+      activeUpload.current = null;
       const recoverable = !!readDraft(key);
       const detail = error instanceof Error ? error.message : 'Upload interrupted.';
       setMessage(recoverable ? `${detail} Select the same file to resume.` : detail);
@@ -276,52 +324,59 @@ export default function UploadPage() {
     const upload = activeUpload.current;
     if (!upload || stage !== 'uploading') return;
     await upload.abort();
-    if (activeUpload.current === upload) setStage('paused');
+    if (activeUpload.current === upload) { setPace(''); setStage('paused'); }
   }
 
   function resume() {
     if (!activeUpload.current || stage !== 'paused') return;
+    samples.current = [];
     setStage('uploading');
     activeUpload.current.start();
   }
 
-  return <AppShell search={false} rulesRequest={rulesRequest} onRulesAccepted={() => {
-    setProfile(current => current ? { ...current, upload_terms_version: 1 } : current);
-    setMessage('');
-  }}><div className="form-page">
+  const status = stage === 'paused' ? `Paused at ${progress}%` : stage === 'finalizing' ? 'Finishing your video…' : stage === 'done' ? 'Upload complete' : `Uploading… ${progress}%`;
+
+  return <div className="form-page">
     <div className="page-heading"><div className="eyebrow">CREATE</div><h1>Upload a video</h1><p>Share a video with the Atlas community.</p></div>
     {profile === undefined ? <p>Checking your account…</p>
-      : !profile ? <div className="gate"><h2>Sign in to upload</h2><p>Create an account or sign in with your email and password.</p><Link href="/signin" className="primary-button">Sign in</Link></div>
+      : !profile ? <div className="gate"><h2>Sign in to upload</h2><p>Create an account or sign in with your email and password.</p><SignInLink className="primary-button">Sign in</SignInLink></div>
       : profile.state !== 'active' ? <div className="gate"><h2>Upload unavailable</h2><p>Your account is currently read-only.</p></div>
       : <form className="upload-form" onSubmit={submit}>
         <div className="form-main">
           <div className="form-section"><h2>Video file</h2><p className="muted">MP4 or WebM · up to 2 GB · up to 60 minutes</p>
-            <input ref={fileInput} className="visually-hidden" type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={event => selectFile(event.target.files?.[0])}/>
-            <div className="dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); selectFile(event.dataTransfer.files[0]); }}>
-              <div className="drop-icon">{file ? <Film size={28}/> : <UploadCloud size={28}/>}</div>
-              <strong>{file ? file.name : 'Drag your video here'}</strong>
-              <p>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB selected` : 'or choose a file from your device'}</p>
+            <input ref={fileInput} className="visually-hidden" type="file" aria-label="Video file" accept=".mp4,.webm,video/mp4,video/webm" onChange={event => { selectFile(event.target.files?.[0]); event.target.value = ''; }}/>
+            <div className={`dropzone ${dragging ? 'dragging' : ''} ${file ? 'chosen' : ''}`} onDragEnter={event => { event.preventDefault(); if (stage === 'idle') setDragging(true); }} onDragOver={event => event.preventDefault()}
+              onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }} onDrop={event => { event.preventDefault(); setDragging(false); selectFile(event.dataTransfer.files[0]); }}>
+              {file && previewUrl && !previewFails ? <video className="upload-preview" src={previewUrl} controls muted playsInline preload="metadata" aria-label="Preview of your video" onError={() => setPreviewFails(true)}/> : <div className="drop-icon"><UploadCloud size={28}/></div>}
+              <strong>{file ? file.name : dragging ? 'Drop it here' : 'Drag your video here'}</strong>
+              <p>{file ? `${sizeText(file.size)} selected` : 'or choose a file from your device'}</p>
+              {file && previewFails && <p>This browser cannot show a preview. You can still try to upload the file.</p>}
               <button type="button" className="secondary-button" onClick={() => fileInput.current?.click()} disabled={stage !== 'idle'}>{file ? 'Choose another file' : 'Choose file'}</button>
             </div>
             {fileError && <p className="form-error" role="alert">{fileError}</p>}
             {resumeAvailable && stage === 'idle' && <p className="resume-hint">An unfinished upload was found for this file. Its saved details are restored.</p>}
-            {stage !== 'idle' && <><div className="progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Video upload progress"><div style={{ width: `${progress}%` }}/></div><p className="muted">{stage === 'paused' ? `Paused at ${progress}%` : stage === 'finalizing' ? 'Finishing your video…' : `Uploading… ${progress}%`}</p></>}
-            {stage === 'uploading' && <button type="button" className="secondary-button" onClick={pause} disabled={!canPause}><Pause size={16}/> Pause upload</button>}
-            {stage === 'paused' && <button type="button" className="secondary-button" onClick={resume}><Play size={16}/> Resume upload</button>}
             <p className="fine-print upload-help">Select the same file again to resume an interrupted upload.</p>
           </div>
-          <div className="form-section"><h2>Details</h2>
-            <label htmlFor="title">Title <span>*</span></label><input id="title" required minLength={3} maxLength={120} value={title} onChange={event => setTitle(event.target.value)} placeholder="Name your video"/>
-            <label htmlFor="subject">Topic <span>*</span></label><input id="subject" required maxLength={80} value={subject} onChange={event => setSubject(event.target.value)} placeholder="What is your video about?"/>
-            <label htmlFor="description">Description</label><textarea id="description" rows={5} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} placeholder="Add context, topics covered and anything useful to know."/>
-          </div>
+          <fieldset className="form-section" disabled={stage !== 'idle'}><h2>Details</h2>
+            <TextFields value={details} onChange={setDetails}/>
+            {file && <ThumbnailPicker source={file} value={poster} onChange={setPoster} suggest/>}
+            {live && <CaptionsPicker value={captions} onChange={setCaptions}/>}
+          </fieldset>
         </div>
-        <div className="form-side"><div className="tip-box"><Info size={19}/><div><strong>Before you publish</strong><p>Only upload videos you created or have permission to share. Avoid personal information about others.</p></div></div>
+        <div className="form-side">
+          {live && <fieldset className="side-section" disabled={stage !== 'idle'}><VisibilityFields value={details} onChange={setDetails}/></fieldset>}
+          <div className="tip-box"><Info size={19}/><div><strong>Before you publish</strong><p>Only upload videos you created or have permission to share. Avoid personal information about others.</p></div></div>
           <label className="declaration"><input type="checkbox" checked={declaration} onChange={event => setDeclaration(event.target.checked)} required/><span>This is my own work, or I have the right to share it, and it follows the guidelines.</span></label>
+          {stage !== 'idle' && <div className={`upload-status ${stage}`}>
+            <div className="progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Video upload progress"><div style={{ width: `${progress}%` }}/></div>
+            <p role="status">{stage === 'done' && <span className="done-tick"><Check size={15}/></span>}{status}</p>{stage === 'uploading' && pace && <small>{pace}</small>}
+            {stage === 'uploading' && <button type="button" className="secondary-button" onClick={pause} disabled={!canPause}><Pause size={16}/> Pause upload</button>}
+            {stage === 'paused' && <button type="button" className="secondary-button" onClick={resume}><Play size={16}/> Resume upload</button>}
+          </div>}
           {message && <p className="form-error" role="alert">{message}</p>}
-          <button disabled={stage !== 'idle'} className="primary-button full" type="submit"><CheckCircle2 size={18}/>{stage !== 'idle' ? 'Uploading…' : resumeAvailable ? 'Resume upload' : 'Publish video'}</button>
-          <p className="fine-print">Your video becomes visible after processing.</p>
+          <button disabled={stage !== 'idle'} className="primary-button full" type="submit"><CheckCircle2 size={18}/>{stage !== 'idle' ? 'Uploading…' : resumeAvailable ? 'Resume upload' : details.visibility === 'public' ? 'Publish video' : details.visibility === 'scheduled' ? 'Schedule video' : 'Upload video'}</button>
+          <p className="fine-print">{details.visibility === 'public' ? 'Your video becomes visible after processing.' : 'You can change who can watch later in My videos.'}</p>
         </div>
       </form>}
-  </div></AppShell>;
+  </div>;
 }

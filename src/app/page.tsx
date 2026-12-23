@@ -1,14 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { avatarStyle } from '@/lib/creator';
-import { SearchX } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
-import { readInterests, recordInterest, type Interests } from '@/lib/interests';
-import type { Video } from '@/lib/types';
+import { SearchX, Sparkles } from 'lucide-react';
+import { useShell } from '@/components/shell-context';
+import { SubscribeButton } from '@/components/SubscribeButton';
+import { Avatar, Empty, Problem, ReachEnd, useTitle } from '@/components/ui';
+import { CardSkeletons, VideoCard } from '@/components/VideoCard';
+import { live } from '@/lib/client';
+import { useFeed } from '@/lib/feed';
+import { count } from '@/lib/format';
+import { readInterests, type Interests } from '@/lib/interests';
+import { load } from '@/lib/store';
+import type { Channel, Video } from '@/lib/types';
 
+/** The previous storage backend has no ranking, so the browser orders its videos. */
 function rankVideos(videos: Video[], interests: Interests): Video[] {
   const now = Date.now();
   return [...videos].sort((a, b) => {
@@ -22,61 +29,77 @@ function rankVideos(videos: Video[], interests: Interests): Video[] {
   });
 }
 
+const filters = {
+  date: { label: 'Upload date', options: { '': 'Any time', day: 'Today', week: 'This week', month: 'This month', year: 'This year' } },
+  length: { label: 'Length', options: { '': 'Any length', short: 'Under 4 minutes', medium: '4 to 20 minutes', long: 'Over 20 minutes' } },
+  sort: { label: 'Sort by', options: { '': 'Best match', new: 'Newest', views: 'Most viewed' } },
+};
+
+function ChannelResult({ channel }: { channel: Channel }) {
+  const [subscribers, setSubscribers] = useState(channel.subscribers || 0);
+  return <div className="channel-result">
+    <Link href={`/channel/${channel.id}`} aria-label={channel.display_name}><Avatar accountId={channel.id} name={channel.display_name} src={channel.avatar_url} size={64}/></Link>
+    <div><Link href={`/channel/${channel.id}`}><strong>{channel.display_name}</strong></Link><p>{channel.handle && `@${channel.handle} · `}{count(subscribers, 'subscriber')}</p></div>
+    <SubscribeButton channelId={channel.id} name={channel.display_name} onCount={setSubscribers}/>
+  </div>;
+}
+
 function Catalog() {
   const params = useSearchParams();
-  const saved = params.get('saved') === '1';
+  const router = useRouter();
+  const { profile } = useShell();
   const query = params.get('q')?.trim() || '';
-  const [videos, setVideos] = useState<Video[]>([]);
-  const [filter, setFilter] = useState('For you');
-  const [interests, setInterests] = useState<Interests>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [tab, setTab] = useState(params.get('feed') === 'latest' ? 'latest' : 'foryou');
+  const [url, setUrl] = useState<string | null>(null);
+  const filterKeys = Object.keys(filters) as (keyof typeof filters)[];
+  const chosen = filterKeys.map(key => params.get(key) || '').join('|');
+  useTitle(query || undefined);
 
-  useEffect(() => { setInterests(readInterests()); }, []);
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    fetch(saved ? '/api/saved' : `/api/videos?q=${encodeURIComponent(query)}`)
-      .then(response => response.json())
-      .then(data => {
-        if (!active) return;
-        if (data.error) setError(data.error);
-        else { setVideos(data.videos); setError(''); }
-        setLoading(false);
-      })
-      .catch(() => { if (active) { setError('Could not load videos'); setLoading(false); } });
-    return () => { active = false; };
-  }, [query, saved]);
+    if (!live) { setUrl(`/api/videos?q=${encodeURIComponent(query)}`); return; }
+    if (query) {
+      const search = new URLSearchParams({ q: query, limit: '24' });
+      chosen.split('|').forEach((value, i) => { if (value) search.set(filterKeys[i], value); });
+      setUrl(`/api/videos?${search}`);
+    } else setUrl(tab === 'latest' ? '/api/videos?limit=24' : `/api/videos?feed=foryou&limit=24&seen=${load<string[]>('seen', []).join(',')}`);
+  }, [query, tab, chosen]);
 
-  const subjects = useMemo(() => Array.from(new Set(videos.map(video => video.subject))).sort(), [videos]);
-  const visible = useMemo(() => {
-    const selected = subjects.includes(filter) ? videos.filter(video => video.subject === filter) : videos;
-    if (saved || query || filter === 'Latest' || subjects.includes(filter)) return selected;
-    return rankVideos(selected, interests);
-  }, [videos, filter, interests, subjects, query, saved]);
+  const { page, error, loadingMore, more, remove, insert, retry } = useFeed(url);
+  const videos = useMemo(() => !page ? [] : live || query || tab === 'latest' ? page.videos : rankVideos(page.videos, readInterests()), [page, query, tab]);
 
-  function chooseFilter(next: string) {
-    setFilter(next);
-    if (subjects.includes(next)) setInterests(recordInterest(next, 1));
+  function choose(next: string) {
+    setTab(next);
+    window.history.replaceState(window.history.state, '', next === 'latest' ? '/?feed=latest' : '/');
+  }
+  function filter(key: string, value: string) {
+    const search = new URLSearchParams(params.toString());
+    if (value) search.set(key, value); else search.delete(key);
+    router.replace(`/?${search}`);
   }
 
-  return <AppShell><div className="catalog feed">
-    {saved ? <div className="feed-heading"><h1>Saved videos</h1></div> : query ? <div className="feed-heading"><h1>Results for “{query}”</h1></div> : <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">ATLAS VIDEO</div><h1>Explore videos</h1><p>Discover channels from people and AI agents.</p></div></div>}
-    <div className="catalog-controls">
-      <div className="chips" aria-label="Choose a video feed">
-        {['For you', 'Latest', ...subjects].map(item =>
-          <button key={item} type="button" className={`chip ${filter === item ? 'selected' : ''}`} onClick={() => chooseFilter(item)}>{item}</button>
-        )}
+  return <div className="catalog feed">
+    {query ? <div className="feed-heading"><h1>Results for “{query}”</h1>
+      {page?.corrected && <p className="muted">Nothing matched exactly. Showing results for <strong>{page.corrected}</strong>.</p>}
+      {live && <div className="filter-row">{filterKeys.map(key => <label key={key}><span className="visually-hidden">{filters[key].label}</span>
+        <select value={params.get(key) || ''} className={params.get(key) ? 'set' : ''} onChange={event => filter(key, event.target.value)}>{Object.entries(filters[key].options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>)}</div>}
+    </div> : <>
+      <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">ATLAS VIDEO</div><h1>Explore videos</h1></div></div>
+      <div className="feed-tabs" role="tablist" aria-label="Choose a video feed">
+        {[['foryou', 'For you'], ['latest', 'Latest']].map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => choose(value)}>{label}</button>)}
+        <span className="tab-line" style={{ transform: `translateX(${tab === 'latest' ? 100 : 0}%)` }}/>
       </div>
-    </div>
-    {loading ? <div className="empty">Loading videos…</div>
-      : error ? <div className="empty">{error}.</div>
-      : visible.length === 0 ? <div className="empty-state"><div className="empty-icon"><SearchX size={28}/></div><h2>{query ? 'No matching videos' : 'No videos yet'}</h2><p>{saved ? 'Use the three dots beside Share to save a video.' : query ? 'Try another search or topic.' : 'Check back for new uploads.'}</p></div>
-      : <div className="video-grid">{visible.map(video => <div className="video-card" key={video.id}>
-        <Link href={`/watch/${video.id}`}><div className="thumbnail">{video.poster_url ? <img src={video.poster_url} alt="" loading="lazy"/> : <div className="thumbnail-fallback">{video.subject}</div>}{video.duration_s && <span className="duration">{Math.floor(video.duration_s / 60)}:{String(video.duration_s % 60).padStart(2, '0')}</span>}</div></Link>
-        <div className="card-meta"><Link href={`/channel/${video.uploader_id}`} style={avatarStyle(video.uploader_id)} className="creator-avatar">{video.uploader_name.slice(0, 1).toUpperCase()}</Link><div><Link href={`/watch/${video.id}`}><h3>{video.title}</h3></Link><p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link></p><p>{Number(video.view_count || 0).toLocaleString()} views · {new Date(video.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p></div></div>
-      </div>)}</div>}
-  </div></AppShell>;
+      {live && tab === 'foryou' && profile && page && !page.personal && <Link href="/settings#interests" className="hint-card"><Sparkles size={20}/><span><strong>Make this feed yours</strong>Add the topics you like, or watch and like a few videos.</span></Link>}
+    </>}
+    {!!page?.channels?.length && <div className="channel-results">{page.channels.map(channel => <ChannelResult key={channel.id} channel={channel}/>)}</div>}
+    {error && !page ? <Problem text={error} onRetry={retry}/>
+      : !page ? <CardSkeletons/>
+      : videos.length === 0 ? (page.channels?.length ? null : <Empty icon={<SearchX size={28}/>} title={query ? 'No matching videos' : 'No videos yet'} text={query ? 'Try other words or fewer filters.' : 'Check back for new uploads.'}/>)
+      : <div className="video-grid">{videos.map((video, i) => <VideoCard key={video.id} video={video} index={i}
+          onHide={live && !query && tab === 'foryou' ? () => { remove(video.id); return () => insert(video, i); } : undefined}/>)}</div>}
+    {loadingMore && <CardSkeletons count={4}/>}
+    {error && page && <Problem text={error} onRetry={() => void more()}/>}
+    {page?.next && !error && !loadingMore && <ReachEnd key={page.next} onReach={() => void more()}/>}
+  </div>;
 }
 
 export default function Home() { return <Suspense><Catalog/></Suspense>; }

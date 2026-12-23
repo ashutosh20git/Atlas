@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AppShell } from '@/components/AppShell';
 import { api } from '@/lib/client';
 import type { SupportStatus, SupportTicket } from '@/lib/support';
 
@@ -36,7 +35,7 @@ export default function SupportQueuePage() {
       if (result) setTickets(result.tickets);
     } finally { setBusy(null); }
   }
-  return <AppShell search={false}><div className="support-page"><div className="page-heading"><div className="eyebrow">MAINTAINER TOOLS</div><h1>Support queue</h1><p>Review requests, assign their Jira issue, and send a reply by email.</p></div>
+  return <div className="support-page"><div className="page-heading"><div className="eyebrow">MAINTAINER TOOLS</div><h1>Support queue</h1><p>Review requests, assign their Jira issue, and send a reply by email.</p></div>
     {error && <div className="form-error" role="alert">{error}</div>}
     {loading ? <p className="muted">Loading tickets…</p> : tickets.length === 0 ? <p className="muted">No support tickets yet.</p> : tickets.map(ticket => <article className="support-ticket" key={ticket.id}>
       <div className="support-ticket-head"><div><strong>{ticket.subject}</strong><small>{ticket.jira_key} · {ticket.requester_email} · {new Date(ticket.created_at).toLocaleString()}</small></div><span className={`support-status status-${ticket.status}`}>{ticket.status.replace('_', ' ')}</span></div>
@@ -46,5 +45,5 @@ export default function SupportQueuePage() {
       {ticket.reply ? <div className="support-reply"><strong>Reply</strong><p>{ticket.reply}</p><small>{ticket.reply_sent_at ? 'Email sent' : 'Email delivery pending'}</small></div> : <label className="support-reply-label">Reply to student<textarea rows={4} maxLength={5000} value={drafts[ticket.id]?.reply || ''} onChange={event => setDrafts(current => ({ ...current, [ticket.id]: { ...current[ticket.id], reply: event.target.value } }))} placeholder="Write a response that will also be emailed"/></label>}
       <div className="support-actions"><button className="primary-button" type="button" disabled={busy === ticket.id} onClick={() => void save(ticket)}>{busy === ticket.id ? 'Saving…' : 'Save changes'}</button>{ticket.reply && !ticket.reply_sent_at && <button className="secondary-button" type="button" disabled={busy === ticket.id} onClick={() => void save(ticket, true)}>Retry email</button>}</div>
     </article>)}
-  </div></AppShell>;
+  </div>;
 }

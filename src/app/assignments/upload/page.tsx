@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Info, Pause, Play, UploadCloud } from 'lucide-react';
 import * as tus from 'tus-js-client';
-import { AppShell } from '@/components/AppShell';
 import { api, ApiError } from '@/lib/client';
 import { supabaseBrowser } from '@/lib/supabase';
 import type { AssignmentFile, Profile } from '@/lib/types';
@@ -175,7 +174,7 @@ export default function AssignmentUploadPage() {
     activeUpload.current.start();
   }
 
-  return <AppShell search={false}><div className="form-page">
+  return <div className="form-page">
     <div className="page-heading"><div className="eyebrow">SHARE AN ASSIGNMENT</div><h1>Upload an assignment</h1><p>Publish work that you created or have permission to share.</p></div>
     {profile === undefined ? <p>Checking your account…</p>
       : !profile ? <div className="gate"><h2>Sign in to upload</h2><p>Anyone can view assignments. Sharing requires a verified college account.</p><Link href="/signin" className="primary-button">Sign in</Link></div>
@@ -199,5 +198,5 @@ export default function AssignmentUploadPage() {
         </div>
         <div className="form-side"><div className="tip-box"><Info size={19}/><div><strong>Before you publish</strong><p>Share only work you have the right to share. Remove personal information about other people.</p></div></div><label className="declaration"><input type="checkbox" checked={declaration} onChange={event => setDeclaration(event.target.checked)} required/><span>This is my own work, or I have the right to share it, and it follows the guidelines.</span></label>{message && <p className="form-error" role="alert">{message}</p>}<button disabled={stage !== 'idle'} className="primary-button full" type="submit"><CheckCircle2 size={18}/>{stage !== 'idle' ? 'Uploading…' : resumeAvailable ? 'Resume assignment' : 'Publish assignment'}</button><p className="fine-print">The assignment appears in Assignments after every file finishes uploading.</p></div>
       </form>}
-  </div></AppShell>;
+  </div>;
 }

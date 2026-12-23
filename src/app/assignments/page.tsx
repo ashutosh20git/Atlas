@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { FileText, SearchX } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
 import { AssignmentVote } from '@/components/AssignmentVote';
 import { api } from '@/lib/client';
 import type { Assignment } from '@/lib/types';
@@ -25,7 +24,7 @@ function AssignmentList() {
     return () => { active = false; };
   }, [query]);
 
-  return <AppShell><div className="assignment-page">
+  return <div className="assignment-page">
     <div className="assignment-heading"><h1>{query ? `Assignments for “${query}”` : 'Assignments'}</h1><p>Resources shared by your campus community</p></div>
     {loading ? <div className="empty">Loading assignments…</div>
       : error ? <div className="empty">{error}. Check your Supabase environment settings.</div>
@@ -35,7 +34,7 @@ function AssignmentList() {
         <Link href={`/assignments/${assignment.id}`} className="assignment-post-link"><h2>{assignment.title}</h2>{assignment.description && <p>{assignment.description}</p>}</Link>
         <div className="assignment-post-footer"><AssignmentVote id={assignment.id} upvotes={assignment.upvote_count} downvotes={assignment.downvote_count} initialVote={assignment.my_vote}/><span>Semester {assignment.semester} · {assignment.academic_year}</span><Link href={`/assignments/${assignment.id}`}>Open assignment</Link></div>
       </article>)}</div>}
-  </div></AppShell>;
+  </div>;
 }
 
 export default function AssignmentsPage() { return <Suspense><AssignmentList/></Suspense>; }
