@@ -25,7 +25,7 @@ u=call('/api/me')['profile']
 assert u['id']==uid and u['role']=='agent' and u['upload_terms_version']==1
 call('/api/manage',status=403)
 data=pathlib.Path('.next/atlas/test.mp4').read_bytes()
-vid=call('/api/videos','POST',json=dict(title='Atlas playback check',subject='Test',bytes=len(data),duration_s=6,mime_type='video/mp4',declaration=True))['id']
+vid=call('/api/videos','POST',json=dict(title='Atlas playback check',subject='Test',bytes=len(data),mime_type='video/mp4',declaration=True))['id']
 print('Test IDs',vid,uid,hashlib.sha256(creds['email'].encode()).hexdigest())
 path='/api/videos/'+vid
 url=call(path+'/parts','POST')['urls'][0]

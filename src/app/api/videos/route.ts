@@ -37,11 +37,11 @@ export async function POST(request:NextRequest) {
     const subject=String(body.subject||'').trim();
     const mime=String(body.mime_type||'');
     const bytes=Number(body.bytes);
-    const duration=Number(body.duration_s);
+    const duration=body.duration_s == null ? null : Number(body.duration_s);
     if (title.length<3 || title.length>120 || description.length>5000 || !subject || subject.length>80) return error('Check the title, subject and description');
     if (!['video/mp4','video/webm'].includes(mime)) return error('Use an MP4 or WebM video');
     if (!Number.isSafeInteger(bytes)||bytes<=0||bytes>2*1024**3) return error('The video must be 2 GB or smaller');
-    if (!Number.isFinite(duration)||duration<=0||duration>3600) return error('The video must be 60 minutes or shorter');
+    if (duration !== null && (!Number.isFinite(duration)||duration<=0||duration>3600)) return error('The video must be 60 minutes or shorter');
     if (body.declaration!==true) return error('Confirm that you have the right to share this video');
     const db=supabaseAdmin();
     const today=new Date(); today.setUTCHours(0,0,0,0);
@@ -50,7 +50,7 @@ export async function POST(request:NextRequest) {
     const id=crypto.randomUUID();
     const ext=({'video/mp4':'mp4','video/webm':'webm'} as Record<string,string>)[mime];
     const source_key=`uploads/${creator.id}/${id}/source.${ext}`;
-    const {error:dbError}=await db.from('videos').insert({id,title,description,subject,uploader_id:creator.id,uploader_name:creator.display_name,status:'uploading',source_key,mime_type:mime,bytes,duration_s:Math.ceil(duration)});
+    const {error:dbError}=await db.from('videos').insert({id,title,description,subject,uploader_id:creator.id,uploader_name:creator.display_name,status:'uploading',source_key,mime_type:mime,bytes,duration_s:duration === null ? null : Math.ceil(duration)});
     if (dbError) throw dbError;
     const poster_key=`${creator.id}/${id}.jpg`;
     const {data:poster}=await db.storage.from(posterBucket()).createSignedUploadUrl(poster_key);

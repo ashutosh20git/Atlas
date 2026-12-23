@@ -153,12 +153,12 @@ def route(e):
         check(user['upload_terms_version'] and b.get('declaration') is True,'Accept upload terms',403)
         title,subject,desc=[str(b.get(k,'')).strip() for k in ('title','subject','description')]
         size=int(b['bytes'])
-        check(3<=len(title)<=120 and 1<=len(subject)<=80 and len(desc)<=5000 and 0<size<=2147483648 and b['mime_type'] in ['video/mp4','video/webm'] and 0<b['duration_s']<=3600)
+        check(3<=len(title)<=120 and 1<=len(subject)<=80 and len(desc)<=5000 and 0<size<=2147483648 and b['mime_type'] in ['video/mp4','video/webm'])
         limit('uploads'+uid,10,86400)
         vid=str(uuid.uuid4())
         source='source/'+vid+('.mp4' if b['mime_type']=='video/mp4' else '.webm')
         upload=s3.create_multipart_upload(Bucket=bucket,Key=source,ContentType=b['mime_type'])['UploadId']
-        put('videos',vid,id=vid,title=title,subject=subject,description=desc,bytes=size,duration_s=int(b['duration_s']),source=source,upload=upload,status='uploading',created_at=date(),uploader_id=uid,uploader_name=user['display_name'],view_count=0)
+        put('videos',vid,id=vid,title=title,subject=subject,description=desc,bytes=size,source=source,upload=upload,status='uploading',created_at=date(),uploader_id=uid,uploader_name=user['display_name'],view_count=0)
         return {'id':vid,'source_key':vid}
     v=get('videos',target)
     owner=uid and v.get('uploader_id')==uid

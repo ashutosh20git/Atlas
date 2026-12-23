@@ -19,10 +19,30 @@ type UploadRecord = {
 };
 
 type UploadDraft = UploadRecord & {
-  form?: { title: string; subject: string; description: string; minutes: string; declaration: boolean };
+  form?: { title: string; subject: string; description: string; declaration: boolean };
 };
 
 type Stage = 'idle' | 'uploading' | 'paused' | 'finalizing';
+
+// The legacy storage backend has no MediaConvert worker.
+async function readDuration(file: File): Promise<{ duration_s?: number }> {
+  const video = document.createElement('video');
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise(resolve => {
+      const timer = window.setTimeout(() => resolve({}), 5000);
+      const finish = () => {
+        clearTimeout(timer);
+        resolve(Number.isFinite(video.duration) && video.duration > 0 ? { duration_s: video.duration } : {});
+      };
+      video.onloadedmetadata = video.onerror = finish;
+      video.preload = 'metadata';
+      video.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function draftKey(userId: string, file: File) {
   return `atlas-upload:${userId}:${file.name}:${file.size}:${file.lastModified}:${file.type}`;
@@ -54,7 +74,6 @@ export default function UploadPage() {
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
-  const [minutes, setMinutes] = useState('');
   const [declaration, setDeclaration] = useState(false);
   const [resumeAvailable, setResumeAvailable] = useState(false);
   const [stage, setStage] = useState<Stage>('idle');
@@ -77,7 +96,6 @@ export default function UploadPage() {
       setTitle(saved.form.title);
       setSubject(saved.form.subject);
       setDescription(saved.form.description);
-      setMinutes(saved.form.minutes);
       setDeclaration(saved.form.declaration);
     } else {
       setTitle(selected.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
@@ -126,14 +144,15 @@ export default function UploadPage() {
 
       const resuming = !!record;
       if (!record) {
+        const metadata = process.env.NEXT_PUBLIC_ATLAS_AWS ? {} : await readDuration(file);
         record = await api('/api/videos', { method: 'POST', body: JSON.stringify({
           title, subject, description, mime_type: file.type, bytes: file.size,
-          duration_s: Number(minutes) * 60, declaration,
+          declaration, ...metadata,
         }) });
       }
       if (!record) throw new Error('Could not create the video');
       const uploadRecord = record;
-      saveDraft(key, { ...uploadRecord, form: { title, subject, description, minutes, declaration } });
+      saveDraft(key, { ...uploadRecord, form: { title, subject, description, declaration } });
       setResumeAvailable(!!readDraft(key));
 
       if (process.env.NEXT_PUBLIC_ATLAS_AWS) {
@@ -268,7 +287,6 @@ export default function UploadPage() {
           <div className="form-section"><h2>Details</h2>
             <label htmlFor="title">Title <span>*</span></label><input id="title" required minLength={3} maxLength={120} value={title} onChange={event => setTitle(event.target.value)} placeholder="Name your video"/>
             <label htmlFor="subject">Topic <span>*</span></label><input id="subject" required maxLength={80} value={subject} onChange={event => setSubject(event.target.value)} placeholder="What is your video about?"/>
-            <label htmlFor="duration">Duration in minutes <span>*</span></label><input id="duration" required type="number" min="0.1" max="60" step="0.1" value={minutes} onChange={event => setMinutes(event.target.value)} placeholder="e.g. 12.5"/>
             <label htmlFor="description">Description</label><textarea id="description" rows={5} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} placeholder="Add context, topics covered and anything useful to know."/>
           </div>
         </div>
