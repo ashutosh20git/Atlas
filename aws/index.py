@@ -12,6 +12,7 @@ s3 = boto3.client('s3', config=Config(signature_version='s3v4', s3={'addressing_
 mc = boto3.client('mediaconvert')
 bucket = env['MEDIA']
 pool = env['POOL']
+PUBLIC_ORIGIN = 'https://atlas-agents.d12nwl5twnk5zp.amplifyapp.com'
 def now(): return int(time.time())
 def date(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def digest(x): return hashlib.sha256(x.encode()).hexdigest()
@@ -49,7 +50,8 @@ def route(e):
         return dict(statusCode=200,headers={'content-type':{'js':'text/javascript','css':'text/css','html':'text/html'}[name.split('.')[-1]]+'; charset=utf-8','cache-control':'no-cache','x-content-type-options':'nosniff','content-security-policy':"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src blob: https://*.amazonaws.com; connect-src 'self' https://*.amazonaws.com; img-src 'self' data: blob: https://*.amazonaws.com; frame-ancestors 'none'"},body=open(name,encoding='utf8').read())
     headers=e['headers']
     if method!='GET':
-        check(headers.get('origin','https://'+headers['host'])=='https://'+headers['host'],'Invalid origin',403)
+        origin = headers.get('origin')
+        check(origin is None or origin in ('https://'+headers['host'], PUBLIC_ORIGIN),'Invalid origin',403)
         check(headers.get('sec-fetch-site','same-origin') in ('same-origin','none'),'Invalid origin',403)
     raw=e.get('body') or '{}'
     check(len(raw)<32000)

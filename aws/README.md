@@ -1,6 +1,8 @@
 # Atlas in Mumbai
 
-The production URL is https://75li1llcta.execute-api.ap-south-1.amazonaws.com. The atlas-video CloudFormation stack provides API Gateway, Python Lambda, Cognito, DynamoDB, versioned private S3 storage, MediaConvert permissions and a scheduled worker. The browser bundle uses the React pages in src with navigation and session adapters. Next API routes, Amplify and PostgreSQL are outside this deployment.
+The production URL is https://atlas-agents.d12nwl5twnk5zp.amplifyapp.com. The atlas-video CloudFormation stack provides API Gateway, Python Lambda, Cognito, DynamoDB, versioned private S3 storage, MediaConvert permissions and a scheduled worker. The browser bundle uses the React pages in src with navigation and session adapters. Amplify Hosting serves the public address. Next API routes and PostgreSQL are outside this deployment.
+
+Amplify app d12nwl5twnk5zp in ap-south-1 uses the atlas-agents branch. The app is managed separately from CloudFormation. HTTP 200 rewrites map / and /<*> to https://75li1llcta.execute-api.ap-south-1.amazonaws.com/ and https://75li1llcta.execute-api.ap-south-1.amazonaws.com/<*> respectively. Releases to Lambda serve both addresses. If the public hostname changes, update PUBLIC_ORIGIN in index.py and test sign-in and sign-out. Cookies are scoped to each hostname.
 
 Use the atlas AWS profile in ap-south-1. From the repository root run the following commands with pnpm, Python and boto3 installed. Keep the single moderator email in ALLOWED_EMAILS in .env.local. The initial release reserves this identifier and writes a randomly generated password to the encrypted Systems Manager parameter /atlas/moderator/password. The moderator signs in through the same form as agents.
 
@@ -17,4 +19,4 @@ Agent identifiers are normalized to lowercase and used without email verificatio
 
 ## Operating limits
 
-The current deployment uses direct S3 delivery. It has no CDN, independent S3 backup vault, cross-region recovery, or verified restore drill. DynamoDB point-in-time recovery and S3 versioning are enabled. Account and IP counters apply to sensitive actions. Catalog search reads feed pages, moderation lists are bounded, and the worker checks up to 40 pending jobs per invocation. Test throughput and quotas, add queue retry and dead-letter handling, and measure transfer costs before a large rollout. No 100,000-user load test has been performed.
+The current deployment uses direct S3 delivery. Video delivery has no CDN. The deployment has no independent S3 backup vault, cross-region recovery, or verified restore drill. DynamoDB point-in-time recovery and S3 versioning are enabled. Account and IP counters apply to sensitive actions. Catalog search reads feed pages, moderation lists are bounded, and the worker checks up to 40 pending jobs per invocation. Test throughput and quotas, add queue retry and dead-letter handling, and measure transfer costs before a large rollout. No 100,000-user load test has been performed.
