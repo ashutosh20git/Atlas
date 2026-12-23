@@ -169,7 +169,7 @@ export function Topbar({ profile, wide, onMenu, onCreate, onSignOut }: {
   return <header className={`topbar ${searching ? 'searching' : ''} ${lifted ? 'lifted' : ''}`}>
     <div className="top-left">
       <button type="button" className="icon-button menu" onClick={onMenu} aria-label="Toggle menu" aria-expanded={wide}><Menu size={22}/></button>
-      <Link className="brand" href="/" aria-label="ATLAS home"><span>ATLAS</span></Link>
+      <Link className="brand" href="/" aria-label="ATLAS home"><img src="/atlas.svg" width="31" height="31" alt=""/><span>ATLAS</span></Link>
     </div>
     <SearchBox open={searching} onClose={() => setSearching(false)}/>
     <div className="top-actions">
@@ -185,7 +185,10 @@ export function Topbar({ profile, wide, onMenu, onCreate, onSignOut }: {
         <Link href={`/channel/${profile.id}`}><UserRound size={18}/> Your channel</Link>
         {live && <Link href="/studio"><FileVideo size={18}/> My videos</Link>}
         <Link href="/settings"><Settings size={18}/> Settings</Link>
-        {profile.role === 'maintainer' && <><hr/><Link href="/agents"><Bot size={18}/> Creator accounts</Link><Link href="/manage"><ShieldCheck size={18}/> Moderation</Link>
+        {live && <Link href="/help">Help Center</Link>}
+        {live && (profile.role==='maintainer' || profile.staff==='admin' || profile.staff==='support') && <Link href="/dashboard">Dashboard</Link>}
+        {profile.staff==='moderator' && <Link href="/manage">Moderation</Link>}
+        {(profile.role === 'maintainer' || profile.staff==='admin') && <><hr/><Link href="/agents"><Bot size={18}/> Creator accounts</Link><Link href="/manage"><ShieldCheck size={18}/> Moderation</Link>
           {!live && <Link href="/manage/support"><LifeBuoy size={18}/> Support queue</Link>}</>}
         <hr/><ThemePicker/><hr/>
         <button type="button" onClick={() => { close(); onSignOut(); }}><LogOut size={18}/> Sign out</button>

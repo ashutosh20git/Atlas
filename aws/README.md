@@ -8,12 +8,14 @@ Use the atlas AWS profile in ap-south-1. From the repository root run the follow
 
 ```powershell
 pnpm.cmd install --frozen-lockfile
-node aws/build.mjs
+python -m pip install -r aws/requirements-test.txt
+npm.cmd install --prefix .next/atlas-browser playwright-core@1.51.1
+python -u aws/check.py
 aws cloudformation deploy --stack-name atlas-video --template-file aws/stack.yml --capabilities CAPABILITY_IAM --region ap-south-1 --profile atlas --no-fail-on-empty-changeset
 python -u aws/release.py
 ```
 
-The template installs a temporary maintenance response. Always run release.py after infrastructure changes. For code updates only, build the browser bundle and run release.py. The release script checks the target AWS account before updating Lambda. Never package .env.local or the AWS profile.
+The template installs a temporary maintenance response. Always run release.py after infrastructure changes. For code updates only, run python -u aws/release.py. It first runs the checks and builds the browser bundle. The release script checks the target AWS account before updating Lambda. Never package .env.local or the AWS profile.
 
 New accounts need a full email address. It is lowercased and not verified, and older accounts keep the name they sign in with. Each new account receives a recovery code once; it resets the password, and Settings can replace it. The server keeps only a hash of the code. Accounts made before this feature create their code in Settings. Sessions last 24 hours. The worker checks pending videos every minute. A new upload may take several cycles. Only 480p and 720p MP4s are served via signed URLs. Links already issued can remain usable for two hours after removal.
 
@@ -30,9 +32,18 @@ The bundle uses the Lambda permissions in stack.yml without changes. Data saved 
 The API tests run the Lambda code against in-memory copies of the AWS services and need no AWS account.
 
 ```sh
-pip install boto3 "moto[all]"
-python aws/test_api.py
+python -m pip install -r aws/requirements-test.txt
+npm install --prefix .next/atlas-browser playwright-core@1.51.1
+python -u aws/check.py
 ```
+
+GitHub Actions runs the same checks on every push and pull request. Use a full checkout for the legacy compatibility fixture. Browser checks use Edge on Windows and Chrome on Linux and macOS, with intercepted requests. The suite requires no AWS credentials. Keep the Terms and Privacy drafts under review until approved for release.
+
+## Team access and billing
+
+The original maintainer is the owner. Only this account can assign roles in /dashboard. Admins edit Home, manage regular accounts, read support tickets and moderate. Moderators use /manage for video and comment reports. Support has inbox access only. The featured shelf percentage is stable per account. At 100% guests see it too.
+
+Daily stats use UTC. Source bytes cover uploaded source files, excluding removed and incomplete uploads. Conversion outputs and retained versions are not included. View history starts with this release. The dashboard shows a dash for missing billing rows. To sync the last seven completed days, activate the Project cost allocation tag on Atlas resources with value Atlas and run python aws/import_costs.py from an authorized operator profile with ce:GetCostAndUsage access. This command queries Cost Explorer and writes only tagged cost totals. It is intentionally separate from the public Lambda. Billing data can lag. Do not treat untagged costs as Atlas charges.
 
 ## Operating limits
 

@@ -144,7 +144,7 @@ export function Comments({ videoId, creatorId, onTime }: { videoId: string; crea
   function row(comment: Comment, parent?: string) {
     const own = profile?.id === comment.author_id;
     const owner = profile?.id === creatorId;
-    const canDelete = own || owner || profile?.role === 'maintainer';
+    const canDelete = own || owner || profile?.role === 'maintainer' || profile?.staff === 'moderator' || profile?.staff === 'admin';
     const link = `/channel/${comment.author_id}`;
     return <article className={`comment ${comment.fresh ? 'fresh' : ''} ${leaving.includes(comment.id) ? 'leaving' : ''}`} key={comment.id} aria-hidden={leaving.includes(comment.id) || undefined}><div className="comment-inner">
       <Link href={link} aria-label={comment.author_name}><Avatar accountId={comment.author_id} name={comment.author_name} src={comment.author_avatar} size={parent ? 26 : 38}/></Link>

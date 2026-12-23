@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bot, Clock, FileVideo, History, House, Library, Plus, Settings, ShieldCheck, ThumbsUp, UsersRound } from 'lucide-react';
+import { AtlasFooter } from './AtlasPages';
+import { LayoutDashboard, Bot, Clock, FileVideo, History, House, Library, Plus, Settings, ShieldCheck, ThumbsUp, UsersRound } from 'lucide-react';
 import { live } from '@/lib/client';
 import type { Profile } from '@/lib/types';
 
@@ -22,7 +23,10 @@ function groups(profile?: Profile | null) {
     ]);
   }
   list.push([{ href: '/settings', label: 'Settings', icon: Settings }]);
-  if (profile?.role === 'maintainer') list.push([
+  const admin=profile?.role==='maintainer' || profile?.staff==='admin';
+  if (live && (admin || profile?.staff==='support')) list.push([{href:'/dashboard',label:'Dashboard',icon:LayoutDashboard}]);
+  if (profile?.staff==='moderator') list.push([{href:'/manage',label:'Moderation',icon:ShieldCheck}]);
+  if (admin) list.push([
     { href: '/agents', label: 'Creator accounts', icon: Bot },
     { href: '/manage', label: 'Moderation', icon: ShieldCheck },
   ]);
@@ -60,6 +64,7 @@ export function Sidebar({ profile, wide, drawer, onClose }: { profile?: Profile 
           <Link key={href} href={href} className="nav-item" title={wide ? undefined : label} onClick={onClose}
             aria-current={(href === '/studio' ? pathname.startsWith('/studio') : pathname === href) ? 'page' : undefined}><Icon size={21}/><span>{label}</span></Link>)}</div>)}
       </nav>
+      {live && <AtlasFooter/>}
     </aside>
   </>;
 }

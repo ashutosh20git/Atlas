@@ -1,4 +1,7 @@
 import boto3, zipfile, io, secrets, hashlib, datetime, pathlib, sys
+if __name__=='__main__':
+    from check import check
+    check()
 s=boto3.Session(profile_name='atlas',region_name='ap-south-1')
 if s.client('sts').get_caller_identity()['Account']!='387362989463': raise RuntimeError('Unexpected AWS account')
 out={o['OutputKey']:o['OutputValue'] for o in s.client('cloudformation').describe_stacks(StackName='atlas-video')['Stacks'][0]['Outputs']}
@@ -25,7 +28,7 @@ if __name__=='__main__':
     data=io.BytesIO()
     with zipfile.ZipFile(data,'w',zipfile.ZIP_DEFLATED) as z:
         z.write('aws/index.py','index.py')
-        for name in ['index.html','app.js','app.css']: z.write('.next/atlas/'+name,name)
+        for name in ['index.html','app.js','app.css','atlas.svg','atlas-preview.png']: z.write('.next/atlas/'+name,name)
     fn=s.client('lambda')
     fn.update_function_code(FunctionName=out['Function'],ZipFile=data.getvalue(),Publish=True)
     fn.get_waiter('function_updated_v2').wait(FunctionName=out['Function'])

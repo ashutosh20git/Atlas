@@ -1,0 +1,94 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { useShell } from './shell-context';
+import { useTitle } from './ui';
+import { api, reason, send } from '@/lib/client';
+
+type Ticket={id:string;category:string;status:string;detail:string;email:string};
+type Site={announcement:string;featured:string[];rollout:number};
+type Day={users:number;uploads:number;views?:number;bytes:number;usd?:string};
+type Overview={days:Record<string,Day>; bytes:number; videos:{id:string;title:string}[];
+  staff:{id:string;name:string;staff:string}[];site:Partial<Site>};
+const size=(n:number)=>n>=1073741824?(n/1073741824).toFixed(2)+' GB':(n/1048576).toFixed(1)+' MB';
+
+export function Dashboard() {
+  useTitle('Dashboard');
+  const {profile,confirm,toast}=useShell();
+  const owner=profile?.role==='maintainer';
+  const admin=owner || profile?.staff==='admin';
+  const support=admin || profile?.staff==='support';
+  const [data,setData]=useState<Overview>();
+  const [tickets,setTickets]=useState<Ticket[]>([]);
+  const [error,setError]=useState('');
+  const [site,setSite]=useState<Site>({announcement:'',featured:[],rollout:100});
+  const [busy,setBusy]=useState(false);
+  const [version,refresh]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    setError('');setData(undefined);setTickets([]);
+    if(!support) return;
+    Promise.all([admin?api('/api/admin/overview'):null,api('/api/admin/inbox')]).then(([stats,inbox])=>{
+      if(!active) return;
+      setTickets(inbox.tickets);
+      if(stats) {
+        setData(stats);
+        setSite({announcement:'',featured:[],rollout:100,...stats.site});
+      }
+    }).catch(err=>{if(active)setError(reason(err,'Dashboard unavailable.'));});
+    return ()=>{active=false;};
+  },[admin,support,profile?.id,version]);
+  async function change(path:string,body:unknown) {
+    setBusy(true);
+    try {
+      await send('/api/admin/'+path,'PATCH',body);
+      toast('Saved');
+      if(path==='inbox') {
+        const result=await api('/api/admin/inbox');
+        setTickets(result.tickets);
+      } else if(path==='staff') refresh(n=>n+1);
+    } catch(err) {toast(reason(err,'Update failed.'));}
+    finally {setBusy(false);}
+  }
+  if(profile===undefined) return <div className="skeleton block"/>;
+  if(!support) return <div className="empty">This page requires staff access.</div>;
+  return <div className="manage-page dashboard">
+    <div className="eyebrow">ATLAS · {owner?'OWNER':profile?.staff?.toUpperCase()}</div>
+    <h1>Dashboard</h1>
+    {admin && <div className="topic-list"><Link className="pill" href="/manage">Moderation</Link><Link className="pill" href="/agents">Creator accounts</Link></div>}
+    {error && <p role="alert">{error} <button className="pill" onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
+    {data && <>
+      <section><h2>Last 7 full days · UTC</h2>
+        <div className="metric-row">{(['users','uploads','views'] as const).map((field,i)=>
+          <div key={field}>{['New accounts','Uploads','Recorded views'][i]}<strong>{Object.values(data.days).reduce((n,d)=>n+(d[field]||0),0).toLocaleString()}</strong></div>)}
+          <div>Active source files<strong>{size(data.bytes)}</strong></div>
+        </div>
+        <div className="table-scroll"><table><thead><tr>{['Date','Accounts','Uploads','Views','Source size','AWS cost'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{Object.entries(data.days).map(([date,d])=><tr key={date}><td>{date}</td><td>{d.users}</td><td>{d.uploads}</td><td>{d.views??'—'}</td><td>{size(d.bytes)}</td><td>{d.usd!=null?'$'+d.usd:'—'}</td></tr>)}</tbody></table></div>
+        <p className="muted">Source sizes exclude converted files and previous versions. A dash means no daily record is available. Costs use tagged AWS billing data.</p>
+      </section>
+      <section className="stack-form"><h2>Home</h2>
+        <label>Announcement<input value={site.announcement} maxLength={200} placeholder="Clear to hide the banner" onChange={e=>setSite({...site,announcement:e.target.value})}/></label>
+        <h3>Featured videos · {site.featured.length}/6</h3>
+        <div className="admin-list">{data.videos.map(v=><label key={v.id}><input type="checkbox" checked={site.featured.includes(v.id)} disabled={site.featured.length>=6 && !site.featured.includes(v.id)}
+          onChange={e=>setSite({...site,featured:e.target.checked?[...site.featured,v.id]:site.featured.filter(id=>id!==v.id)})}/>{v.title}</label>)}</div>
+        <label>Show featured videos to {site.rollout}% of accounts<input type="range" min={0} max={100} value={site.rollout} onChange={e=>setSite({...site,rollout:Number(e.target.value)})}/></label>
+        <small>0% turns the shelf off. Guests see it at 100%.</small>
+        <button className="primary-button" disabled={busy} onClick={()=>void change('site',site)}>Save home settings</button>
+      </section>
+      {owner && <section><h2>Team access</h2><p>Admins manage Home and accounts. Moderators review content. Support can read and resolve requests.</p>
+        <div className="admin-list">{data.staff.map(u=><label key={u.id}>{u.name} · {u.id.slice(0,8)}
+          <select disabled={busy} value={u.staff} onChange={async e=>{
+            const staff=e.target.value;
+            if(await confirm({title:'Change team access?',text:u.name+' · '+u.id+' → '+staff,yes:'Change access'})) void change('staff',{id:u.id,staff});
+          }}>{['none','admin','moderator','support'].map(s=><option key={s}>{s}</option>)}</select></label>)}</div></section>}
+    </>}
+    <section><h2>Support inbox · {tickets.filter(t=>t.status==='open').length} open</h2>
+      {tickets.map(t=><details key={t.id}><summary>{t.category} · {t.status} · {t.email}</summary>
+        <small>Reference {t.id}</small><p>{t.detail}</p>
+        <button className="pill" disabled={busy} onClick={()=>void change('inbox',{id:t.id,status:t.status==='open'?'closed':'open'})}>{t.status==='open'?'Resolve':'Reopen'}</button>
+      </details>)}
+    </section>
+  </div>;
+}

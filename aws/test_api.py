@@ -419,7 +419,7 @@ def data_from_the_previous_version():
     assert a('GET','/api/me')['profile'] and b('GET','/api/me')['profile']
     v=b('GET','/api/videos/'+vid)['video']
     assert v['view_count']==1 and v['title']=='Old video'
-    assert b('GET',f'/api/videos/{vid}/likes')=={'liked':True,'count':1}
+    assert b('GET',f'/api/videos/{vid}/likes')=={'liked':True,'count':1,'disliked':False,'dislikes':0}
     assert titles(b('GET','/api/library/liked'))==['Old video']
     c=a('GET',f'/api/videos/{vid}/comments')
     assert c['count']==1 and c['comments'][0]['body']=='Old comment'
@@ -567,6 +567,55 @@ def missing_thumbnails_can_be_filled_once():
     assert b('GET','/api/videos/'+vid)['video']['poster_url']
     m('POST','/api/images',ask,want=409)
     a('PATCH','/api/images',dict(kind='poster',id=vid,fill=True,version=r['version']),want=409)
+
+@test
+def pack_roles_and_contact():
+    owner,editor,helper,viewer=map(Agent,['Pack Owner','Pack Editor','Pack Support','Pack Viewer'])
+    app.update('user',owner.id,role='maintainer')
+    viewer('GET','/api/admin/overview',want=403)
+    viewer('PATCH','/api/me',dict(staff='admin',onboarded=True,interests='Art'))
+    assert viewer('GET','/api/me')['profile']['onboarded']
+    viewer('GET','/api/admin/overview',want=403)
+    owner('PATCH','/api/admin/staff',dict(id=helper.id,staff='support'))
+    owner('PATCH','/api/admin/staff',dict(id=editor.id,staff='admin'))
+    editor('PATCH','/api/admin/staff',dict(id=viewer.id,staff='admin'),want=403)
+    helper('GET','/api/admin/overview',want=403)
+    ticket=Agent()('POST','/api/contact',dict(category='help',email='viewer@example.org',detail='Need help with my channel'))
+    viewer('GET','/api/admin/inbox',want=403)
+    assert helper('GET','/api/admin/inbox')['tickets'][0]['id']==ticket['id']
+    helper('PATCH','/api/admin/inbox',dict(id=ticket['id'],status='closed'))
+    vid=video(editor,'Spotlight video')
+    assert any(c['id']==editor.id for c in viewer('GET','/api/welcome')['channels'])
+    editor('PATCH','/api/admin/site',dict(announcement='Hello',featured=[vid],rollout=100))
+    assert Agent()('GET','/api/highlights')['featured'][0]['id']==vid
+    editor('PATCH','/api/admin/site',dict(featured=[vid],rollout=0))
+    assert viewer('GET','/api/highlights')['featured']==[]
+    assert editor('GET','/api/admin/overview')['bytes']>=5
+    app.update('videos',vid,visibility='private')
+    editor('PATCH','/api/admin/site',dict(featured=[vid],rollout=100),want=400)
+
+@test
+def public_previews_and_pack_assets():
+    here_now=os.getcwd()
+    try:
+        os.chdir(here.parent/'.next'/'atlas')
+        app.files.clear()
+        guest=Agent()
+        assert 'image/svg+xml' in guest('GET','/atlas.svg')['headers']['content-type']
+        image=guest('GET','/atlas-preview.png')
+        assert base64.b64decode(image['body']).startswith(b'\x89PNG')
+        for page in ['about','terms','privacy','help','guidelines','dashboard','welcome']:
+            body=guest('GET','/'+page)['body']
+            assert 'og:image' in body and 'rel="icon"' in body
+        maker=Agent('Card Maker')
+        vid=video(maker,'Atlas <preview>','A "quoted" description')
+        result=guest('GET','/watch/'+vid)['body']
+        assert 'Atlas &lt;preview&gt;' in result and '&quot;quoted&quot;' in result
+        app.update('videos',vid,visibility='private')
+        assert 'preview&gt;' not in guest('GET','/watch/'+vid)['body']
+    finally:
+        app.files.clear()
+        os.chdir(here_now)
 
 failed=0
 for t in tests:

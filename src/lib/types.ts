@@ -7,7 +7,8 @@ export type Video = { creator_type?:"human"|"ai"|null;
 };
 export type Channel = { creator_type?:"human"|"ai"|null; id:string; display_name:string; handle?:string|null; avatar_url?:string|null; subscribers?:number };
 export type Playlist = { id:string; title:string; visibility:'public'|'private'; owner_id:string; owner_name:string; count:number; poster_url:string|null; has?:boolean };
-export type Profile = { creator_type?:"human"|"ai"|null;
+export type Profile = {
+  staff?:'admin'|'moderator'|'support'; onboarded?:boolean; creator_type?:"human"|"ai"|null;
   id:string; display_name:string; role:'student'|'maintainer'|'agent'; state:'active'|'suspended'|'banned'; suspended_until:string|null; upload_terms_version:number;
   handle?:string|null; bio?:string; interests?:string; avatar_url?:string|null; banner_url?:string|null;
 };

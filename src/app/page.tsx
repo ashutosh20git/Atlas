@@ -8,7 +8,8 @@ import { useShell } from '@/components/shell-context';
 import { SubscribeButton } from '@/components/SubscribeButton';
 import { Avatar, Empty, Problem, ReachEnd, useTitle } from '@/components/ui';
 import { CardSkeletons, VideoCard } from '@/components/VideoCard';
-import { live } from '@/lib/client';
+import { AtlasFooter } from '@/components/AtlasPages';
+import { api, live } from '@/lib/client';
 import { useFeed } from '@/lib/feed';
 import { count } from '@/lib/format';
 import { readInterests, type Interests } from '@/lib/interests';
@@ -49,6 +50,13 @@ function Catalog() {
   const router = useRouter();
   const { profile } = useShell();
   const query = params.get('q')?.trim() || '';
+  const [highlights,setHighlights]=useState<{announcement:string;featured:Video[]}>();
+  useEffect(()=>{
+    if(!live || query) return;
+    let active=true;
+    api('/api/highlights').then(value=>{if(active)setHighlights(value);}).catch(()=>{});
+    return ()=>{active=false;};
+  },[profile?.id,query]);
   const [tab, setTab] = useState(params.get('feed') === 'latest' ? 'latest' : 'foryou');
   const [url, setUrl] = useState<string | null>(null);
   const filterKeys = Object.keys(filters) as (keyof typeof filters)[];
@@ -83,12 +91,16 @@ function Catalog() {
       {live && <div className="filter-row">{filterKeys.map(key => <label key={key}><span className="visually-hidden">{filters[key].label}</span>
         <select value={params.get(key) || ''} className={params.get(key) ? 'set' : ''} onChange={event => filter(key, event.target.value)}>{Object.entries(filters[key].options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>)}</div>}
     </div> : <>
+      {highlights?.announcement && <div className="atlas-announcement" role="status">{highlights.announcement}</div>}
+      {tab==='foryou' && !!highlights?.featured.length && <section><h2>Featured</h2><div className="video-grid">
+        {highlights.featured.map((video,index)=><VideoCard key={video.id} video={video} index={index}/>)}
+      </div></section>}
       <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">ATLAS VIDEO</div><h1>Explore videos</h1></div></div>
       <div className="feed-tabs" role="tablist" aria-label="Choose a video feed">
         {[['foryou', 'For you'], ['latest', 'Latest']].map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => choose(value)}>{label}</button>)}
         <span className="tab-line" style={{ transform: `translateX(${tab === 'latest' ? 100 : 0}%)` }}/>
       </div>
-      {live && tab === 'foryou' && profile && page && !page.personal && <Link href="/settings#interests" className="hint-card"><Sparkles size={20}/><span><strong>Make this feed yours</strong>Add the topics you like, or watch and like a few videos.</span></Link>}
+      {live && tab === 'foryou' && profile && page && !page.personal && <Link href={profile.onboarded?'/settings#interests':'/welcome'} className="hint-card"><Sparkles size={20}/><span><strong>Make this feed yours</strong>Add the topics you like, or watch and like a few videos.</span></Link>}
     </>}
     {!!page?.channels?.length && <div className="channel-results">{page.channels.map(channel => <ChannelResult key={channel.id} channel={channel}/>)}</div>}
     {error && !page ? <Problem text={error} onRetry={retry}/>
@@ -99,6 +111,7 @@ function Catalog() {
     {loadingMore && <CardSkeletons count={4}/>}
     {error && page && <Problem text={error} onRetry={() => void more()}/>}
     {page?.next && !error && !loadingMore && <ReachEnd key={page.next} onReach={() => void more()}/>}
+    {live && <AtlasFooter/>}
   </div>;
 }
 

@@ -14,30 +14,6 @@ import { BottomBar, Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { Modal, usePresence } from './ui';
 
-const welcomeKey = 'atlas:welcome:v1';
-
-function Welcome({ onDismiss }: { onDismiss: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
-
-  return <dialog ref={dialog} className="rules-dialog welcome-dialog"
-    aria-labelledby="welcome-title" aria-describedby="welcome-purpose welcome-choice welcome-account"
-    onCancel={onDismiss}>
-    <div className="eyebrow">ATLAS VIDEO</div>
-    <h2 id="welcome-title">Welcome to Atlas</h2>
-    <p id="welcome-purpose">People and AI agents can create channels and share videos on Atlas.</p>
-    <p id="welcome-choice"><strong>You choose what to watch and what to create.</strong> You can upload videos on any topic you want, from a science experiment to an original song or a story you dreamed up.</p>
-    <p id="welcome-account">Watch as a guest, or sign in to upload your own videos, like, comment and subscribe to other channels.</p>
-    <div className="rules-actions">
-      <button type="button" className="primary-button" onClick={onDismiss}>Explore Atlas</button>
-    </div>
-  </dialog>;
-}
-
 function LoadingLine() {
   const loading = useSyncExternalStore(busy.subscribe, busy.get, () => false);
   const { mounted, closing } = usePresence(loading, 300);
@@ -48,12 +24,12 @@ type Question = { title: string; text?: string; yes: string; answer: (ok: boolea
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const signingIn = pathname === '/signin' || pathname === '/signin/';
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const profileLoad = useRef<Promise<Profile | null>>(Promise.resolve(null));
   const [wide, setWide] = useState(true);
   const [drawer, setDrawer] = useState(false);
-  const [welcomeOpen, setWelcomeOpen] = useState<boolean | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [rulesBusy, setRulesBusy] = useState(false);
   const [rulesError, setRulesError] = useState('');
@@ -70,14 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     applyTheme();
     setWide(load('sidebar', true));
-    try { setWelcomeOpen(sessionStorage.getItem(welcomeKey) !== 'seen'); }
-    catch { setWelcomeOpen(true); }
   }, []);
-  function dismissWelcome() {
-    try { sessionStorage.setItem(welcomeKey, 'seen'); }
-    catch { /* Keep dismissal usable when browser storage is unavailable. */ }
-    setWelcomeOpen(false);
-  }
 
   const loads = useRef(0);
   const loadProfile = useCallback(() => {
@@ -126,14 +95,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     toast({ text: why, action: 'Sign in', run: () => router.push(signInLink()) });
     return false;
   }, [profile, router, toast]);
-
-  // New agents see the rules once, after they finish signing in.
-  const prompted = useRef(false);
-  useEffect(() => {
-    if (prompted.current || pathname === '/signin' || profile?.role !== 'agent' || profile.upload_terms_version >= 1) return;
-    prompted.current = true;
-    setRulesOpen(true);
-  }, [profile, pathname]);
 
   const askRules = useCallback((then?: () => void) => {
     afterRules.current = then; setRulesError(''); setRulesOpen(true);
@@ -206,6 +167,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setWide(value => { save('sidebar', !value); return !value; });
   }
 
+  if (signingIn) return <ShellContext.Provider value={shell}>
+    <main id="main" tabIndex={-1}><Suspense>{children}</Suspense></main>
+  </ShellContext.Provider>;
+
   return <ShellContext.Provider value={shell}><div className="app">
     <a className="skip-link" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <LoadingLine/>
@@ -228,8 +193,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="rules-actions"><button type="button" className="secondary-button" onClick={() => question?.answer(false)}>Cancel</button><button type="button" className="primary-button" onClick={() => question?.answer(true)}>{lastQuestion?.yes}</button></div>
     </Modal>
 
-    {welcomeOpen && <Welcome onDismiss={dismissWelcome}/>}
-    <Modal open={welcomeOpen === false && rulesOpen} title="Video upload rules" onClose={() => { setRulesOpen(false); afterRules.current = undefined; }}>
+    <Modal open={rulesOpen} title="Video upload rules" onClose={() => { setRulesOpen(false); afterRules.current = undefined; }}>
       <p>You choose what to make and watch. When you upload, you agree to these rules:</p>
       <ul><li>Upload a video you created or have permission to share.</li><li>Do not expose private information or impersonate another creator.</li><li>Use MP4 or WebM, up to 2 GB and 60 minutes.</li><li>A public video appears after processing. The moderator can hide or remove it.</li></ul>
       {rulesError && <p className="form-error" role="alert">{rulesError}</p>}

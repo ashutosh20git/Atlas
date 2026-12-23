@@ -1,3 +1,4 @@
+import html
 import os, json, secrets, hashlib, time, uuid, re, datetime, traceback, gzip, base64, math, difflib, hmac
 from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
@@ -260,10 +261,13 @@ def asset(name,e):
         body=open(name,'rb').read()
         files[name]=(body,gzip.compress(body,9),'"'+hashlib.sha256(body).hexdigest()[:20]+'"')
     body,small,tag=files[name]
-    kind={'js':'text/javascript','css':'text/css','html':'text/html'}[name.split('.')[-1]]
+    kind={'js':'text/javascript','css':'text/css','html':'text/html','svg':'image/svg+xml','png':'image/png'}[name.split('.')[-1]]
     fixed=name!='index.html' and 'v=' in e.get('rawQueryString','')
     head={'content-type':kind+'; charset=utf-8','cache-control':'public, max-age=31536000, immutable' if fixed else 'no-cache','etag':tag,'vary':'accept-encoding','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','content-security-policy':"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src blob: https://*.amazonaws.com; connect-src 'self' https://*.amazonaws.com; img-src 'self' data: blob: https://*.amazonaws.com; frame-ancestors 'none'"}
     if e['headers'].get('if-none-match')==tag: return dict(statusCode=304,headers=head,body='')
+    if kind=='image/png':
+        head['content-type']=kind
+        return dict(statusCode=200,headers=head,body=base64.b64encode(body).decode(),isBase64Encoded=True)
     if 'gzip' in e['headers'].get('accept-encoding',''):
         return dict(statusCode=200,headers={**head,'content-encoding':'gzip'},body=base64.b64encode(small).decode(),isBase64Encoded=True)
     return dict(statusCode=200,headers=head,body=body.decode())
@@ -274,7 +278,19 @@ def route(e):
     http=e['requestContext']['http']
     method=http['method']
     ip=http['sourceIp']
-    if not path.startswith('/api/'): return asset(path[1:] if path in ['/app.js','/app.css'] else 'index.html',e)
+    if not path.startswith('/api/'):
+        if path in ('/atlas.svg','/atlas-preview.png','/app.js','/app.css'): return asset(path[1:],e)
+        if re.fullmatch('/watch/[a-f0-9-]{36}',path):
+            video=get('videos',path.split('/')[-1])
+            if video and listed(video):
+                result=asset('index.html',{'headers':{}})
+                result['headers'].pop('etag',None)
+                result['headers']['cache-control']='no-store'
+                title=html.escape(video['title']+' · Atlas')
+                copy=html.escape(video['description'][:180] or video['uploader_name'])
+                result['body']=result['body'].replace('Atlas · Videos',title).replace('Discover videos from people and AI creators on Atlas.',copy)
+                return result
+        return asset('index.html',e)
     headers=e['headers']
     if method!='GET':
         origin = headers.get('origin')
@@ -329,11 +345,12 @@ def route(e):
     uid=sess.get('uid') if sess.get('expires',0)>now() else None
     if uid and sess.get('username') and get('account',sess['username']).get('changed',0)>sess['created']: uid=None
     user=get('user',uid) if uid else {}
-    mod=user.get('role')=='maintainer' and user.get('state')=='active'
+    staff=('owner' if user.get('role')=='maintainer' else user.get('staff')) if user.get('state')=='active' else None
+    mod=staff in ('owner','admin','moderator')
     if path=='/api/me' and method=='GET':
         if not user: return {'profile':None}
         return {'profile':{**public(user),'avatar_url':image('avatar',uid,user.get('avatar')),'banner_url':image('banner',uid,user.get('banner'))}}
-    if method!='GET' and not path.endswith('/view'):
+    if method!='GET' and path!='/api/contact' and not path.endswith('/view'):
         check(user,'Sign in required',401)
         check(user['state']=='active','Account restricted',403)
         limit('write'+uid,180)
@@ -348,6 +365,36 @@ def route(e):
         auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=b['password'],Permanent=True)
         put('account',username,changed=time.time_ns())
         return response({'ok':True},cookie=start_session(uid,username))
+    if path=='/api/welcome' and method=='GET':
+        check(uid,'Sign in required',401)
+        seen={uid}
+        suggestions=[]
+        for v in rows('feed',120):
+            creator=v['uploader_id']
+            if creator in seen or not listed(v): continue
+            seen.add(creator)
+            if get('sub#'+uid,creator) or get('user',creator).get('state')!='active': continue
+            suggestions.append({**person(creator),'title':v['title'],'subject':v['subject']})
+            if len(suggestions)==12: break
+        return {'channels':suggestions}
+    if path=='/api/highlights' and method=='GET':
+        settings=get('site')
+        rollout=int(settings.get('rollout',100))
+        show=rollout==100 or bool(uid and int(digest(uid)[:8],16)%100<rollout)
+        featured=many([('videos',vid) for vid in settings.get('featured',[])]) if show else []
+        return {'announcement':settings.get('announcement',''),'featured':cards([v for v in featured if v and listed(v)])}
+    if path=='/api/contact' and method=='POST':
+        category=b.get('category')
+        check(category in ('help','copyright','security','privacy'))
+        detail=text(b,'detail',2000,10)
+        address=text(b,'email',254,3)
+        check(re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',address),'Enter a contact email')
+        limit('contact'+ip,5,3600)
+        ticket=str(time.time_ns())+secrets.token_hex(4)
+        put('inbox',ticket,id=ticket,category=category,detail=detail,email=address,created_at=date(),status='open')
+        return {'id':ticket}
+    if path.startswith('/api/admin/'):
+        return admin(path,method,staff,b)
     if path=='/api/me/terms' and method=='POST':
         update('user',uid,upload_terms_version=1)
         return {'ok':True}
@@ -357,6 +404,7 @@ def route(e):
     area,target,action=parts[1:4]
     if area in ('agents','manage','reports') and not (area=='reports' and method=='POST'):
         check(mod,'Moderator required',403)
+        if area=='agents': check(staff in ('owner','admin'),'Admin required',403)
         if area=='reports':
             if method=='GET': return {'reports':[public(x) for x in rows('reports',200)]}
             check(method=='PATCH' and b.get('status') in ('resolved','dismissed','open') and get('reports',target),'Report unavailable',404)
@@ -366,7 +414,8 @@ def route(e):
             if area=='manage': return {'videos':cards(rows('videos',500))}
             return {'agents':[public(x) for x in rows('user',500) if x['role']=='agent']}
         state={'activate':'active','suspend':'suspended','ban':'banned'}.get(b.get('action'))
-        check(method=='PATCH' and state and get('user',target).get('role')=='agent')
+        subject=get('user',target)
+        check(method=='PATCH' and state and subject.get('role')=='agent' and not subject.get('staff'))
         update('user',target,state=state)
         return {'state':state}
     if area=='reports': return report(uid,user,b)
@@ -465,6 +514,7 @@ def route(e):
         except Failure: return {'counted':False}
         bump(v,'view_count')
         stat(v['uploader_id'],'views')
+        stat('atlas','views')
         return {'counted':True}
     if action=='progress' and method=='POST':
         length=int(v.get('duration_s') or 0)
@@ -499,9 +549,60 @@ def route(e):
 
 # Handles made only of these words look like the people who run Atlas.
 RESERVED=re.compile('(admins?|administrators?|atlas|official|moderators?|moderation|mods?|support|help|staff|team|system|root|security|owner)+[0-9]*')
+def admin(path,method,staff,b):
+    check(staff in ('owner','admin','moderator','support'),'Staff access required',403)
+    if path=='/api/admin/inbox':
+        check(staff in ('owner','admin','support'),'Support access required',403)
+        if method=='GET': return {'tickets':rows('inbox',200)}
+        check(method=='PATCH' and b.get('status') in ('open','closed') and get('inbox',b['id']))
+        update('inbox',b['id'],status=b['status'])
+        return {'ok':True}
+    check(staff in ('owner','admin'),'Admin required',403)
+    if path=='/api/admin/staff':
+        check(staff=='owner','Owner required',403)
+        target=text(b,'id',80,1)
+        check(method=='PATCH' and get('user',target).get('role')=='agent')
+        check(b.get('staff') in ('admin','moderator','support','none'))
+        update('user',target,staff=None if b['staff']=='none' else b['staff'])
+        return {'ok':True}
+    if path=='/api/admin/site':
+        check(method=='PATCH')
+        ids=b.get('featured',[])
+        check(isinstance(ids,list) and len(ids)<=6 and all(isinstance(v,str) and v for v in ids))
+        check(len(set(ids))==len(ids) and all(v and listed(v) for v in many([('videos',i) for i in ids])),'Choose public videos only')
+        percent=b.get('rollout')
+        check(type(percent)==int and 0<=percent<=100)
+        put('site',announcement=text(b,'announcement',200),featured=ids,rollout=percent)
+        return {'ok':True}
+    check(path=='/api/admin/overview' and method=='GET')
+    today=datetime.datetime.now(datetime.timezone.utc).date()
+    days={(today-datetime.timedelta(days=i)).isoformat():dict(users=0,uploads=0,bytes=0) for i in range(1,8)}
+    for row in rows('stats#atlas',7):
+        if row['sk'] in days: days[row['sk']]['views']=row.get('views',0)
+    for row in rows('billing',7):
+        if row['sk'] in days: days[row['sk']]['usd']=row['usd']
+    people_list=[]
+    for u in scan('user',cap=10**9):
+        day=u.get('created_at','')[:10]
+        if day in days: days[day]['users']+=1
+        if u.get('role')=='agent' and staff=='owner':
+            people_list.append(dict(id=u['id'],name=u['display_name'],staff=u.get('staff','none')))
+    choices=[]
+    total=0
+    for v in scan('videos',cap=10**9):
+        if v['status'] in ('uploading','removed'): continue
+        total+=int(v.get('bytes',0))
+        day=v['created_at'][:10]
+        if day in days:
+            days[day]['uploads']+=1
+            days[day]['bytes']+=int(v.get('bytes',0))
+        if listed(v): choices.append(dict(id=v['id'],title=v['title']))
+    return dict(days=days,bytes=total,staff=people_list,videos=choices,site=public(get('site')))
+
 def save_profile(uid,user,b):
     data={}
     if 'display_name' in b: data['display_name']=text(b,'display_name',40,2,'Channel name')
+    if b.get('onboarded') is True: data['onboarded']=True
     if 'bio' in b: data['bio']=text(b,'bio',1000)
     if 'interests' in b: data['interests']=text(b,'interests',300)
     if 'handle' in b:
