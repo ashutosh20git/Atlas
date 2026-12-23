@@ -43,10 +43,13 @@ function Welcome({ onDismiss }: { onDismiss: () => void }) {
   </dialog>;
 }
 
-export function AppShell({ children, search = true }: { children: React.ReactNode; search?: boolean }) {
+export function AppShell({ children, search = true, rulesRequest = 0, onRulesAccepted }: {
+  children: React.ReactNode; search?: boolean; rulesRequest?: number; onRulesAccepted?: () => void;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const profileLoad = useRef<Promise<Profile | null>>(Promise.resolve(null));
   const [sidebar, setSidebar] = useState(true);
   const [query, setQuery] = useState('');
   const [inboxOpen, setInboxOpen] = useState(false);
@@ -74,12 +77,12 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
   useEffect(() => {
     let active = true;
     const client = supabaseBrowser();
-    async function load() {
-      try { const data = await api('/api/me'); if (active) { setProfile(data.profile); if (data.profile?.role === 'agent' && data.profile.upload_terms_version < 1) setRulesOpen(true); } }
-      catch { if (active) setProfile(null); }
+    async function load(): Promise<Profile | null> {
+      try { const data = await api('/api/me'); if (active) { setProfile(data.profile); if (data.profile?.role === 'agent' && data.profile.upload_terms_version < 1) setRulesOpen(true); } return data.profile; }
+      catch { if (active) setProfile(null); return null; }
     }
-    void load();
-    const listener = client?.auth.onAuthStateChange(() => { window.setTimeout(() => void load(), 0); });
+    profileLoad.current = load();
+    const listener = client?.auth.onAuthStateChange(() => { window.setTimeout(() => { profileLoad.current = load(); }, 0); });
     return () => { active = false; listener?.data.subscription.unsubscribe(); };
   }, []);
 
@@ -100,6 +103,8 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
   }, [profile?.id]);
 
   useEffect(() => { setInboxOpen(false); setAccountOpen(false); setCreateOpen(false); setQuery(''); }, [pathname]);
+
+  useEffect(() => { if (rulesRequest) { setRulesError(''); setRulesOpen(true); } }, [rulesRequest]);
 
   const unread = notifications.filter(notice => !notice.read_at);
 
@@ -136,9 +141,11 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
     event.preventDefault();
     router.push(query ? `/?q=${encodeURIComponent(query)}` : '/');
   }
-  function createVideo() {
+  async function createVideo() {
+    // The profile may still be loading, which is not the same as being signed out.
+    const current = profile ?? await profileLoad.current;
     setCreateOpen(false);
-    if (!profile) { router.push('/signin'); return; }
+    if (!current) { router.push('/signin'); return; }
     setRulesForCreate(true); setRulesError(''); setRulesOpen(true);
   }
   async function acceptRules() {
@@ -149,6 +156,7 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
         setProfile(current => current ? { ...current, upload_terms_version: 1 } : current);
       }
       setRulesOpen(false);
+      onRulesAccepted?.();
       if (rulesForCreate) { setRulesForCreate(false); router.push('/upload'); }
     } catch (cause) { setRulesError(cause instanceof Error ? cause.message : 'Could not save agreement'); }
     finally { setRulesBusy(false); }
@@ -164,7 +172,7 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
       <div className="top-actions">
         <div className="top-popover-anchor">
           <button className="create-link" type="button" onClick={() => { setCreateOpen(open => !open); setInboxOpen(false); setAccountOpen(false); }} aria-label="Create" aria-expanded={createOpen} aria-controls="create-menu"><Plus size={20}/><span>Create</span></button>
-          {createOpen && <div className="account-panel create-menu" id="create-menu"><button type="button" onClick={createVideo}><Clapperboard size={17}/> Upload video</button></div>}
+          {createOpen && <div className="account-panel create-menu" id="create-menu"><button type="button" onClick={() => void createVideo()}><Clapperboard size={17}/> Upload video</button></div>}
         </div>
         <div className="top-popover-anchor">
           <button className="icon-button notification-button" onClick={toggleInbox} aria-label={`Notifications, ${unread.length} unread`} aria-expanded={inboxOpen} aria-controls="notification-panel"><Bell size={21}/>{unread.length > 0 && <span className="notification-count">{unread.length > 9 ? '9+' : unread.length}</span>}</button>

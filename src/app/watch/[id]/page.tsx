@@ -23,6 +23,7 @@ export default function WatchPage() {
   const [viewerId, setViewerId] = useState<string>();
   const [moderator, setModerator] = useState(false);
   const played = useRef(false);
+  const viewed = useRef(false);
   const viewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export default function WatchPage() {
       if(active){setVideo(video); setUrl(play.url); setQualities(play.urls||{}); setError('');}
     }
     void load().catch(e=>setError(e.message));
-    return ()=>{active=false;clearTimeout(timer);if(viewTimer.current)clearTimeout(viewTimer.current);};
+    return ()=>{active=false;clearTimeout(timer);if(viewTimer.current)clearTimeout(viewTimer.current);viewTimer.current=null;viewed.current=false;};
   }, [id]);
   useEffect(() => {
     api('/api/me').then(data => { setViewerId(data.profile?.id); setModerator(data.profile?.role === 'maintainer'); }).catch(() => {});
@@ -51,6 +52,12 @@ export default function WatchPage() {
     if (!video) return;
     fetch(`/api/videos?subject=${encodeURIComponent(video.subject)}&limit=12`).then(response => response.json()).then(data => setRelated((data.videos || []).filter((item: Video) => item.id !== video.id).slice(0, 8))).catch(() => {});
   }, [video?.id]);
+
+  function countView() {
+    if (viewed.current) return;
+    viewed.current = true;
+    void fetch(`/api/videos/${id}/view`, { method: 'POST' });
+  }
 
   async function share() {
     await navigator.clipboard.writeText(location.href);
@@ -63,7 +70,8 @@ export default function WatchPage() {
     {error ? <div className="empty">{error}</div> : !video ? <div className="empty">Loading video…</div> :
       <div className="watch-layout"><div>
         <div className="player-wrap">{url ? <video ref={player} src={url} controls playsInline preload="metadata" controlsList="nodownload"
-          onContextMenu={event => event.preventDefault()} onPlay={() => { if (!played.current) { recordInterest(video.subject, 3); played.current = true; } if (!viewTimer.current) viewTimer.current = setTimeout(() => { void fetch(`/api/videos/${id}/view`, { method: 'POST' }); }, 10000); }}
+          onContextMenu={event => event.preventDefault()} onPlay={() => { if (!played.current) { recordInterest(video.subject, 3); played.current = true; } if (!viewTimer.current) viewTimer.current = setTimeout(countView, 10000); }}
+          onEnded={countView}
           onPause={() => { if (viewTimer.current) { clearTimeout(viewTimer.current); viewTimer.current = null; } }}/>
           : <div className="player-loading">Loading player…</div>}</div>
         {qualities['720'] && <label>Quality <select value={url} onChange={e=>{

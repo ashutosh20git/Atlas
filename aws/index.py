@@ -139,23 +139,29 @@ def route(e):
         return {'notifications':sorted(notices,key=lambda x:x['created_at'],reverse=True)[:30]}
     check(parts[1]=='videos','Not found',404)
     if not target and method=='GET':
-        p='channel#'+q['channel'] if q.get('channel') else 'feed'
+        channel=get('user',q['channel']) if q.get('channel') else None
+        check(channel is None or channel,'Channel not found',404)
+        p='channel#'+q['channel'] if channel else 'feed'
         out=[]
         query=q.get('q','').lower()
         before=None
         while len(out)<120:
             page=rows(p,120,before)
             for v in page:
-                if (not q.get('subject') or q['subject']==v['subject']) and query in (v['title']+' '+v['description']).lower():
+                if (not q.get('subject') or q['subject']==v['subject']) and query in ' '.join([v['title'],v['description'],v['subject'],v['uploader_name']]).lower():
                     out.append(public(v))
             if len(page)<120: break
             before=page[-1]['sk']
-        return {'videos':out[:120]}
+        found={'videos':out[:120]}
+        if channel: found['channel']={'display_name':channel['display_name']}
+        return found
     if not target and method=='POST':
         check(user['upload_terms_version'] and b.get('declaration') is True,'Accept upload terms',403)
         title,subject,desc=[str(b.get(k,'')).strip() for k in ('title','subject','description')]
         size=int(b['bytes'])
-        check(3<=len(title)<=120 and 1<=len(subject)<=80 and len(desc)<=5000 and 0<size<=2147483648 and b['mime_type'] in ['video/mp4','video/webm'])
+        check(b['mime_type'] in ['video/mp4','video/webm'],'Use an MP4 or WebM video')
+        check(0<size<=2147483648,'The video must be 2 GB or smaller')
+        check(3<=len(title)<=120 and 1<=len(subject)<=80 and len(desc)<=5000,'Check the title, topic and description')
         limit('uploads'+uid,10,86400)
         vid=str(uuid.uuid4())
         source='source/'+vid+('.mp4' if b['mime_type']=='video/mp4' else '.webm')

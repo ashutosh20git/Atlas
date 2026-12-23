@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Mail, LockKeyhole, UserRound } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
@@ -16,6 +16,9 @@ export default function SignIn() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    api('/api/me').then(data => { if (data.profile) location.replace('/'); }).catch(() => {});
+  }, []);
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setMessage(''); setBusy(true);
     try {
