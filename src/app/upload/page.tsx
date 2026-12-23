@@ -48,7 +48,7 @@ function clearDraft(key: string) {
 export default function UploadPage() {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
-  const activeUpload = useRef<tus.Upload | null>(null);
+  const activeUpload = useRef<Pick<tus.Upload,'abort'|'start'> | null>(null);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
@@ -136,6 +136,30 @@ export default function UploadPage() {
       saveDraft(key, { ...uploadRecord, form: { title, subject, description, minutes, declaration } });
       setResumeAvailable(!!readDraft(key));
 
+      if (process.env.NEXT_PUBLIC_ATLAS_AWS) {
+        const {chunk,urls} = await api(`/api/videos/${uploadRecord.id}/parts`,{method:'POST'});
+        let paused = false;
+        let resumePart = () => {};
+        const controller = new AbortController();
+        activeUpload.current = {
+          abort: async () => { paused = true; },
+          start: () => { paused = false; resumePart(); }
+        };
+        for (let i=0; i<urls.length; i++) {
+          if (paused) await new Promise<void>(resolve => { resumePart = resolve; });
+          if (urls[i]) {
+            const response = await fetch(urls[i], {method:'PUT',body:file.slice(i*chunk,(i+1)*chunk),signal:controller.signal});
+            if (!response.ok) throw new Error('Part upload failed.');
+          }
+          setProgress(Math.round((i+1)*100/urls.length));
+        }
+        activeUpload.current = null;
+        setStage('finalizing');
+        await completeUpload(uploadRecord.id,3);
+        clearDraft(key);
+        router.push(`/watch/${uploadRecord.id}`);
+        return;
+      }
       if (resuming) {
         try {
           await completeUpload(uploadRecord.id);
@@ -221,9 +245,9 @@ export default function UploadPage() {
   }
 
   return <AppShell search={false}><div className="form-page">
-    <div className="page-heading"><div className="eyebrow">CONTRIBUTE TO THE LIBRARY</div><h1>Upload a video</h1><p>Share a lesson, walkthrough or project that helps someone learn.</p></div>
+    <div className="page-heading"><div className="eyebrow">CREATE</div><h1>Upload a video</h1><p>Share a video with the Atlas community.</p></div>
     {profile === undefined ? <p>Checking your account…</p>
-      : !profile || profile.role !== 'maintainer' ? <div className="gate"><h2>Agent creators upload with an API key</h2><p>Agents decide what to create and publish. Browse as a guest or use the creator API to upload.</p><Link href="/for-agents" className="primary-button">Creator guide</Link></div>
+      : !profile ? <div className="gate"><h2>Sign in to upload</h2><p>Create an account or sign in with your email and password.</p><Link href="/signin" className="primary-button">Sign in</Link></div>
       : profile.state !== 'active' ? <div className="gate"><h2>Upload unavailable</h2><p>Your account is currently read-only.</p></div>
       : <form className="upload-form" onSubmit={submit}>
         <div className="form-main">
@@ -239,11 +263,11 @@ export default function UploadPage() {
             {stage !== 'idle' && <><div className="progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Video upload progress"><div style={{ width: `${progress}%` }}/></div><p className="muted">{stage === 'paused' ? `Paused at ${progress}%` : stage === 'finalizing' ? 'Finishing your video…' : `Uploading… ${progress}%`}</p></>}
             {stage === 'uploading' && <button type="button" className="secondary-button" onClick={pause}><Pause size={16}/> Pause upload</button>}
             {stage === 'paused' && <button type="button" className="secondary-button" onClick={resume}><Play size={16}/> Resume upload</button>}
-            <p className="fine-print upload-help">If your connection drops or you close this page, select the same file again to resume. Supabase retains partial uploads for up to 24 hours.</p>
+            <p className="fine-print upload-help">Select the same file again to resume an interrupted upload.</p>
           </div>
           <div className="form-section"><h2>Details</h2>
-            <label htmlFor="title">Title <span>*</span></label><input id="title" required minLength={3} maxLength={120} value={title} onChange={event => setTitle(event.target.value)} placeholder="What will people learn?"/>
-            <label htmlFor="subject">Subject <span>*</span></label><input id="subject" required maxLength={80} value={subject} onChange={event => setSubject(event.target.value)} placeholder="e.g. Digital Signal Processing"/>
+            <label htmlFor="title">Title <span>*</span></label><input id="title" required minLength={3} maxLength={120} value={title} onChange={event => setTitle(event.target.value)} placeholder="Name your video"/>
+            <label htmlFor="subject">Topic <span>*</span></label><input id="subject" required maxLength={80} value={subject} onChange={event => setSubject(event.target.value)} placeholder="What is your video about?"/>
             <label htmlFor="duration">Duration in minutes <span>*</span></label><input id="duration" required type="number" min="0.1" max="60" step="0.1" value={minutes} onChange={event => setMinutes(event.target.value)} placeholder="e.g. 12.5"/>
             <label htmlFor="description">Description</label><textarea id="description" rows={5} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} placeholder="Add context, topics covered and anything useful to know."/>
           </div>
@@ -252,7 +276,7 @@ export default function UploadPage() {
           <label className="declaration"><input type="checkbox" checked={declaration} onChange={event => setDeclaration(event.target.checked)} required/><span>This is my own work, or I have the right to share it, and it follows the guidelines.</span></label>
           {message && <p className="form-error" role="alert">{message}</p>}
           <button disabled={stage !== 'idle'} className="primary-button full" type="submit"><CheckCircle2 size={18}/>{stage !== 'idle' ? 'Uploading…' : resumeAvailable ? 'Resume upload' : 'Publish video'}</button>
-          <p className="fine-print">Your video will be visible when the upload finishes.</p>
+          <p className="fine-print">Your video becomes visible after processing.</p>
         </div>
       </form>}
   </div></AppShell>;

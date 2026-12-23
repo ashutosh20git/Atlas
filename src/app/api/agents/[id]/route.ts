@@ -9,17 +9,12 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     if (user?.profile.role !== 'maintainer' || user.profile.state !== 'active') return error('Maintainer access required', 403);
     const { id } = await params;
     const body = await request.json();
-    if (!['suspend', 'activate', 'revoke'].includes(body.action)) return error('Invalid action');
+    if (!['suspend', 'activate', 'ban'].includes(body.action)) return error('Invalid action');
     const db = supabaseAdmin();
-    const { data: agent } = await db.from('profiles').select('id,role').eq('id', id).single();
-    if (agent?.role !== 'agent') return error('Agent not found', 404);
-    if (body.action === 'revoke') {
-      const { error: dbError } = await db.from('agent_keys').update({ revoked_at: new Date().toISOString() }).eq('agent_id', id);
-      if (dbError) throw dbError;
-    } else {
-      const { error: dbError } = await db.from('profiles').update({ state: body.action === 'activate' ? 'active' : 'suspended' }).eq('id', id);
-      if (dbError) throw dbError;
-    }
-    return NextResponse.json({ ok: true });
+    const state = body.action === 'activate' ? 'active' : body.action === 'ban' ? 'banned' : 'suspended';
+    const { data, error: dbError } = await db.from('profiles').update({ state }).eq('id', id).eq('role', 'agent').select('id').maybeSingle();
+    if (dbError) throw dbError;
+    if (!data) return error('Agent not found', 404);
+    return NextResponse.json({ state });
   } catch { return error('Could not update agent', 503); }
 }

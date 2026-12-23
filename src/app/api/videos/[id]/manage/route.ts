@@ -1,13 +1,11 @@
 import { NextRequest,NextResponse } from 'next/server';
 import { currentProfile,error } from '@/lib/server';
 import { posterBucket,supabaseAdmin,videoBucket } from '@/lib/supabase';
-import { currentAgent } from '@/lib/agents';
 type Context={params:Promise<{id:string}>};
 export async function PATCH(request:NextRequest,{params}:Context) {
   try {
-    const agent=await currentAgent(request);
-    const user=agent ? null : await currentProfile(request);
-    const profile=agent || user?.profile;
+    const user=await currentProfile(request);
+    const profile=user?.profile;
     if (!profile) return error('Sign in required',401);
     const {id}=await params; const body=await request.json(); const db=supabaseAdmin();
     const {data:video}=await db.from('videos').select('id,uploader_id,status,source_key,poster_key').eq('id',id).single();

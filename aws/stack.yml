@@ -1,0 +1,137 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Metadata: {Authoring: aws-cloudformation@3}
+Resources:
+  Users:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolTier: LITE
+      DeletionProtection: ACTIVE
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Name: admin_only, Priority: 1}]
+      Policies:
+        PasswordPolicy: {MinimumLength: 8, RequireLowercase: false, RequireUppercase: false, RequireNumbers: false, RequireSymbols: false}
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Users
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+  Data:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+  Media:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      VersioningConfiguration: {Status: Enabled}
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [PUT, GET, HEAD]
+            AllowedOrigins: ['*']
+            AllowedHeaders: ['*']
+            ExposedHeaders: [ETag]
+      LifecycleConfiguration:
+        Rules:
+          - Status: Enabled
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 2}
+  Encoder:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - {Effect: Allow, Principal: {Service: mediaconvert.amazonaws.com}, Action: 'sts:AssumeRole'}
+      Policies:
+        - PolicyName: Encode
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: 's3:GetObject', Resource: !Sub '${Media.Arn}/source/*'}
+              - {Effect: Allow, Action: ['s3:PutObject','s3:AbortMultipartUpload'], Resource: !Sub '${Media.Arn}/out/*'}
+              - {Effect: Allow, Action: 's3:GetBucketLocation', Resource: !GetAtt Media.Arn}
+  Runtime:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - {Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: Atlas
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: ['dynamodb:GetItem','dynamodb:PutItem','dynamodb:DeleteItem','dynamodb:UpdateItem','dynamodb:Query','dynamodb:ConditionCheckItem'], Resource: !GetAtt Data.Arn}
+              - {Effect: Allow, Action: ['cognito-idp:AdminCreateUser','cognito-idp:AdminSetUserPassword','cognito-idp:AdminInitiateAuth'], Resource: !GetAtt Users.Arn}
+              - {Effect: Allow, Action: ['s3:GetObject','s3:PutObject','s3:ListMultipartUploadParts','s3:AbortMultipartUpload'], Resource: !Sub '${Media.Arn}/*'}
+              - {Effect: Allow, Action: 'iam:PassRole', Resource: !GetAtt Encoder.Arn}
+              - {Effect: Allow, Action: ['mediaconvert:CreateJob','mediaconvert:GetJob'], Resource: !Sub 'arn:aws:mediaconvert:${AWS::Region}:${AWS::AccountId}:*'}
+  App:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt Runtime.Arn
+      Timeout: 29
+      MemorySize: 512
+      Environment:
+        Variables:
+          TABLE: !Ref Data
+          POOL: !Ref Users
+          CLIENT: !Ref Client
+          MEDIA: !Ref Media
+          ENCODER: !GetAtt Encoder.Arn
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return {'statusCode':503,'body':'Atlas is being installed'}
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: atlas
+      ProtocolType: HTTP
+      Target: !GetAtt App.Arn
+  Invoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref App
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*'
+  Tick:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: rate(1 minute)
+      Targets: [{Arn: !GetAtt App.Arn, Id: Worker}]
+  Poll:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref App
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt Tick.Arn
+Outputs:
+  Url: {Value: !GetAtt Api.ApiEndpoint}
+  Function: {Value: !Ref App}
+  Bucket: {Value: !Ref Media}
+  Table: {Value: !Ref Data}
+  Pool: {Value: !Ref Users}

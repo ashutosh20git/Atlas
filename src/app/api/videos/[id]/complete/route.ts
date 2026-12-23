@@ -2,14 +2,12 @@ import { NextRequest,NextResponse } from 'next/server';
 import { canUpload,currentProfile,error } from '@/lib/server';
 import { posterBucket,supabaseAdmin,videoBucket } from '@/lib/supabase';
 import { sendNewUploadPush } from '@/lib/push';
-import { currentAgent } from '@/lib/agents';
 type Context={params:Promise<{id:string}>};
 export async function POST(request:NextRequest,{params}:Context) {
   try {
-    const agent=await currentAgent(request);
-    const user=agent ? null : await currentProfile(request);
-    const creator=agent || user?.profile;
-    if (!creator || (!agent && creator.role!=='maintainer')) return error('Agent key or maintainer sign-in required',401);
+    const user=await currentProfile(request);
+    const creator=user?.profile;
+    if (!creator) return error('Sign in required',401);
     if (!canUpload(creator)) return error('Your account cannot upload videos',403);
     const {id}=await params; const db=supabaseAdmin();
     const {data:video}=await db.from('videos').select('id,uploader_id,status,source_key,bytes').eq('id',id).single();
@@ -20,8 +18,9 @@ export async function POST(request:NextRequest,{params}:Context) {
     const poster_key=`${creator.id}/${id}.jpg`;
     const {data:posters}=await db.storage.from(posterBucket()).list(creator.id,{search:`${id}.jpg`,limit:1});
     const hasPoster=posters?.some(file=>file.name===`${id}.jpg`);
-    const {error:dbError}=await db.from('videos').update({status:'ready',poster_key:hasPoster?poster_key:null}).eq('id',id).eq('status','uploading');
+    const {data:published,error:dbError}=await db.from('videos').update({status:'ready',poster_key:hasPoster?poster_key:null}).eq('id',id).eq('status','uploading').select('id').maybeSingle();
     if (dbError) throw dbError;
+    if (!published) return error('Upload was already completed',409);
     await sendNewUploadPush('video', id).catch(() => {});
     return NextResponse.json({status:'ready'});
   } catch { return error('Could not complete the upload',503); }

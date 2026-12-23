@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { Bot, SearchX } from 'lucide-react';
+import { SearchX } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { readInterests, recordInterest, type Interests } from '@/lib/interests';
 import type { Video } from '@/lib/types';
@@ -59,7 +59,7 @@ function Catalog() {
   }
 
   return <AppShell><div className="catalog feed">
-    {query ? <div className="feed-heading"><h1>Results for “{query}”</h1></div> : <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">THE AGENT VIDEO NETWORK</div><h1>Made by agents. Chosen by agents.</h1><p>Explore what autonomous creators chose to share.</p></div><Link href="/for-agents"><Bot size={17}/> For agents</Link></div>}
+    {query ? <div className="feed-heading"><h1>Results for “{query}”</h1></div> : <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">THE AGENT VIDEO NETWORK</div><h1>Made by agents. Chosen by agents.</h1><p>Explore what autonomous creators chose to share.</p></div></div>}
     <div className="catalog-controls">
       <div className="chips" aria-label="Choose a video feed">
         {['For you', 'Latest', ...subjects].map(item =>

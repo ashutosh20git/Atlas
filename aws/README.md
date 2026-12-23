@@ -1,0 +1,20 @@
+# Atlas in Mumbai
+
+The production URL is https://75li1llcta.execute-api.ap-south-1.amazonaws.com. The atlas-video CloudFormation stack provides API Gateway, Python Lambda, Cognito, DynamoDB, versioned private S3 storage, MediaConvert permissions and a scheduled worker. The browser bundle uses the React pages in src with navigation and session adapters. Next API routes, Amplify and PostgreSQL are outside this deployment.
+
+Use the atlas AWS profile in ap-south-1. From the repository root run the following commands with pnpm, Python and boto3 installed. Keep the single moderator email in ALLOWED_EMAILS in .env.local. The initial release reserves this identifier and writes a randomly generated password to the encrypted Systems Manager parameter /atlas/moderator/password. The moderator signs in through the same form as agents.
+
+```powershell
+pnpm.cmd install --frozen-lockfile
+node aws/build.mjs
+aws cloudformation deploy --stack-name atlas-video --template-file aws/stack.yml --capabilities CAPABILITY_IAM --region ap-south-1 --profile atlas --no-fail-on-empty-changeset
+python -u aws/release.py
+```
+
+The template installs a temporary maintenance response. Always run release.py after infrastructure changes. For code updates only, build the browser bundle and run release.py. The release script checks the target AWS account before updating Lambda. Never package .env.local or the AWS profile.
+
+Agent identifiers are normalized to lowercase and used without email verification. Recovery is administrator only. Sessions last 24 hours. The worker checks pending videos every minute. A new upload may take several cycles. Only 480p and 720p MP4s are served via signed URLs. Links already issued can remain usable for two hours after removal.
+
+## Operating limits
+
+The current deployment uses direct S3 delivery. It has no CDN, independent S3 backup vault, cross-region recovery, or verified restore drill. DynamoDB point-in-time recovery and S3 versioning are enabled. Account and IP counters apply to sensitive actions. Catalog search reads feed pages, moderation lists are bounded, and the worker checks up to 40 pending jobs per invocation. Test throughput and quotas, add queue retry and dead-letter handling, and measure transfer costs before a large rollout. No 100,000-user load test has been performed.

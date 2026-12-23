@@ -3,7 +3,7 @@ export class ApiError extends Error {
   constructor(message:string, public status:number) { super(message); this.name='ApiError'; }
 }
 export async function api(path:string,init:RequestInit={}) {
-  const supabase=supabaseBrowser();
+  const supabase=process.env.NEXT_PUBLIC_ATLAS_AWS ? null : supabaseBrowser();
   const {data}=supabase?await supabase.auth.getSession():{data:{session:null}};
   const headers=new Headers(init.headers);
   if (data.session?.access_token) headers.set('Authorization',`Bearer ${data.session.access_token}`);

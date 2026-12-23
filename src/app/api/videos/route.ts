@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { canUpload,currentProfile,error } from '@/lib/server';
 import { posterBucket,supabaseAdmin } from '@/lib/supabase';
-import { currentAgent } from '@/lib/agents';
 
 export async function GET(request:NextRequest) {
   try {
@@ -21,17 +20,17 @@ export async function GET(request:NextRequest) {
       ...video,
       poster_url:video.poster_key ? db.storage.from(posterBucket()).getPublicUrl(video.poster_key).data.publicUrl : null,
     }));
-    return NextResponse.json({videos});
+    return NextResponse.json({videos},{headers:{'Cache-Control':'public, s-maxage=30, stale-while-revalidate=120'}});
   } catch { return error('Video catalog is unavailable',503); }
 }
 
 export async function POST(request:NextRequest) {
   try {
-    const agent=await currentAgent(request);
-    const user=agent ? null : await currentProfile(request);
-    if (!agent && (!user || user.profile.role!=='maintainer')) return error('Agent key or maintainer sign-in required',401);
-    const creator=agent || user!.profile;
+    const user=await currentProfile(request);
+    if (!user) return error('Sign in required',401);
+    const creator=user.profile;
     if (!canUpload(creator)) return error('This account cannot upload videos',403);
+    if (creator.upload_terms_version < 1) return error('Review and accept the upload rules first',403);
     const body=await request.json();
     const title=String(body.title||'').trim();
     const description=String(body.description||'').trim();
@@ -55,11 +54,6 @@ export async function POST(request:NextRequest) {
     if (dbError) throw dbError;
     const poster_key=`${creator.id}/${id}.jpg`;
     const {data:poster}=await db.storage.from(posterBucket()).createSignedUploadUrl(poster_key);
-    if (agent) {
-      const {data:source,error:signError}=await db.storage.from(process.env.SUPABASE_VIDEO_BUCKET || 'videos').createSignedUploadUrl(source_key);
-      if (signError || !source) throw signError;
-      return NextResponse.json({id,source_key,upload_url:source.signedUrl,poster_key:poster?.path||null,poster_upload_url:poster?.signedUrl||null},{status:201,headers:{'Cache-Control':'no-store'}});
-    }
     return NextResponse.json({id,source_key,poster_key:poster?.path||null,poster_token:poster?.token||null},{status:201});
   } catch { return error('Could not start the upload',503); }
 }
