@@ -26,7 +26,6 @@ type UploadDraft = UploadRecord & {
 
 type Stage = 'idle' | 'uploading' | 'paused' | 'finalizing' | 'done';
 
-// The legacy storage backend has no MediaConvert worker.
 async function readDuration(file: File): Promise<{ duration_s?: number }> {
   const video = document.createElement('video');
   const url = URL.createObjectURL(file);
@@ -54,6 +53,8 @@ function fileProblem(file: File) {
   if (file.size > 2 * 1024 ** 3) return 'Use a video of 2 GB or smaller.';
   return '';
 }
+
+const tooLong = 'This video is longer than 60 minutes. Choose a shorter one.';
 
 function draftKey(userId: string, file: File) {
   return `atlas-upload:${userId}:${file.name}:${file.size}:${file.lastModified}:${file.type}`;
@@ -105,6 +106,7 @@ export default function UploadPage() {
   const [fileError, setFileError] = useState('');
   const [canPause, setCanPause] = useState(false);
   const samples = useRef<{ at: number; bytes: number }[]>([]);
+  const length = useRef<{ file: File; read: Promise<{ duration_s?: number }> } | null>(null);
   useTitle('Upload a video');
 
   const working = stage !== 'idle' && stage !== 'done';
@@ -113,8 +115,9 @@ export default function UploadPage() {
     if (!working) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', warn);
-    setGuard(() => confirm({ title: 'Leave while uploading?', text: 'The upload stops. Choose the same file later to continue where it stopped.', yes: 'Leave page' }));
-    return () => { window.removeEventListener('beforeunload', warn); setGuard(null); };
+    const over = new AbortController();
+    setGuard(() => confirm({ until: over.signal, title: 'Leave while uploading?', text: 'The upload stops. Choose the same file later to continue where it stopped.', yes: 'Leave page' }));
+    return () => { window.removeEventListener('beforeunload', warn); setGuard(null); over.abort(); };
   }, [working, confirm]);
   useEffect(() => {
     setPreviewFails(false);
@@ -125,7 +128,8 @@ export default function UploadPage() {
   }, [file]);
 
   function showProgress(bytes: number, total: number) {
-    setProgress(Math.min(100, Math.round(bytes / total * 100)));
+    // Parts cut short by a pause are sent again, and the bar waits for them.
+    setProgress(now => Math.max(now, Math.min(100, Math.round(bytes / total * 100))));
     const now = Date.now();
     const list = samples.current;
     if (list.length && bytes < list[list.length - 1].bytes) list.length = 0;
@@ -141,12 +145,19 @@ export default function UploadPage() {
     router.push(`/watch/${id}`);
   }
 
+  function refuseLong() {
+    length.current = null;
+    setFile(null); setResumeAvailable(false); setFileError(tooLong);
+  }
   function selectFile(selected?: File) {
     if (!selected || stage !== 'idle') return;
     const problem = fileProblem(selected);
     setFileError(problem);
-    if (problem) { setFile(null); setResumeAvailable(false); setMessage(''); return; }
+    if (problem) { length.current = null; setFile(null); setResumeAvailable(false); setMessage(''); return; }
     setFile(selected);
+    const read = readDuration(selected);
+    length.current = { file: selected, read };
+    void read.then(({ duration_s = 0 }) => { if (length.current?.file === selected && duration_s >= 3601) refuseLong(); });
     setProgress(0); setPace(''); samples.current = [];
     setMessage(''); setPoster(null);
     const saved = profile ? readDraft(draftKey(profile.id, selected)) : null;
@@ -185,8 +196,10 @@ export default function UploadPage() {
     if (!session) { router.push('/signin'); return; }
 
     const key = draftKey(session.user.id, file);
-    setCanPause(false); setPace(''); samples.current = [];
+    setProgress(0); setCanPause(false); setPace(''); samples.current = [];
     setStage('uploading');
+    const measured = length.current?.file === file ? await length.current.read : {};
+    if ((measured.duration_s || 0) >= 3601) { setStage('idle'); refuseLong(); return; }
     try {
       let record: UploadRecord | null = null;
       const saved = readDraft(key);
@@ -207,7 +220,7 @@ export default function UploadPage() {
 
       const resuming = !!record;
       if (!record) {
-        const metadata = process.env.NEXT_PUBLIC_ATLAS_AWS ? {} : await readDuration(file);
+        const metadata = process.env.NEXT_PUBLIC_ATLAS_AWS ? {} : measured;
         record = await api('/api/videos', { method: 'POST', body: JSON.stringify({
           ...detailsBody(details), mime_type: file.type, bytes: file.size,
           declaration, ...metadata,

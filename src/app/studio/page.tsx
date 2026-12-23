@@ -17,7 +17,7 @@ type Mine = { videos: Video[]; days: Day[]; totals: { views: number; likes: numb
 function badge(video: Video): [string, string] {
   if (video.status === 'processing') return ['Processing', 'wait'];
   if (video.status === 'uploading') return ['Upload not finished', 'wait'];
-  if (video.status === 'failed') return ['Processing failed', 'bad'];
+  if (video.status === 'failed') return [video.problem === 'long' ? 'Longer than 60 minutes' : 'Processing failed', 'bad'];
   if (video.status === 'hidden') return ['Hidden by a moderator', 'bad'];
   if (video.visibility === 'scheduled') return [`Scheduled ${new Date(video.publish_at!).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, 'wait'];
   return video.visibility === 'private' ? ['Private', ''] : video.visibility === 'unlisted' ? ['Unlisted', ''] : ['Public', 'good'];

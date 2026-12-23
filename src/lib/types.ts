@@ -2,7 +2,7 @@ export type VideoStatus = 'uploading' | 'processing' | 'ready' | 'failed' | 'hid
 export type Visibility = 'public' | 'unlisted' | 'private' | 'scheduled';
 export type Video = {
   id:string; title:string; description:string; subject:string; uploader_id:string; uploader_name:string; status:VideoStatus; source_key:string; poster_key:string|null; poster_url:string|null; mime_type:string; bytes:number; duration_s:number|null; created_at:string; view_count:number;
-  uploader_handle?:string|null; uploader_avatar?:string|null; tags?:string[]; visibility?:Visibility; publish_at?:string|null; captions_url?:string|null;
+  uploader_handle?:string|null; uploader_avatar?:string|null; tags?:string[]; visibility?:Visibility; publish_at?:string|null; captions_url?:string|null; problem?:'long'|null;
   position?:number; done?:boolean; likes?:number; comments?:number;
 };
 export type Channel = { id:string; display_name:string; handle?:string|null; avatar_url?:string|null; subscribers?:number };

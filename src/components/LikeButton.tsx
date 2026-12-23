@@ -43,7 +43,7 @@ export function LikeButton({ videoId }: { videoId: string }) {
   const liked = !!state?.liked;
   const total = state?.count || 0;
   return <button type="button" className={`pill like-button ${liked ? 'selected' : ''}`} onClick={() => void toggle()} aria-pressed={liked} aria-label={`Like, ${total} like${total === 1 ? '' : 's'}`}>
-    <span className={pop && liked ? 'pop' : ''} key={pop}><ThumbsUp size={19} fill={liked ? 'currentColor' : 'none'}/></span>
-    <span className="roll" key={total}>{total ? compact(total) : 'Like'}</span>
+    <span className={pop && liked ? 'pop' : ''} key={`icon${pop}`}><ThumbsUp size={19} fill={liked ? 'currentColor' : 'none'}/></span>
+    <span className="roll" key={`count${total}`}>{total ? compact(total) : 'Like'}</span>
   </button>;
 }

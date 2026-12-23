@@ -15,7 +15,8 @@ export type Shell = {
   setProfile: (change: (profile: Profile) => Profile) => void;
   askRules: (then?: () => void) => void;
   toast: (toast: string | Toast) => void;
-  confirm: (question: { title: string; text?: string; yes: string }) => Promise<boolean>;
+  /** `until` takes the question away when it no longer matters. */
+  confirm: (question: { title: string; text?: string; yes: string; until?: AbortSignal }) => Promise<boolean>;
   /** Runs the action for a signed-in agent. Guests get a link to sign in. */
   signedIn: (reason: string) => boolean;
   saveVideo: (video: Pick<Video, 'id' | 'title'>) => void;

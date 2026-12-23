@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CalendarDays, Clapperboard, ListVideo, Pencil } from 'lucide-react';
 import { RichText } from '@/components/Description';
@@ -21,11 +21,12 @@ const tabs = [['videos', 'Videos'], ['playlists', 'Playlists'], ['about', 'About
 
 export default function ChannelPage() {
   const id = decodeURIComponent(useParams<{ id: string }>().id);
+  const asked = useSearchParams().get('tab');
   const { profile } = useShell();
   const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState<{ text: string; missing: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [tab, setTab] = useState<(typeof tabs)[number][0]>('videos');
+  const [tab, setTab] = useState<(typeof tabs)[number][0]>(tabs.find(([value]) => value === asked)?.[0] || 'videos');
   const [sort, setSort] = useState('');
   const [lists, setLists] = useState<Playlist[] | null>(null);
   const feed = useFeed(live ? `/api/videos?channel=${encodeURIComponent(id)}&limit=24${sort && `&sort=${sort}`}` : null);
@@ -44,6 +45,10 @@ export default function ChannelPage() {
     if (tab !== 'playlists' || lists) return;
     api(`/api/channels/${encodeURIComponent(id)}/playlists`).then(data => setLists(data.playlists)).catch(() => setLists([]));
   }, [tab, lists, id]);
+  function choose(next: typeof tab) {
+    setTab(next);
+    window.history.replaceState(window.history.state, '', location.pathname + (next === 'videos' ? '' : `?tab=${next}`));
+  }
   const legacy = useFeed(live ? null : `/api/videos?channel=${encodeURIComponent(id)}`);
   const { page, error: feedError, loadingMore, more, retry } = live ? feed : legacy;
 
@@ -57,9 +62,9 @@ export default function ChannelPage() {
     <div className="channel-header"><Avatar name={info.display_name} src={info.avatar_url} size={96}/>
       <div className="channel-info"><h1>{info.display_name}</h1>
         <p>{info.handle && <><strong>@{info.handle}</strong> · </>}{info.subscribers !== undefined && <>{count(info.subscribers, 'subscriber')} · </>}{count(info.videos, 'video')}</p>
-        {info.bio && <button type="button" className="bio-line" onClick={() => setTab('about')}><span>{info.bio}</span></button>}
+        {info.bio && <button type="button" className="bio-line" onClick={() => choose('about')}><span>{info.bio}</span></button>}
         {own ? live && <Link href="/settings" className="pill"><Pencil size={16}/> Customise channel</Link> : <SubscribeButton channelId={info.id} name={info.display_name} onCount={subscribers => setInfo(now => now && { ...now, subscribers })}/>}</div></div>
-    {live && <div className="tab-bar" role="tablist" aria-label="Channel sections">{tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>}
+    {live && <div className="tab-bar" role="tablist" aria-label="Channel sections">{tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => choose(value)}>{label}</button>)}</div>}
     {tab === 'videos' && <>
       {live && info.videos > 1 && <div className="chips" role="group" aria-label="Sort videos">{[['', 'Latest'], ['views', 'Popular'], ['old', 'Oldest']].map(([value, label]) => <button key={value} type="button" className={`chip ${sort === value ? 'selected' : ''}`} aria-pressed={sort === value} onClick={() => setSort(value)}>{label}</button>)}</div>}
       {feedError && !page ? <Problem text={feedError} onRetry={retry}/> : !page ? <CardSkeletons/>

@@ -15,7 +15,7 @@ import { Avatar, Popover } from './ui';
 type Notice = {
   id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'subscriber' | 'ready' | 'failed';
   content_id: string | null; title: string; subject?: string; created_at: string; read_at: string | null;
-  actor_id?: string | null; actor_name?: string; actor_avatar?: string | null; poster_url?: string | null; text?: string;
+  actor_id?: string | null; actor_name?: string; actor_avatar?: string | null; poster_url?: string | null; text?: string; problem?: 'long' | null;
 };
 
 export function SearchBox({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -88,7 +88,7 @@ function describe(notice: Notice) {
     case 'reply': return <>{who} replied to you: {notice.text}</>;
     case 'subscriber': return <>{who} subscribed to your channel</>;
     case 'ready': return <>“{notice.title}” is ready to watch</>;
-    case 'failed': return <>“{notice.title}” could not be processed. Try another file.</>;
+    case 'failed': return notice.problem === 'long' ? <>“{notice.title}” is longer than 60 minutes. Upload a shorter video.</> : <>“{notice.title}” could not be processed. Try another file.</>;
     default: return notice.actor_name ? <>{who} uploaded “{notice.title}”</> : <>New video: {notice.title}</>;
   }
 }

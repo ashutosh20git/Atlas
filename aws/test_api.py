@@ -477,6 +477,97 @@ def one_busy_channel_does_not_fill_for_you():
     top=[v['uploader_id'] for v in Agent()('GET','/api/videos?feed=foryou&limit=12')['videos']]
     assert top.count(busy.id)<=6 and len(set(top))>=4,top
 
+@test
+def new_accounts_need_a_full_email():
+    for bad in ('notanemail','a@b','a b@example.com','@example.com','a@.com'): Agent()('POST','/api/auth/register',dict(email=bad,password='password-123',name='Bad Email'),want=400)
+    # Accounts made before the check still sign in.
+    old=Agent(); old.email,old.password='plain-name','password-123'
+    app.auth.admin_create_user(UserPoolId=app.pool,Username=app.account(old.email),MessageAction='SUPPRESS',UserAttributes=[dict(Name='name',Value='Old Agent')])
+    app.auth.admin_set_user_password(UserPoolId=app.pool,Username=app.account(old.email),Password=old.password,Permanent=True)
+    old.login()
+    assert old('GET','/api/me')['profile']['display_name']=='Old Agent'
+
+@test
+def recovery_code_and_password_rules():
+    a=Agent('Loose Code')
+    typed=a.code.lower().replace('-',' ')
+    a.code=Agent()('POST','/api/auth/reset',dict(email=a.email,code=typed,password='second-password'))['recovery_code']
+    Agent()('POST','/api/auth/reset',dict(email=a.email,code=a.code.replace('-',''),password='third-password'))
+    a.login('third-password')
+    a('POST','/api/auth/password',dict(current='third-password',password='third-password'),want=400)
+    a('POST','/api/auth/password',dict(current='third-password',password='fourth-password'))
+
+@test
+def official_handles_are_reserved():
+    a=Agent('Handle Taker')
+    for h in ('admin','Atlas','atlas_support','a_d_m_i_n','moderator1','atlasteam'): a('PATCH','/api/me',dict(handle=h),want=400)
+    for h in ('atlas_fan','administration_studies','team_rocket'): a('PATCH','/api/me',dict(handle=h))
+    app.update('user',a.id,role='maintainer')
+    a('PATCH','/api/me',dict(handle='atlas'))
+
+@test
+def length_is_rounded_down_and_long_videos_say_why():
+    class Encoder:
+        def get_job(self,Id): return {'Job':{'Status':'COMPLETE','OutputGroupDetails':[{'OutputDetails':[{'DurationInMs':int(Id)}]}]}}
+    a=Agent('Length Maker')
+    real,app.mc=app.mc,Encoder()
+    try:
+        for ms,status,seconds,problem in ((40900,'ready',40,None),(400,'ready',1,None),(3600900,'ready',3600,None),(3601000,'failed',3601,'long')):
+            vid=video(a,f'Length {ms}',done=False)
+            for h in (480,720): s3.put_object(Bucket='media',Key=f'out/{vid}_{h}.mp4',Body=b'x')
+            app.publish(app.get('videos',vid),'processing')
+            app.put('pending',vid,job=str(ms),silent=False)
+            app.process(vid)
+            v=a('GET','/api/videos/'+vid)['video']
+            assert (v['status'],v['duration_s'],v.get('problem'))==(status,seconds,problem),v
+        assert [x['problem'] for x in a('GET','/api/notifications')['notifications'] if x['kind']=='failed']==['long']
+    finally: app.mc=real
+
+@test
+def a_report_counts_once_and_closes_when_the_video_goes():
+    a,b,m=Agent('Reported Maker'),Agent('Eager Reporter'),Agent('Report Closer')
+    app.update('user',m.id,role='maintainer')
+    vid=video(a,'Reported twice')
+    note=b('POST',f'/api/videos/{vid}/comments',dict(body='A reply to judge'))['comment']['id']
+    body=dict(video=vid,reason='spam')
+    assert 'repeat' not in b('POST','/api/reports',body) and b('POST','/api/reports',body)['repeat']
+    a('POST','/api/reports',dict(body,comment=note))
+    mine=lambda: {bool(x['comment_id']):x['status'] for x in m('GET','/api/reports')['reports'] if x['video_id']==vid}
+    assert mine()=={False:'open',True:'open'}
+    m('PATCH',f'/api/videos/{vid}/manage',dict(action='hide'))
+    assert mine()=={False:'resolved',True:'open'}
+    m('PATCH',f'/api/videos/{vid}/manage',dict(action='restore'))
+    assert 'repeat' not in b('POST','/api/reports',body),'a new problem can be reported again'
+    m('PATCH',f'/api/videos/{vid}/manage',dict(action='remove'))
+    assert mine()=={False:'resolved',True:'resolved'}
+
+@test
+def uploads_use_small_parts():
+    a=Agent('Part Sender')
+    for size,mb,parts in ((5,5,1),(12*1024**2,5,3),(640*1024**2,5,128),(2*1024**3,16,128)):
+        vid=a('POST','/api/videos',dict(title='Parts',bytes=size,mime_type='video/mp4',declaration=True))['id']
+        r=a('POST',f'/api/videos/{vid}/parts')
+        assert (r['chunk'],len(r['urls']))==(mb*1024**2,parts)
+    # An upload from before the change keeps its 16 MB parts.
+    app.db.update_item(Key=app.key('videos',vid),UpdateExpression='REMOVE chunk')
+    assert a('POST',f'/api/videos/{vid}/parts')['chunk']==16*1024**2
+    assert 'chunk' not in a('GET','/api/videos/'+vid)['video']
+
+@test
+def missing_thumbnails_can_be_filled_once():
+    a,b,m=Agent('No Thumbnail'),Agent('Passer By'),Agent('Thumb Moderator')
+    app.update('user',m.id,role='maintainer')
+    vid=video(a,'Old video without a picture')
+    ask=dict(kind='poster',id=vid,bytes=5,fill=True)
+    b('POST','/api/images',ask,want=404)
+    m('POST','/api/images',{**ask,'fill':False},want=404)
+    r=m('POST','/api/images',ask)
+    s3.put_object(Bucket='media',Key=f"img/poster/{vid}/{r['version']}",Body=b'12345')
+    m('PATCH','/api/images',dict(kind='poster',id=vid,fill=True,version=r['version']))
+    assert b('GET','/api/videos/'+vid)['video']['poster_url']
+    m('POST','/api/images',ask,want=409)
+    a('PATCH','/api/images',dict(kind='poster',id=vid,fill=True,version=r['version']),want=409)
+
 failed=0
 for t in tests:
     try:

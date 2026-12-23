@@ -27,7 +27,7 @@ export default function Manage() {
   }, []);
   async function action(id: string, value: string) {
     if (value === 'remove' && !await confirm({ title: 'Remove this video?', text: 'It disappears for everyone, including its creator. You cannot undo this.', yes: 'Remove video' })) return;
-    try { const result = await send(`/api/videos/${id}/manage`, 'PATCH', { action: value }); setVideos(all => all.map(video => video.id === id ? { ...video, status: result.status } : video)); toast(value === 'hide' ? 'Video hidden' : value === 'restore' ? 'Video restored' : 'Video removed'); }
+    try { const result = await send(`/api/videos/${id}/manage`, 'PATCH', { action: value }); setVideos(all => all.map(video => video.id === id ? { ...video, status: result.status } : video)); if (value !== 'restore') setReports(all => all.map(item => item.video_id === id && item.status === 'open' && (value === 'remove' || !item.comment_id) ? { ...item, status: 'resolved' } : item)); toast(value === 'hide' ? 'Video hidden' : value === 'restore' ? 'Video restored' : 'Video removed'); }
     catch (cause) { toast(reason(cause, 'Update failed')); }
   }
   async function settle(report: Report, status: Report['status']) {

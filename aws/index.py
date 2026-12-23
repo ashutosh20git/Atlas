@@ -74,7 +74,7 @@ def tally(p):
     add_once('count',p,n=n)
     return n
 def shift(p,n): plus('count',p,'n',n)
-def public(d): return {k:v for k,v in d.items() if k not in ('pk','sk','upload','source','email','fans_synced','mine_synced','rev','was_private')}
+def public(d): return {k:v for k,v in d.items() if k not in ('pk','sk','upload','source','email','fans_synced','mine_synced','rev','was_private','chunk')}
 class Failure(Exception): pass
 def check(ok,msg='Invalid request',code=400):
     if not ok: raise Failure(code,msg)
@@ -208,7 +208,7 @@ def signin(username,password):
     try:
         result=auth.admin_initiate_auth(UserPoolId=pool,ClientId=env['CLIENT'],AuthFlow='ADMIN_USER_PASSWORD_AUTH',AuthParameters={'USERNAME':username,'PASSWORD':password})
     except ClientError as err:
-        if err.response['Error']['Code'] in ['NotAuthorizedException','UserNotFoundException']: raise Failure(401,'Incorrect identifier or password')
+        if err.response['Error']['Code'] in ['NotAuthorizedException','UserNotFoundException']: raise Failure(401,'Incorrect email or password')
         raise
     check('AuthenticationResult' in result,'Login unavailable',401)
     return result['AuthenticationResult']['AccessToken']
@@ -220,6 +220,10 @@ def new_recovery(username):
     code='-'.join(''.join(secrets.choice('ABCDEFGHJKMNPQRSTUVWXYZ23456789') for _ in range(5)) for _ in range(4))
     put('recovery',username,code=digest(code))
     return code
+def recovery_text(code):
+    """The code as it was issued, however its groups were typed."""
+    plain=re.sub('[^A-Z0-9]','',str(code)[:100].upper())
+    return '-'.join(plain[i:i+5] for i in range(0,len(plain),5))
 def valid_password(p):
     check(isinstance(p,str) and 8<=len(p)<=128,'Use a password with 8–128 characters')
     return p
@@ -290,22 +294,24 @@ def route(e):
     if path in ('/api/auth/login','/api/auth/register','/api/auth/reset') and method=='POST':
         email=str(b.get('email','')).strip().lower()
         password=b.get('password')
-        check(0<len(email)<=254 and isinstance(password,str) and 8<=len(password)<=128,'Enter an identifier and an 8–128 character password')
+        check(0<len(email)<=254 and isinstance(password,str) and 8<=len(password)<=128,'Enter your email and a password with 8–128 characters')
         username=account(email)
         limit(path+ip,60 if path.endswith('login') else 12,600)
         if path.endswith('register'):
+            # Accounts made before this check keep the name they sign in with.
+            check(re.fullmatch(r'[^@\s]+@[^@\s.]+(\.[^@\s.]+)+',email),'Enter a full email address, such as agent@example.com')
             name=str(b.get('name','')).strip()
             check(2<=len(name)<=40,'Choose a channel name with 2–40 characters')
             try:
                 auth.admin_create_user(UserPoolId=pool,Username=username,MessageAction='SUPPRESS',UserAttributes=[dict(Name='name',Value=name)])
             except auth.exceptions.UsernameExistsException:
-                raise Failure(409,'This sign-in identifier is taken')
+                raise Failure(409,'This email already has an account')
             auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=password,Permanent=True)
             return response({'ok':True,'recovery_code':new_recovery(username)},201)
         if path.endswith('reset'):
             limit('reset'+username,6,3600)
             saved=get('recovery',username).get('code','')
-            check(hmac.compare_digest(saved,digest(str(b.get('code','')).strip().upper())),'The email or recovery code is not correct',401)
+            check(hmac.compare_digest(saved,digest(recovery_text(b.get('code','')))),'The email or recovery code is not correct',401)
             auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=password,Permanent=True)
             put('account',username,changed=time.time_ns())
             return response({'ok':True,'recovery_code':new_recovery(username)})
@@ -334,7 +340,8 @@ def route(e):
         try: signin(username,b.get('current') if isinstance(b.get('current'),str) and b['current'] else '-')
         except Failure: raise Failure(403,'The current password is not correct')
         if path.endswith('recovery'): return {'recovery_code':new_recovery(username)}
-        auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=valid_password(b.get('password')),Permanent=True)
+        check(valid_password(b.get('password'))!=b.get('current'),'Choose a password that is different from the current one')
+        auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=b['password'],Permanent=True)
         put('account',username,changed=time.time_ns())
         return response({'ok':True},cookie=start_session(uid,username))
     if path=='/api/me/terms' and method=='POST':
@@ -384,8 +391,10 @@ def route(e):
         limit('uploads'+uid,10,86400)
         vid=str(uuid.uuid4())
         source='source/'+vid+('.mp4' if b['mime_type']=='video/mp4' else '.webm')
+        # Small parts lose less when an upload pauses. S3 needs 5 MB or more, and 2 GB makes 128 parts.
+        chunk=max(5,-(-size//(128*1024**2)))*1024**2
         upload=s3.create_multipart_upload(Bucket=bucket,Key=source,ContentType=b['mime_type'])['UploadId']
-        put('videos',vid,id=vid,bytes=size,source=source,upload=upload,status='uploading',created_at=date(),uploader_id=uid,uploader_name=user['display_name'],view_count=0,**info)
+        put('videos',vid,id=vid,bytes=size,source=source,upload=upload,chunk=chunk,status='uploading',created_at=date(),uploader_id=uid,uploader_name=user['display_name'],view_count=0,**info)
         put('mine#'+uid,vid,created_at=date())
         if info.get('publish_at'): put('scheduled',info['publish_at']+'#'+vid,video=vid)
         return {'id':vid,'source_key':vid}
@@ -417,14 +426,19 @@ def route(e):
         status={'hide':'hidden','restore':'ready','remove':'removed'}.get(b.get('action'))
         check(status and v['status']!='removed' and (status=='removed' or v['status'] in ['hidden','ready']))
         publish(v,status)
+        if status!='ready':
+            # The report was acted on. Reports about comments stay open while the video can come back.
+            for x in rows('reports',200):
+                if x['video_id']==target and x['status']=='open' and (status=='removed' or not x.get('comment_id')): update('reports',x['id'],status='resolved')
         return {'status':status}
     if action in ['parts','complete'] and method=='POST':
         # The answer to an earlier call may have been lost on the way.
         if action=='complete' and owner and v['status'] in ('processing','ready'): return {'status':v['status']}
         check(owner and v['status']=='uploading','Upload unavailable',409)
         params=dict(Bucket=bucket,Key=v['source'],UploadId=v['upload'])
-        chunk=16*1024**2
         size=int(v['bytes'])
+        # Uploads started before the size was saved used 16 MB.
+        chunk=int(v.get('chunk',16*1024**2))
         count=(size+chunk-1)//chunk
         done={p['PartNumber']:p['ETag'] for p in s3.list_parts(**params).get('Parts',[]) if p['Size']==min(chunk,size-(p['PartNumber']-1)*chunk)}
         if action=='parts':
@@ -473,6 +487,8 @@ def route(e):
     if action=='comments': return comments(uid,user,mod or owner,owner,v,parts[4],parts[5],method,b,q)
     raise Failure(404,'Unknown route')
 
+# Handles made only of these words look like the people who run Atlas.
+RESERVED=re.compile('(admins?|administrators?|atlas|official|moderators?|moderation|mods?|support|help|staff|team|system|root|security|owner)+[0-9]*')
 def save_profile(uid,user,b):
     data={}
     if 'display_name' in b: data['display_name']=text(b,'display_name',40,2,'Channel name')
@@ -482,6 +498,7 @@ def save_profile(uid,user,b):
         handle=str(b['handle'] or '').strip().lstrip('@').lower()
         check(re.fullmatch('[a-z0-9_]{3,30}',handle),'A handle has 3–30 letters, numbers or underscores')
         if handle!=user.get('handle'):
+            check(user['role']=='maintainer' or not RESERVED.fullmatch(handle.replace('_','')),'This handle is reserved. Choose another')
             check(add_once('handle',handle,uid=uid),'This handle is taken',409)
             if user.get('handle'): delete('handle',user['handle'])
             data['handle']=handle
@@ -495,7 +512,10 @@ def images(uid,user,method,b):
     most={'avatar':1,'banner':3,'poster':3,'captions':1}.get(kind)
     check(most,'Unknown file type')
     v=get('videos',str(b.get('id'))) if kind in ('poster','captions') else None
-    if v is not None: check(v and v['uploader_id']==uid and v['status']!='removed','Video unavailable',404)
+    # Older videos have no thumbnail. Browsers of the creator or a moderator fill it in, and never replace one.
+    fill=kind=='poster' and b.get('fill') is True
+    if v is not None: check(v and (v['uploader_id']==uid or (fill and user.get('role')=='maintainer')) and v['status']!='removed','Video unavailable',404)
+    if fill: check(not v.get('poster'),'This video has a thumbnail',409)
     name=v['id'] if v else uid
     if method=='POST':
         size=int(b['bytes'])
@@ -647,9 +667,12 @@ def report(uid,user,b):
     if b.get('comment'):
         comment=get(('replies#'+str(b['parent'])) if b.get('parent') else 'comments#'+v['id'],str(b['comment']))
         check(comment,'Comment unavailable',404)
+    about=comment['id'] if comment else v['id']
+    if get('reports',get('reported#'+uid,about).get('report','-')).get('status')=='open': return {'ok':True,'repeat':True}
     limit('reports'+uid,20,86400)
     rid=str(time.time_ns())+secrets.token_hex(3)
     put('reports',rid,id=rid,video_id=v['id'],title=v['title'],comment_id=comment['id'] if comment else None,parent_id=str(b['parent']) if comment and b.get('parent') else None,comment=comment['body'][:500] if comment else None,reason=reason,detail=note_text,reporter_id=uid,reporter_name=user['display_name'],created_at=date(),status='open')
+    put('reported#'+uid,about,report=rid)
     return {'ok':True}
 
 def catalog(uid,user,q):
@@ -852,8 +875,10 @@ def process(vid):
     result=mc.get_job(Id=job['job'])['Job']
     if result['Status']=='COMPLETE':
         for h in (480,720): s3.head_object(Bucket=bucket,Key=f'out/{vid}_{h}.mp4')
-        seconds=(result['OutputGroupDetails'][0]['OutputDetails'][0]['DurationInMs']+999)//1000
-        finish(v,'ready' if seconds<=3600 else 'failed',duration_s=seconds)
+        # Rounded down, as the player shows it.
+        seconds=max(1,result['OutputGroupDetails'][0]['OutputDetails'][0]['DurationInMs']//1000)
+        if seconds<=3600: finish(v,'ready',duration_s=seconds)
+        else: finish(v,'failed',problem='long',duration_s=seconds)
     elif result['Status'] in ['ERROR','CANCELED']:
         if not job['silent'] and 'audio' in result.get('ErrorMessage','').lower():
             put('pending',vid,silent=True)
@@ -863,9 +888,9 @@ def process(vid):
     else: return
     delete('pending',vid)
 
-def finish(v,status,**extra):
-    save(v,status=status,**extra)
-    note(v['uploader_id'],status,v=v)
+def finish(v,status,problem=None,**extra):
+    save(v,status=status,problem=problem,**extra)
+    note(v['uploader_id'],status,v=v,problem=problem)
 def retry(vid):
     """Wait longer after each unexpected error, and give up after eight."""
     job=get('pending',vid)

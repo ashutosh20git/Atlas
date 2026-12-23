@@ -5,13 +5,15 @@ import {guarded,mayLeave,trip} from '@/lib/guard'
 // A small client router. The shell, the player and the lists stay in memory between pages.
 const listeners=new Set()
 const here=()=>location.pathname+location.search
-let index=history.state?.index??0
 let current={path:location.pathname,search:location.search,visit:0}
 let spots={}
 try{spots=JSON.parse(sessionStorage.getItem('atlas:spots'))||{}}catch{}
+// Reloading, going back and going forward keep the entry's number. A new address in this tab gets its own.
+const known=history.state?.index
+let index=known??Math.max(-1,...Object.keys(spots).map(Number))+1
 history.scrollRestoration='manual'
 history.replaceState({...history.state,index},'')
-if(spots[index]) restore(spots[index])
+if(known!==undefined&&spots[index]) restore(spots[index])
 addEventListener('pagehide',()=>{
   spots[index]=scrollY
   try{sessionStorage.setItem('atlas:spots',JSON.stringify(spots))}catch{}

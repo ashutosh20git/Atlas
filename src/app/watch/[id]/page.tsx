@@ -102,7 +102,7 @@ function Watch({ id }: { id: string }) {
     : ready && profile !== undefined ? <Player ref={player} video={video} start={asked || resume} resumed={!!resume} autoplay={trip.inside} next={next} onNext={onNext} chapters={parts} theatre={theatre} onTheatre={onTheatre} signedIn={!!profile}/>
     : ready ? <div className="player-wrap"><div className="player-spinner" role="status" aria-label="Loading video"/></div>
     : <div className="player-wrap"><div className="player-message" role="status">{video.status === 'processing' ? <><div className="player-spinner inline"/><p>Preparing your video in 480p and 720p. This page updates by itself.</p></>
-      : video.status === 'failed' ? <p>This video could not be processed. Upload a different file.</p>
+      : video.status === 'failed' ? <p>{video.problem === 'long' ? 'This video is longer than 60 minutes. Upload a shorter one.' : 'This video could not be processed. Upload a different file.'}</p>
       : video.status === 'uploading' ? <p>This upload did not finish. Choose the same file on the upload page to continue.</p>
       : <p>This video is hidden.</p>}
       {(video.status === 'failed' || video.status === 'uploading') && <Link href="/upload" className="secondary-button">Go to upload</Link>}</div></div>;

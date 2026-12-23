@@ -220,6 +220,17 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
     const target = event.target as HTMLElement;
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
     if (target.matches('input:not([type=range]), textarea, select, [contenteditable=true]')) return;
+    if (menu) {
+      // The open menu has the keyboard, so the arrows do not change the volume or the place.
+      const items = [...box.current?.querySelectorAll<HTMLElement>('.player-menu button') || []];
+      const now = items.indexOf(document.activeElement as HTMLElement);
+      const to = { ArrowDown: now + 1, ArrowUp: now < 0 ? -1 : now - 1, Home: 0, End: items.length - 1 }[event.key];
+      if (to !== undefined && items.length) { event.preventDefault(); items[(to + items.length) % items.length].focus(); }
+      else if (event.key === 'ArrowRight' && items[now]?.matches('.opens')) { event.preventDefault(); items[now].click(); }
+      else if (event.key === 'ArrowLeft' && menu !== 'main') { event.preventDefault(); setMenu('main'); }
+      else if (event.key === 'Escape') setMenu('');
+      return;
+    }
     const inside = box.current?.contains(target);
     if (event.key === ' ' && target.closest('button, a, [role=slider]')) return;
     if (/^Arrow(Up|Down)$/.test(event.key) && !(inside && !target.closest('.player-menu, input'))) return;
@@ -235,7 +246,6 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
     if (/^\d$/.test(event.key)) { event.preventDefault(); seek(duration * Number(event.key) / 10); wake(); return; }
     const action = actions[event.key.length === 1 && /[A-Z]/.test(event.key) ? event.key.toLowerCase() : event.key];
     if (action) { event.preventDefault(); action(); wake(); }
-    else if (event.key === 'Escape' && menu) setMenu('');
   };
   useEffect(() => {
     const key = (event: KeyboardEvent) => keys.current(event);
@@ -253,6 +263,16 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
     return () => observer.disconnect();
   }, []);
 
+  const wasMenu = useRef(menu);
+  useEffect(() => {
+    const from = wasMenu.current;
+    wasMenu.current = menu;
+    if (menu === from) return;
+    const panel = box.current?.querySelector<HTMLElement>('.player-menu');
+    const more = box.current?.querySelector<HTMLElement>('.player-more');
+    if (menu) (panel?.querySelector<HTMLElement>(from === 'quality' || from === 'speed' ? `[data-opens=${from}]` : '[role=menuitemradio][aria-checked=true]') || panel?.querySelector('button'))?.focus({ preventScroll: true });
+    else if (panel?.contains(document.activeElement)) more?.focus({ preventScroll: true });
+  }, [menu]);
   useEffect(() => {
     if (!menu) return;
     const outside = (event: PointerEvent) => { if (!(event.target as HTMLElement).closest('.player-menu, .player-more')) setMenu(''); };
@@ -300,7 +320,7 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
   const shownMenu = menu || lastMenu.current;
   const label = (value: string) => value === 'auto' ? `Auto (${level}p)` : `${value}p`;
 
-  return <div className="player-wrap" ref={wrap}>
+  return <div className={`player-wrap ${mini ? 'floating' : ''}`} ref={wrap}>
     <div ref={box} className={`player ${quiet ? 'quiet' : ''} ${mini ? 'mini' : ''} ${full ? 'full' : ''} ${captions && hasCaptions ? 'with-captions' : ''}`} tabIndex={-1} role="region" aria-label="Video player"
       onPointerMove={event => { if (event.pointerType === 'mouse') wake(); }} onPointerDown={event => { pointer.current = event.pointerType; }} onFocus={wake}
       onPointerLeave={event => { if (event.pointerType === 'mouse' && playing) setIdle(true); }}>
@@ -371,8 +391,8 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
       </div>
       {menuShown.mounted && <div className={`player-menu ${menuShown.closing ? 'closing' : ''}`} role="menu">
         {shownMenu === 'main' && <div className="menu-page">
-          {options.length > 0 && <button type="button" role="menuitem" onClick={() => setMenu('quality')}><Settings2 size={18}/><span>Quality</span><em>{label(quality)}</em><ChevronRight size={17}/></button>}
-          <button type="button" role="menuitem" onClick={() => setMenu('speed')}><Gauge size={18}/><span>Playback speed</span><em>{speed === 1 ? 'Normal' : `${speed}×`}</em><ChevronRight size={17}/></button>
+          {options.length > 0 && <button type="button" role="menuitem" className="opens" data-opens="quality" onClick={() => setMenu('quality')}><Settings2 size={18}/><span>Quality</span><em>{label(quality)}</em><ChevronRight size={17}/></button>}
+          <button type="button" role="menuitem" className="opens" data-opens="speed" onClick={() => setMenu('speed')}><Gauge size={18}/><span>Playback speed</span><em>{speed === 1 ? 'Normal' : `${speed}×`}</em><ChevronRight size={17}/></button>
           {hasCaptions && <button type="button" role="menuitemcheckbox" aria-checked={captions} onClick={toggleCaptions}><Captions size={18}/><span>Captions</span><i className="switch"/></button>}
           <button type="button" role="menuitemcheckbox" aria-checked={autoNext} onClick={() => { setAutoNext(!autoNext); save('autoplay', !autoNext); }}><SkipForward size={18}/><span>Autoplay next</span><i className="switch"/></button>
           {typeof document !== 'undefined' && document.pictureInPictureEnabled && <button type="button" role="menuitem" onClick={togglePip}><PictureInPicture2 size={18}/><span>Picture in picture</span></button>}

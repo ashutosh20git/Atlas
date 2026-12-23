@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { memo, useEffect, useRef, useState } from 'react';
 import { Ban, Bookmark, Clock, Flag, MoreVertical, Share2, Trash2 } from 'lucide-react';
 import { live, playLinks, reason, send } from '@/lib/client';
+import { keepStill, stillOf } from '@/lib/frame';
 import { ago, clock, count } from '@/lib/format';
 import { setPreview } from '@/lib/guard';
 import { load } from '@/lib/store';
@@ -17,15 +18,17 @@ function watched(video: Video) {
   return position && video.duration_s ? Math.min(1, position / video.duration_s) : 0;
 }
 
-/** The picture for a video. Without a poster it shows a frame of the video itself. */
+/** The picture for a video. Without a poster it draws one from the video. */
 export function Thumb({ video, hover = false }: { video: Video; hover?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
   const [broken, setBroken] = useState(false);
-  const [frame, setFrame] = useState('');
+  const [still, setStill] = useState('');
+  const { profile } = useShell();
   const [clip, setClip] = useState('');
   const [part, setPart] = useState(0);
   const poster = broken ? null : video.poster_url;
+  const keeper = !video.poster_url && !!profile && (profile.id === video.uploader_id || profile.role === 'maintainer');
   const playable = live && (video.status === 'ready' || !video.status);
 
   useEffect(() => { setPart(watched(video)); }, [video]);
@@ -35,11 +38,15 @@ export function Thumb({ video, hover = false }: { video: Video; hover?: boolean 
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      playLinks(video.id).then(links => { if (active) setFrame(`${links.urls?.['480'] || links.url}#t=${Math.min(10, (video.duration_s || 0) * 0.25)}`); }).catch(() => {});
+      void stillOf(video.id).then(result => {
+        if (!active || !result) return;
+        setStill(result.url);
+        if (keeper) keepStill(video.id, result.image);
+      });
     }, { rootMargin: '200px' });
     observer.observe(box.current!);
     return () => { active = false; observer.disconnect(); };
-  }, [poster, playable, video.id, video.duration_s]);
+  }, [poster, playable, video.id, keeper]);
   useEffect(() => {
     if (!hover || !playable || !window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) { setClip(''); return; }
     let active = true;
@@ -51,7 +58,7 @@ export function Thumb({ video, hover = false }: { video: Video; hover?: boolean 
 
   return <div className={`thumbnail ${loaded ? 'loaded' : ''}`} ref={box}>
     {poster ? <img src={poster} alt="" loading="lazy" onLoad={() => setLoaded(true)} onError={() => setBroken(true)} ref={image => { if (image?.complete && image.naturalWidth) setLoaded(true); }}/>
-      : <><div className="thumbnail-fallback">{video.title}</div>{frame && <video className="frame" src={frame} muted playsInline preload="metadata" tabIndex={-1} onLoadedData={() => setLoaded(true)}/>}</>}
+      : <><div className="thumbnail-fallback">{video.title}</div>{still && <img src={still} alt="" onLoad={() => setLoaded(true)}/>}</>}
     {clip && <video className="clip" src={clip} muted autoPlay loop playsInline tabIndex={-1} onPlaying={event => event.currentTarget.classList.add('on')}/>}
     {video.duration_s ? <span className="duration">{clock(video.duration_s)}</span> : null}
     {part > 0.02 && <span className="watched" aria-label={`${Math.round(part * 100)}% watched`}><i style={{ width: `${part * 100}%` }}/></span>}

@@ -14,6 +14,7 @@ export async function api(path:string,init:RequestInit={}) {
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type','application/json');
   const response=await fetch(path,{...init,headers});
   const body=await response.json().catch(()=>({}));
+  if (response.status===401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new Event('atlas:signed-out'));
   if (!response.ok) throw new ApiError(body.error||'Request failed',response.status);
   return body;
 }
@@ -40,11 +41,11 @@ export async function tracked<T>(work:Promise<T>):Promise<T> {
 }
 
 /** Upload a picture or a captions file, then attach it to the video or the channel. */
-export async function putFile(kind:'avatar'|'banner'|'poster'|'captions',file:Blob,id?:string):Promise<string> {
-  const target=await send('/api/images','POST',{kind,id,bytes:file.size});
+export async function putFile(kind:'avatar'|'banner'|'poster'|'captions',file:Blob,id?:string,fill?:boolean):Promise<string> {
+  const target=await send('/api/images','POST',{kind,id,fill,bytes:file.size});
   const stored=await fetch(target.url,{method:'PUT',headers:{'Content-Type':target.content_type},body:file.slice(0,file.size,target.content_type)});
   if (!stored.ok) throw new ApiError('The file did not upload. Try again.',stored.status);
-  return (await send('/api/images','PATCH',{kind,id,version:target.version})).url;
+  return (await send('/api/images','PATCH',{kind,id,fill,version:target.version})).url;
 }
 
 const links=new Map<string,{at:number;value:Promise<{url:string;urls?:Record<string,string>}>}>();

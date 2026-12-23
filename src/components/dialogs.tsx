@@ -104,7 +104,7 @@ export function ReportDialog({ target, onClose, toast }: { target: ReportTarget 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true); setError('');
-    try { await send('/api/reports', 'POST', { ...target, reason: choice, detail }); onClose(); toast('Report sent. A moderator will look at it.'); }
+    try { const { repeat } = await send('/api/reports', 'POST', { ...target, reason: choice, detail }); onClose(); toast(repeat ? 'You already reported this. A moderator will look at it.' : 'Report sent. A moderator will look at it.'); }
     catch (cause) { setError(reason(cause, 'The report was not sent. Try again.')); }
     finally { setBusy(false); }
   }

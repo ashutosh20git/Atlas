@@ -104,17 +104,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [drawer]);
 
   const toast = useCallback((next: string | Toast) => {
+    // The server's answer when the session ended, for example in another tab.
+    if (next === 'Sign in required') next = { text: 'You are signed out.', action: 'Sign in', run: () => router.push(signInLink()) };
     const value = { ...(typeof next === 'string' ? { text: next } : next), id: Date.now() + Math.random() };
     setNotice(value); setLastNotice(value);
-  }, []);
+  }, [router]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), notice.action ? 6000 : 3000);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  const confirm = useCallback((next: { title: string; text?: string; yes: string }) => new Promise<boolean>(resolve => {
-    const value = { ...next, answer: (ok: boolean) => { setQuestion(null); resolve(ok); } };
+  const confirm = useCallback(({ until, ...next }: Parameters<Shell['confirm']>[0]) => new Promise<boolean>(resolve => {
+    const value = { ...next, answer: (ok: boolean) => { setQuestion(now => now === value ? null : now); resolve(ok); } };
+    until?.addEventListener('abort', () => value.answer(false), { once: true });
     setQuestion(value); setLastQuestion(value);
   }), []);
 
@@ -134,6 +137,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const askRules = useCallback((then?: () => void) => {
     afterRules.current = then; setRulesError(''); setRulesOpen(true);
+  }, []);
+
+  // "/" goes to the search box, and the arrow keys move between tabs.
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === '/' && !target.closest('input, textarea, select, [contenteditable=true]') && !document.querySelector('dialog[open]')) {
+        event.preventDefault();
+        const open = document.querySelector<HTMLElement>('.search-open');
+        if (open?.offsetParent) open.click(); else document.querySelector<HTMLInputElement>('.search input')?.select();
+        return;
+      }
+      if (target.getAttribute('role') !== 'tab') return;
+      const tabs = [...target.closest('[role=tablist]')?.querySelectorAll<HTMLElement>('[role=tab]') || []];
+      const to = { ArrowRight: tabs.indexOf(target) + 1, ArrowLeft: tabs.indexOf(target) - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (to === undefined || !tabs.length) return;
+      event.preventDefault();
+      const next = tabs[(to + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
   }, []);
 
   const signOut = useCallback(async () => {
