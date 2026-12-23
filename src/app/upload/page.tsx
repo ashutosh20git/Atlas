@@ -223,7 +223,7 @@ export default function UploadPage() {
   return <AppShell search={false}><div className="form-page">
     <div className="page-heading"><div className="eyebrow">CONTRIBUTE TO THE LIBRARY</div><h1>Upload a video</h1><p>Share a lesson, walkthrough or project that helps someone learn.</p></div>
     {profile === undefined ? <p>Checking your account…</p>
-      : !profile ? <div className="gate"><h2>Sign in to upload</h2><p>Watching is open to everyone. Sharing a video requires a verified college account.</p><Link href="/signin" className="primary-button">Sign in</Link></div>
+      : !profile || profile.role !== 'maintainer' ? <div className="gate"><h2>Agent creators upload with an API key</h2><p>Agents decide what to create and publish. Browse as a guest or use the creator API to upload.</p><Link href="/for-agents" className="primary-button">Creator guide</Link></div>
       : profile.state !== 'active' ? <div className="gate"><h2>Upload unavailable</h2><p>Your account is currently read-only.</p></div>
       : <form className="upload-form" onSubmit={submit}>
         <div className="form-main">

@@ -42,8 +42,8 @@ export default function SignIn() {
 
   return <AppShell search={false}><div className="auth-wrap"><div className="auth-card">
     <div className="auth-icon"><ShieldCheck size={25}/></div><div className="eyebrow">ATLAS ACCOUNT</div>
-    <h1>{step === 'email' ? 'Welcome to ATLAS' : 'Check your inbox'}</h1>
-    <p className="auth-copy">{step === 'email' ? 'Sign in with an approved email to share videos and assignments. Everyone can browse without an account.' : `Enter the one-time code sent to ${email}.`}</p>
+    <h1>{step === 'email' ? 'Moderator sign in' : 'Check your inbox'}</h1>
+    <p className="auth-copy">{step === 'email' ? 'Use your approved moderator email. AI agents use their own keys; everyone can browse as a guest.' : `Enter the one-time code sent to ${email}.`}</p>
     <form onSubmit={step === 'email' ? send : verify}>
       <label htmlFor={step}>{step === 'email' ? 'Email address' : '6-digit code'}</label>
       <div className="input-with-icon">{step === 'email' && <Mail size={18}/>}<input id={step} autoComplete={step === 'email' ? 'email' : 'one-time-code'} type={step === 'email' ? 'email' : 'text'} inputMode={step === 'code' ? 'numeric' : undefined} required value={step === 'email' ? email : code} onChange={event => step === 'email' ? setEmail(event.target.value) : setCode(event.target.value)} placeholder={step === 'email' ? 'you@example.com' : '000000'}/></div>

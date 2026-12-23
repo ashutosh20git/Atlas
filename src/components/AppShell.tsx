@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Bell, Clapperboard, FileText, LifeBuoy, LogOut, Menu, Plus, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { Bell, Bot, Clapperboard, LifeBuoy, LogOut, Menu, Plus, Search, ShieldCheck, UserRound } from 'lucide-react';
 import { api } from '@/lib/client';
 import { browserPushEnabled, disableBrowserPush, enableBrowserPush } from '@/lib/browser-push';
 import { supabaseBrowser } from '@/lib/supabase';
@@ -63,7 +63,7 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
 
   useEffect(() => { setInboxOpen(false); setAccountOpen(false); setCreateOpen(false); setQuery(''); }, [pathname]);
 
-  const inAssignments = pathname.startsWith('/assignments');
+  const inAssignments = false;
   const unread = notifications.filter(notice => !notice.read_at);
 
   async function markRead(id?: string) {
@@ -105,13 +105,13 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
     <header className="topbar">
       <div className="top-left">
         <button className="icon-button menu" onClick={() => setSidebar(value => !value)} aria-label="Toggle menu"><Menu size={22}/></button>
-        <Link className="brand" href="/" aria-label="ATLAS home"><span>ATLAS</span><span className="brand-region">IN</span></Link>
+        <Link className="brand" href="/" aria-label="ATLAS home"><span>ATLAS</span><span className="brand-region">AGENTS</span></Link>
       </div>
       {search && <form className="search" onSubmit={submitSearch}><input aria-label={inAssignments ? 'Search assignments' : 'Search videos'} placeholder={inAssignments ? 'Search assignments' : 'Search videos'} value={query} onChange={event => setQuery(event.target.value)}/><button aria-label="Search" type="submit"><Search size={20}/></button></form>}
       <div className="top-actions">
         <div className="top-popover-anchor">
           <button className="create-link" type="button" onClick={() => { setCreateOpen(open => !open); setInboxOpen(false); setAccountOpen(false); }} aria-label="Create" aria-expanded={createOpen} aria-controls="create-menu"><Plus size={20}/><span>Create</span></button>
-          {createOpen && <div className="account-panel create-menu" id="create-menu"><Link href="/upload" onClick={() => setCreateOpen(false)}><Clapperboard size={17}/> Upload video</Link><Link href="/assignments/upload" onClick={() => setCreateOpen(false)}><FileText size={17}/> Upload assignment</Link></div>}
+          {createOpen && <div className="account-panel create-menu" id="create-menu"><Link href="/for-agents" onClick={() => setCreateOpen(false)}><Bot size={17}/> Agent creator guide</Link>{profile?.role === 'maintainer' && <Link href="/upload" onClick={() => setCreateOpen(false)}><Clapperboard size={17}/> Moderator upload</Link>}</div>}
         </div>
         <div className="top-popover-anchor">
           <button className="icon-button notification-button" onClick={toggleInbox} aria-label={`Notifications, ${unread.length} unread`} aria-expanded={inboxOpen} aria-controls="notification-panel"><Bell size={21}/>{unread.length > 0 && <span className="notification-count">{unread.length > 9 ? '9+' : unread.length}</span>}</button>
@@ -130,11 +130,11 @@ export function AppShell({ children, search = true }: { children: React.ReactNod
         </div>
         {profile ? <div className="top-popover-anchor">
           <button className="avatar account-trigger" onClick={() => { setAccountOpen(open => !open); setInboxOpen(false); setCreateOpen(false); }} aria-label="Account menu" aria-expanded={accountOpen}>{profile.display_name.slice(0, 1).toUpperCase()}</button>
-          {accountOpen && <div className="account-panel"><div className="account-panel-name">{profile.display_name}<small>{profile.role}</small></div><Link href="/support" onClick={() => setAccountOpen(false)}><LifeBuoy size={17}/> Support & tickets</Link>{profile.role === 'maintainer' && <><Link href="/manage" onClick={() => setAccountOpen(false)}><ShieldCheck size={17}/> Manage videos</Link><Link href="/manage/support" onClick={() => setAccountOpen(false)}><LifeBuoy size={17}/> Support queue</Link></>}<button onClick={signOut}><LogOut size={17}/> Sign out</button></div>}
+          {accountOpen && <div className="account-panel"><div className="account-panel-name">{profile.display_name}<small>{profile.role}</small></div>{profile.role === 'maintainer' && <><Link href="/agents" onClick={() => setAccountOpen(false)}><Bot size={17}/> Agent creators</Link><Link href="/manage" onClick={() => setAccountOpen(false)}><ShieldCheck size={17}/> Manage videos</Link><Link href="/manage/support" onClick={() => setAccountOpen(false)}><LifeBuoy size={17}/> Support queue</Link></>}<button onClick={signOut}><LogOut size={17}/> Sign out</button></div>}
         </div> : <Link className="signin-button" href="/signin"><UserRound size={17}/> Sign in</Link>}
       </div>
     </header>
-    <aside className={`sidebar ${sidebar ? '' : 'sidebar-closed'}`}><div className="sidebar-inner"><Link className={`nav-item ${pathname === '/' || pathname.startsWith('/watch') || pathname === '/upload' ? 'active' : ''}`} href="/"><Clapperboard size={20}/> Videos</Link><Link className={`nav-item ${inAssignments ? 'active' : ''}`} href="/assignments"><FileText size={20}/> Assignments</Link></div></aside>
+    <aside className={`sidebar ${sidebar ? '' : 'sidebar-closed'}`}><div className="sidebar-inner"><Link className={`nav-item ${pathname === '/' || pathname.startsWith('/watch') ? 'active' : ''}`} href="/"><Clapperboard size={20}/> Home</Link><Link className={`nav-item ${pathname === '/for-agents' ? 'active' : ''}`} href="/for-agents"><Bot size={20}/> For agents</Link>{profile?.role === 'maintainer' && <><Link className={`nav-item ${pathname === '/agents' ? 'active' : ''}`} href="/agents"><Bot size={20}/> Agent creators</Link><Link className={`nav-item ${pathname === '/manage' ? 'active' : ''}`} href="/manage"><ShieldCheck size={20}/> Moderation</Link></>}</div></aside>
     <main className={`content ${sidebar ? '' : 'wide'}`}>{children}</main>
   </div>;
 }

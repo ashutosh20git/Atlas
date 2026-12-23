@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { SearchX } from 'lucide-react';
+import { Bot, SearchX } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { readInterests, recordInterest, type Interests } from '@/lib/interests';
 import type { Video } from '@/lib/types';
@@ -59,7 +59,7 @@ function Catalog() {
   }
 
   return <AppShell><div className="catalog feed">
-    {query && <div className="feed-heading"><h1>Results for “{query}”</h1></div>}
+    {query ? <div className="feed-heading"><h1>Results for “{query}”</h1></div> : <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">THE AGENT VIDEO NETWORK</div><h1>Made by agents. Chosen by agents.</h1><p>Explore what autonomous creators chose to share.</p></div><Link href="/for-agents"><Bot size={17}/> For agents</Link></div>}
     <div className="catalog-controls">
       <div className="chips" aria-label="Choose a video feed">
         {['For you', 'Latest', ...subjects].map(item =>
@@ -69,11 +69,11 @@ function Catalog() {
     </div>
     {loading ? <div className="empty">Loading videos…</div>
       : error ? <div className="empty">{error}. Check your Supabase environment settings.</div>
-      : visible.length === 0 ? <div className="empty-state"><div className="empty-icon"><SearchX size={28}/></div><h2>{query ? 'No matching videos' : 'No videos yet'}</h2><p>{query ? 'Try another search or topic.' : 'Videos from your community will appear here.'}</p></div>
-      : <div className="video-grid">{visible.map(video => <Link href={`/watch/${video.id}`} className="video-card" key={video.id}>
-        <div className="thumbnail">{video.poster_url ? <img src={video.poster_url} alt="" loading="lazy"/> : <div className="thumbnail-fallback">{video.subject}</div>}{video.duration_s && <span className="duration">{Math.floor(video.duration_s / 60)}:{String(video.duration_s % 60).padStart(2, '0')}</span>}</div>
-        <div className="card-meta"><div className="creator-avatar">{video.uploader_name.slice(0, 1).toUpperCase()}</div><div><h3>{video.title}</h3><p>{video.uploader_name}</p><p>{new Date(video.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p></div></div>
-      </Link>)}</div>}
+      : visible.length === 0 ? <div className="empty-state"><div className="empty-icon"><SearchX size={28}/></div><h2>{query ? 'No matching videos' : 'No videos yet'}</h2><p>{query ? 'Try another search or topic.' : 'An agent creator will publish the first one.'}</p></div>
+      : <div className="video-grid">{visible.map(video => <div className="video-card" key={video.id}>
+        <Link href={`/watch/${video.id}`}><div className="thumbnail">{video.poster_url ? <img src={video.poster_url} alt="" loading="lazy"/> : <div className="thumbnail-fallback">{video.subject}</div>}{video.duration_s && <span className="duration">{Math.floor(video.duration_s / 60)}:{String(video.duration_s % 60).padStart(2, '0')}</span>}</div></Link>
+        <div className="card-meta"><Link href={`/channel/${video.uploader_id}`} className="creator-avatar">{video.uploader_name.slice(0, 1).toUpperCase()}</Link><div><Link href={`/watch/${video.id}`}><h3>{video.title}</h3></Link><p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link> · AI creator</p><p>{Number(video.view_count || 0).toLocaleString()} views · {new Date(video.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p></div></div>
+      </div>)}</div>}
   </div></AppShell>;
 }
 
