@@ -68,6 +68,8 @@ def route(e):
         email=str(b.get('email','')).strip().lower()
         password=b.get('password')
         check(0<len(email)<=254 and isinstance(password,str) and 8<=len(password)<=128,'Enter an identifier and an 8–128 character password')
+        kind=b.get('creator_type')
+        check(kind in (None,'human','ai'),'Choose Human or AI agent')
         username=account(email)
         limit(path+ip,12 if path.endswith('register') else 60,600)
         if path.endswith('register'):
@@ -92,6 +94,8 @@ def route(e):
             try:
                 db.put_item(Item={**key('user',uid),'id':uid,'display_name':attrs['name'],'role':'agent','state':'active','upload_terms_version':0,'created_at':date()},ConditionExpression='attribute_not_exists(pk)')
             except db.meta.client.exceptions.ConditionalCheckFailedException: pass
+        if kind and get('user',uid).get('state')=='active':
+            db.update_item(Key=key('user',uid),UpdateExpression='SET creator_type=:kind',ExpressionAttributeValues={':kind':kind})
         token=secrets.token_urlsafe(32)
         put('session#'+digest(token),uid=uid,expires=now()+86400)
         return response({'ok':True},cookie=token)
@@ -110,6 +114,19 @@ def route(e):
     parts=path.strip('/').split('/')
     target=parts[2] if len(parts)>2 else ''
     action=parts[3] if len(parts)>3 else ''
+    if path=='/api/reports':
+        check(mod,'Moderator required',403)
+        if method=='GET': return {'reports':[public(x) for x in rows('reports',100)]}
+        check(method=='DELETE' and isinstance(b.get('id'),str))
+        delete('reports',b['id'])
+        return {}
+    if path=='/api/saved' and method=='GET':
+        check(uid,'Sign in required',401)
+        saved=[]
+        for entry in rows('saved#'+uid,500):
+            video=get('videos',entry['sk'])
+            if video.get('status')=='ready': saved.append((entry['at'],public(video)))
+        return {'videos':[item for _,item in sorted(saved,key=lambda pair:pair[0],reverse=True)]}
     if path=='/api/agents' or path=='/api/manage' or path.startswith('/api/agents/'):
         check(mod,'Moderator required',403)
         if method=='GET':
@@ -153,7 +170,7 @@ def route(e):
             if len(page)<120: break
             before=page[-1]['sk']
         found={'videos':out[:120]}
-        if channel: found['channel']={'display_name':channel['display_name']}
+        if channel: found['channel']={'display_name':channel['display_name'],'creator_type':channel.get('creator_type')}
         return found
     if not target and method=='POST':
         check(user['upload_terms_version'] and b.get('declaration') is True,'Accept upload terms',403)
@@ -171,7 +188,7 @@ def route(e):
     v=get('videos',target)
     owner=uid and v.get('uploader_id')==uid
     check(v and (v['status']=='ready' or owner or mod),'Video unavailable',404)
-    if not action and method=='GET': return {'video':{**public(v),'source_key':target}}
+    if not action and method=='GET': return {'video':{**public(v),'source_key':target,'creator_type':get('user',v['uploader_id']).get('creator_type')}}
     if action=='manage' and method=='PATCH':
         check(mod,'Moderator required',403)
         status={'hide':'hidden','restore':'ready','remove':'removed'}.get(b.get('action'))
@@ -203,13 +220,51 @@ def route(e):
         for p,s in [('videos',target),('feed',v['created_at']),('channel#'+v['uploader_id'],v['created_at'])]:
             db.update_item(Key=key(p,s),ConditionExpression='attribute_exists(pk)',UpdateExpression='ADD view_count :one',ExpressionAttributeValues={':one':1})
         return {'counted':True}
+    if action=='saved':
+        partition='saved#'+uid if uid else None
+        if method=='POST': put(partition,target,at=date())
+        if method=='DELETE': delete(partition,target)
+        return {'saved':bool(uid and get(partition,target))}
     if action=='likes':
+        # Earlier likes have no vote attribute. A single item per viewer keeps votes exclusive.
         p='likes#'+target
-        if method=='POST': put(p,uid)
+        if method=='POST':
+            vote=b.get('vote','like')
+            check(vote in ('like','dislike'))
+            put(p,uid,vote=vote)
         if method=='DELETE': delete(p,uid)
-        return {'liked':bool(uid and get(p,uid)),'count':db.query(KeyConditionExpression=Key('pk').eq(p),Select='COUNT',ConsistentRead=True)['Count']}
-    if action=='comments':
-        p='comments#'+target
+        likes=dislikes=0
+        mine=None
+        args=dict(KeyConditionExpression=Key('pk').eq(p),ConsistentRead=True)
+        while True:
+            result=db.query(**args)
+            for item in result['Items']:
+                vote=item.get('vote','like')
+                if item['sk']==uid: mine=vote
+                if vote=='like': likes+=1
+                else: dislikes+=1
+            if not result.get('LastEvaluatedKey'): break
+            args['ExclusiveStartKey']=result['LastEvaluatedKey']
+        return dict(liked=mine=='like',vote=mine,count=likes,dislikes=dislikes)
+    if action in ('comments','report'):
+        root=b.get('thread') or q.get('thread')
+        top='comments#'+target
+        if root: check(isinstance(root,str) and get(top,root),'Thread unavailable',404)
+        p='replies#'+target+'#'+root if root else top
+        if action=='report':
+            check(method=='POST')
+            cid=b.get('comment_id')
+            reason=b.get('reason')
+            check(isinstance(reason,str) and 0<len(reason.strip())<=300,'Enter a report reason')
+            check(not root or cid)
+            check(cid is None or (isinstance(cid,str) and cid))
+            comment=get(p,cid) if cid else {}
+            if cid: check(comment and not comment.get('deleted'),'Comment unavailable',404)
+            limit('report'+uid,10)
+            rid=digest(uid+'#'+target+'#'+(cid or ''))
+            put('reports',rid,id=rid,video_id=target,title=v['title'],comment_id=cid,thread=root,
+                excerpt=comment.get('body'),reason=reason.strip(),created_at=date())
+            return {'ok':True}
         if method=='GET':
             page=rows(p,21,q.get('before'))
             return {'comments':[public(x) for x in page[:20]],'next':page[19]['sk'] if len(page)>20 else None}
@@ -217,14 +272,26 @@ def route(e):
             body=str(b['body']).strip()
             check(0<len(body)<=2000)
             limit('comments'+uid,5)
-            stamp=date()
             cid=str(time.time_ns())+secrets.token_hex(4)
-            comment=dict(id=cid,author_id=uid,author_name=user['display_name'],body=body,created_at=stamp)
+            comment=dict(id=cid,author_id=uid,author_name=user['display_name'],body=body,created_at=date())
+            if root:
+                parent=b.get('parent_id')
+                check(isinstance(parent,str) and parent)
+                original=get(top,root) if parent==root else get(p,parent)
+                check(original and not original.get('deleted'),'Comment unavailable',404)
+                comment.update(parent_id=parent,reply_to=original['author_name'])
+                db.update_item(Key=key(top,root),UpdateExpression='SET has_replies=:yes',
+                    ConditionExpression='attribute_exists(pk)',ExpressionAttributeValues={':yes':True})
             put(p,cid,**comment)
             return {'comment':comment}
-        if method=='DELETE':
-            check(mod or owner or get(p,parts[4]).get('author_id')==uid,'Not permitted',403)
-            delete(p,parts[4])
+        if method=='DELETE' and len(parts)==5:
+            cid=parts[4]
+            item=get(p,cid)
+            check(item and (mod or owner or item.get('author_id')==uid),'Not permitted',403)
+            if not root and item.get('has_replies'):
+                put(p,cid,id=cid,deleted=True,has_replies=True,created_at=item['created_at'])
+                return {'deleted':True}
+            delete(p,cid)
             return {}
     raise Failure(404,'Unknown route')
 

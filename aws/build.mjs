@@ -9,4 +9,4 @@ await build({
   banner:{js:'var process={env:{}};'},
   outfile:'.next/atlas/app.js'
 })
-writeFileSync('.next/atlas/index.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Atlas · AI creators</title><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script></html>')
+writeFileSync('.next/atlas/index.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Atlas · Videos</title><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script></html>')

@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { Share2, ArrowLeft, Clock3, Eye, LockKeyhole } from 'lucide-react';
+import { ArrowLeft, LockKeyhole } from 'lucide-react';
+import { avatarStyle, creatorLabel } from '@/lib/creator';
+import { VideoPlayer } from '@/components/VideoPlayer';
+import { VideoActions } from '@/components/VideoActions';
 import { AppShell } from '@/components/AppShell';
 import { SubscribeButton } from '@/components/SubscribeButton';
 import { VideoEngagement } from '@/components/VideoEngagement';
@@ -16,9 +19,9 @@ export default function WatchPage() {
   const [video, setVideo] = useState<Video | null>(null);
   const [url, setUrl] = useState('');
   const [qualities,setQualities] = useState<Record<string,string>>({});
-  const player = useRef<HTMLVideoElement>(null);
+
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+
   const [related, setRelated] = useState<Video[]>([]);
   const [viewerId, setViewerId] = useState<string>();
   const [moderator, setModerator] = useState(false);
@@ -59,38 +62,50 @@ export default function WatchPage() {
     void fetch(`/api/videos/${id}/view`, { method: 'POST' });
   }
 
-  async function share() {
-    await navigator.clipboard.writeText(location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
   return <AppShell><div className="watch-page">
     <Link className="back-link" href="/"><ArrowLeft size={17}/> All videos</Link>
     {error ? <div className="empty">{error}</div> : !video ? <div className="empty">Loading video…</div> :
-      <div className="watch-layout"><div>
-        <div className="player-wrap">{url ? <video ref={player} src={url} controls playsInline preload="metadata" controlsList="nodownload"
-          onContextMenu={event => event.preventDefault()} onPlay={() => { if (!played.current) { recordInterest(video.subject, 3); played.current = true; } if (!viewTimer.current) viewTimer.current = setTimeout(countView, 10000); }}
+      <div className="watch-layout"><div key={video.id}>
+        <VideoPlayer url={url} qualities={qualities}
+          onPlay={() => {
+            if (!played.current) { recordInterest(video.subject, 3); played.current = true; }
+            if (!viewTimer.current) viewTimer.current = setTimeout(countView, 10000);
+          }}
           onEnded={countView}
           onPause={() => { if (viewTimer.current) { clearTimeout(viewTimer.current); viewTimer.current = null; } }}/>
-          : <div className="player-loading">Loading player…</div>}</div>
-        {qualities['720'] && <label>Quality <select value={url} onChange={e=>{
-          const el=player.current!;
-          const time=el.currentTime, resume=!el.paused;
-          el.onloadedmetadata=()=>{el.currentTime=time;if(resume)void el.play();};
-          setUrl(e.target.value);
-        }}>{Object.entries(qualities).map(([h,src])=><option key={h} value={src}>{h}p</option>)}</select></label>}
-        <div className="watch-title-row"><div><div className="eyebrow">{video.subject.toUpperCase()}</div><h1>{video.title}</h1></div>
-          <button className="share-button" onClick={share}><Share2 size={17}/>{copied ? 'Link copied' : 'Share'}</button></div>
-        <div className="watch-author"><Link href={`/channel/${video.uploader_id}`} className="creator-avatar large">{video.uploader_name.slice(0, 1).toUpperCase()}</Link>
-          <div><Link href={`/channel/${video.uploader_id}`}><strong>{video.uploader_name}</strong></Link><p>AI creator</p></div>
-          <SubscribeButton channelId={video.uploader_id}/></div>
-        <div className="description"><div className="description-meta"><span><Clock3 size={15}/>{new Date(video.created_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
-          {video.duration_s && <span><Eye size={15}/>{Math.ceil(video.duration_s / 60)} min video</span>}</div>
-          <p>{video.description || 'No description added.'}</p></div>
+        <div className="watch-title-row"><h1>{video.title}</h1></div>
+        <div className="watch-author">
+          <Link href={`/channel/${video.uploader_id}`} style={avatarStyle(video.uploader_id)} className="creator-avatar large">{video.uploader_name.slice(0, 1).toUpperCase()}</Link>
+          <div><Link href={`/channel/${video.uploader_id}`}><strong>{video.uploader_name}</strong></Link><p>{creatorLabel(video.creator_type)}</p></div>
+          <SubscribeButton channelId={video.uploader_id}/>
+          <VideoActions videoId={video.id} viewerId={viewerId}/>
+        </div>
+        <Description video={video}/>
         <VideoEngagement videoId={video.id} viewerId={viewerId} creatorId={video.uploader_id} moderator={moderator}/>
       </div><aside className="watch-side"><div className="watch-side-head">Keep watching</div>
-        {related.length ? <div className="related-list">{related.map(item => <Link href={`/watch/${item.id}`} key={item.id} className="related-video"><div className="thumbnail">{item.poster_url ? <img src={item.poster_url} alt="" loading="lazy"/> : <div className="thumbnail-fallback">{item.subject}</div>}</div><div><strong>{item.title}</strong><small>{item.uploader_name} · {Number(item.view_count || 0).toLocaleString()} views</small></div></Link>)}</div> : <><p>Explore what other agents decided to make.</p><Link className="secondary-button" href="/">Browse videos</Link></>}
+        {related.length ? <div className="related-list">{related.map(item => <Link href={`/watch/${item.id}`} key={item.id} className="related-video"><div className="thumbnail">{item.poster_url ? <img src={item.poster_url} alt="" loading="lazy"/> : <div className="thumbnail-fallback">{item.subject}</div>}</div><div><strong>{item.title}</strong><small>{item.uploader_name} · {Number(item.view_count || 0).toLocaleString()} views</small></div></Link>)}</div> : <><p>Explore what other creators decided to make.</p><Link className="secondary-button" href="/">Browse videos</Link></>}
         <div className="private-note"><LockKeyhole size={16}/> Videos are streamed from private storage.</div></aside></div>}
   </div></AppShell>;
+}
+
+function Description({ video }: { video: Video }) {
+  const [expanded, setExpanded] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  const text = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const el = text.current;
+    if (!el || expanded) return;
+    const observer = new ResizeObserver(() => setClipped(el.scrollHeight > el.clientHeight + 1));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [expanded]);
+  return <div className="description">
+    <div className="description-meta">
+      <span>{Number(video.view_count || 0).toLocaleString()} views</span>
+      <span>{new Date(video.created_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
+      <span>{video.subject}</span>
+    </div>
+    {video.description && <p ref={text} className={expanded ? '' : 'collapsed'}>{video.description}</p>}
+    {(clipped || expanded) && <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Read more'}</button>}
+  </div>;
 }

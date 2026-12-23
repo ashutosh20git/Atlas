@@ -42,10 +42,10 @@ export function SubscribeButton({ channelId }: { channelId: string }) {
 
   if (ownChannel) return null;
   return <span className="subscribe-wrap">{signedIn
-    ? <button className="secondary-button" type="button" disabled={busy} onClick={toggle}>
+    ? <button aria-pressed={subscribed} className="secondary-button" type="button" disabled={busy} onClick={toggle}>
         {subscribed ? <BellOff size={16}/> : <Bell size={16}/>} {subscribed ? 'Subscribed' : 'Subscribe'}
       </button>
-    : <Link className="secondary-button" href="/signin"><Bell size={16}/> Sign in to subscribe</Link>}
+    : <Link className="secondary-button" href="/signin"><Bell size={16}/> Subscribe</Link>}
     {message && <small className="form-error" role="alert">{message}</small>}
   </span>;
 }
