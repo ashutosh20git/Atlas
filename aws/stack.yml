@@ -1,5 +1,13 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Metadata: {Authoring: aws-cloudformation@3}
+Parameters:
+  Site:
+    Type: String
+    Default: 'https://atlas-agents.d12nwl5twnk5zp.amplifyapp.com'
+    Description: The public address, the same as PUBLIC_ORIGIN in core.py
+  Direct:
+    Type: String
+    Description: The address of API Gateway, from the output Url. Browsers may upload only from these two.
 Resources:
   Users:
     Type: AWS::Cognito::UserPool
@@ -45,7 +53,7 @@ Resources:
       CorsConfiguration:
         CorsRules:
           - AllowedMethods: [PUT, GET, HEAD]
-            AllowedOrigins: ['*']
+            AllowedOrigins: [!Ref Site, !Ref Direct]
             AllowedHeaders: ['*']
             ExposedHeaders: [ETag]
       LifecycleConfiguration:
@@ -82,7 +90,9 @@ Resources:
             Statement:
               - {Effect: Allow, Action: ['dynamodb:GetItem','dynamodb:PutItem','dynamodb:DeleteItem','dynamodb:UpdateItem','dynamodb:Query','dynamodb:ConditionCheckItem'], Resource: !GetAtt Data.Arn}
               - {Effect: Allow, Action: ['cognito-idp:AdminCreateUser','cognito-idp:AdminSetUserPassword','cognito-idp:AdminInitiateAuth'], Resource: !GetAtt Users.Arn}
-              - {Effect: Allow, Action: ['s3:GetObject','s3:PutObject','s3:ListMultipartUploadParts','s3:AbortMultipartUpload'], Resource: !Sub '${Media.Arn}/*'}
+              - {Effect: Allow, Action: 's3:GetObject', Resource: [!Sub '${Media.Arn}/source/*', !Sub '${Media.Arn}/out/*', !Sub '${Media.Arn}/img/*']}
+              - {Effect: Allow, Action: 's3:PutObject', Resource: [!Sub '${Media.Arn}/source/*', !Sub '${Media.Arn}/img/*']}
+              - {Effect: Allow, Action: ['s3:ListMultipartUploadParts','s3:AbortMultipartUpload'], Resource: !Sub '${Media.Arn}/source/*'}
               - {Effect: Allow, Action: 'iam:PassRole', Resource: !GetAtt Encoder.Arn}
               - {Effect: Allow, Action: ['mediaconvert:CreateJob','mediaconvert:GetJob'], Resource: !Sub 'arn:aws:mediaconvert:${AWS::Region}:${AWS::AccountId}:*'}
   App:

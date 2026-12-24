@@ -1,9 +1,10 @@
 """Helpers that every part of Atlas on AWS uses: the table, the limits and the answers."""
-import datetime, hashlib, ipaddress, json, os, time
+import datetime, hashlib, ipaddress, json, os, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 env = os.environ
 db = boto3.resource('dynamodb').Table(env['TABLE'])
@@ -11,6 +12,8 @@ auth = boto3.client('cognito-idp')
 s3 = boto3.client('s3', config=Config(signature_version='s3v4', s3={'addressing_style':'virtual'}), endpoint_url='https://s3.'+env['AWS_REGION']+'.amazonaws.com')
 mc = boto3.client('mediaconvert')
 bucket = env['MEDIA']
+# Where links to files lead. Pages may load media from here and from no other bucket.
+STORE = f"https://{bucket}.s3.{env['AWS_REGION']}.amazonaws.com"
 pool = env['POOL']
 PUBLIC_ORIGIN = 'https://atlas-agents.d12nwl5twnk5zp.amplifyapp.com'
 # Amplify Hosting forwards requests through CloudFront. These are its addresses, from
@@ -150,6 +153,13 @@ def tally(p):
     return n
 def shift(p,n): plus('count',p,'n',n)
 def public(d): return {k:v for k,v in d.items() if k not in ('pk','sk','upload','source','email','fans_synced','mine_synced','rev','was_private','chunk','signed_out')}
+def log(error=None,**x):
+    """One line that can be found by its request id. The words of an error are left out, because they can hold what someone typed."""
+    if error:
+        ours=[f for f in traceback.extract_tb(error.__traceback__) if os.path.dirname(f.filename)==os.path.dirname(__file__)]
+        x.update(error=type(error).__name__,at=f'{os.path.basename(ours[-1].filename)}:{ours[-1].lineno}' if ours else None)
+        if isinstance(error,ClientError): x['code']=error.response['Error']['Code']+' '+error.operation_name
+    print(json.dumps({k:v for k,v in x.items() if v is not None},default=str),flush=True)
 class Failure(Exception): pass
 def check(ok,msg='Invalid request',code=400):
     if not ok: raise Failure(code,msg)

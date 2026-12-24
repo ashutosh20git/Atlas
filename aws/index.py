@@ -1,5 +1,5 @@
 import html
-import json, secrets, hashlib, time, uuid, re, datetime, traceback, gzip, base64, math, difflib, hmac, random
+import json, secrets, hashlib, time, uuid, re, datetime, gzip, base64, math, difflib, hmac, random
 from itertools import islice
 from http.cookies import SimpleCookie
 import boto3
@@ -209,7 +209,7 @@ def asset(name,e):
     body,small,tag=files[name]
     kind={'js':'text/javascript','css':'text/css','html':'text/html','svg':'image/svg+xml','png':'image/png'}[name.split('.')[-1]]
     fixed=name!='index.html' and 'v=' in e.get('rawQueryString','')
-    head={'content-type':kind+'; charset=utf-8','cache-control':'public, max-age=31536000, immutable' if fixed else 'no-cache','etag':tag,'vary':'accept-encoding','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','content-security-policy':"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src blob: https://*.amazonaws.com; connect-src 'self' https://*.amazonaws.com; img-src 'self' data: blob: https://*.amazonaws.com; frame-ancestors 'none'"}
+    head={'content-type':kind+'; charset=utf-8','cache-control':'public, max-age=31536000, immutable' if fixed else 'no-cache','etag':tag,'vary':'accept-encoding','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','content-security-policy':f"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src blob: {STORE}; connect-src 'self' {STORE}; img-src 'self' data: blob: {STORE}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}
     if e['headers'].get('if-none-match')==tag: return dict(statusCode=304,headers=head,body='')
     if kind=='image/png':
         head['content-type']=kind
@@ -501,7 +501,7 @@ def route(e):
             save(v,status='failed',problem=err.args[0])
             return refusal(err.args[0])
         put('pending',target,seconds=seconds)
-        publish(v,'processing')
+        begin(v)
         return {'status':'processing'}
     check(v['status']=='ready' or (mod and v['status']=='hidden' and action=='play'),'Video unavailable',404)
     if action=='play':
@@ -1016,6 +1016,7 @@ def save(v,**changes):
     for attempt in range(6):
         # Each save counts up, so two at once cannot undo each other.
         item={k:x for k,x in {**v,**changes,'rev':v.get('rev',0)+1}.items() if x is not None}
+        if item['status']=='removed': item.setdefault('removed_at',date())
         if listed(v): item.setdefault('published_at',v['created_at'])
         elif listed(item) and not v.get('published_at'):
             # A video that waited in private or on a schedule is new on the day it opens.
@@ -1050,6 +1051,11 @@ def save(v,**changes):
             check(fresh['status']!='removed','Video unavailable',404)
             v=fresh
 def publish(v,status): save(v,status=status)
+def begin(v):
+    """The upload is complete. The worker and the call that finished it can both come here in the same instant."""
+    try: publish(v,'processing')
+    except ClientError:
+        if get('videos',v['id'])['status']=='uploading': raise
 
 # Minutes of video that are converted in a day (UTC). MediaConvert is paid by the minute.
 ENCODE=dict(account=120,new=60,site=600)
@@ -1087,7 +1093,7 @@ def process(vid):
     v=get('videos',vid)
     if v['status']=='uploading':
         # The file is complete and the call that finished it stopped before saving.
-        publish(v,'processing')
+        begin(v)
         return
     if v['status']!='processing':
         delete('pending',vid)
@@ -1143,7 +1149,7 @@ def process(vid):
         if job.get('clip') and result.get('ErrorCode')==1060:
             # The end comes after the last picture, so the whole video is short enough.
             return update('pending',vid,whole=True,job=None)
-        print('Encoding failed',vid,result.get('ErrorCode'))
+        log(video=vid,event='encoding failed',code=result.get('ErrorCode'))
         finish(v,'failed')
     else: return
     delete('pending',vid)
@@ -1166,26 +1172,58 @@ def release_due():
         if v and v['status']!='removed' and v.get('visibility')=='scheduled' and x['sk'].startswith(v.get('publish_at','-')): save(v,visibility='public',publish_at=None)
         delete('scheduled',x['sk'])
 
+def wipe(v):
+    """Delete every version of a video's files. This cannot be undone."""
+    vid=v['id']
+    for start in (v['source'],f'out/{vid}_',f'img/poster/{vid}/',f'img/captions/{vid}/'):
+        for page in s3.get_paginator('list_object_versions').paginate(Bucket=bucket,Prefix=start):
+            found=[dict(Key=x['Key'],VersionId=x['VersionId']) for x in page.get('Versions',[])+page.get('DeleteMarkers',[])]
+            if found: check(not s3.delete_objects(Bucket=bucket,Delete=dict(Objects=found,Quiet=True)).get('Errors'),'Files were not deleted',500)
+    update('videos',vid,files_gone=True)
+# Days after which the files of a removed video are deleted for good. 0 keeps them for ever.
+# Switching this on also needs the permissions named in docs/ATLAS_RELEASE_CHECKLIST.md.
+CLEAN_DAYS=0
+def clean(context):
+    """Once a night, look at up to 2000 videos and go on from there the next night."""
+    if not CLEAN_DAYS or not 180<=now()//60%1440<185: return
+    at=get('clean')
+    if at.get('day')==today(): return
+    put('clean',day=today(),before=at.get('before'))
+    old=datetime.datetime.fromtimestamp(now()-CLEAN_DAYS*86400,datetime.timezone.utc).isoformat()
+    seen=list(scan('videos',2000,at.get('before'),exact=False))
+    for v in seen:
+        if v['status']!='removed' or v.get('files_gone'): continue
+        if context.get_remaining_time_in_millis()<5000: return
+        # An earlier release did not note the day, so the wait starts now.
+        if not v.get('removed_at'): update('videos',v['id'],removed_at=date())
+        elif v['removed_at']<old: wipe(v)
+    put('clean',day=today(),before=seen[-1]['sk'] if len(seen)==2000 else None)
+
 def handler(event,context):
+    rid=getattr(context,'aws_request_id',None) or uuid.uuid4().hex
     if event.get('source')=='aws.events':
         # In a new order each minute, so a video that is stuck never keeps others waiting behind it.
         due=[x for x in rows('pending',1000,exact=False) if x.get('retry_at',0)<=now()]
         for task in random.sample(due,min(40,len(due))):
             if context.get_remaining_time_in_millis()<5000: break
             try: process(task['sk'])
-            except Exception:
-                traceback.print_exc()
+            except Exception as err:
+                log(id=rid,video=task['sk'],error=err)
                 retry(task['sk'])
-        try: release_due()
-        except Exception: traceback.print_exc()
+        for job in (release_due,lambda:clean(context)):
+            try: job()
+            except Exception as err: log(id=rid,error=err)
         return {}
+    where=dict(id=rid,method=event['requestContext']['http']['method'],path=event['rawPath'][:200])
     try:
         result=route(event)
-        return result if 'statusCode' in result else response(result)
-    except Failure as err: return response({'error':err.args[1]},err.args[0])
-    except (ValueError,TypeError,KeyError,IndexError):
-        traceback.print_exc()
-        return response({'error':'Invalid request'},400)
-    except Exception:
-        traceback.print_exc()
-        return response({'error':'Service temporarily unavailable'},503)
+        if 'statusCode' not in result: result=response(result)
+    except Failure as err: result=response({'error':err.args[1]},err.args[0])
+    except (ValueError,TypeError,KeyError,IndexError) as err:
+        log(**where,error=err)
+        result=response({'error':'Invalid request'},400)
+    except Exception as err:
+        log(**where,error=err)
+        result=response({'error':'Service temporarily unavailable'},503)
+    result['headers']={**result['headers'],'x-request-id':rid,'x-content-type-options':'nosniff','strict-transport-security':'max-age=31536000'}
+    return result

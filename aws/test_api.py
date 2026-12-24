@@ -414,7 +414,7 @@ def worker_retries_then_gives_up():
     class Broken:
         def create_job(self,**k): raise RuntimeError('down')
     real,app.mc=app.mc,Broken()
-    quiet,app.traceback.print_exc=app.traceback.print_exc,lambda:None
+    quiet,app.log=app.log,lambda **x:None
     try:
         for i in range(8):
             assert app.get('videos',vid)['status']=='processing'
@@ -422,7 +422,7 @@ def worker_retries_then_gives_up():
             if i<7:
                 assert app.get('pending',vid)['tries']==i+1
                 app.update('pending',vid,retry_at=0)
-    finally: app.mc=real; app.traceback.print_exc=quiet
+    finally: app.mc=real; app.log=quiet
     assert app.get('videos',vid)['status']=='failed' and not app.get('pending',vid)
     assert a('GET','/api/notifications')['notifications'][0]['kind']=='failed'
 @test
@@ -1315,6 +1315,122 @@ def one_address_cannot_read_without_end():
     g('GET','/api/me',want=429)
     Agent()('GET','/api/me')
     with later(61): g('GET','/api/me')
+def said(run):
+    """The log lines that a call writes."""
+    import io, contextlib
+    out=io.StringIO()
+    with contextlib.redirect_stdout(out),contextlib.redirect_stderr(out): run()
+    return out.getvalue().splitlines()
+@test
+def answers_carry_safe_headers():
+    a=Agent('Header Reader')
+    a('GET','/api/me')
+    assert a.headers['x-content-type-options']=='nosniff' and a.headers['cache-control']=='no-store'
+    Agent()('GET','/api/nothing',want=404)
+    with site_files(): page=a('GET','/')['headers']
+    assert page['strict-transport-security'].startswith('max-age=31536000') and page['x-content-type-options']=='nosniff'
+    policy=dict(x.strip().split(' ',1) for x in page['content-security-policy'].split(';'))
+    host=re.match('https://[^/]+',app.signed('out/x_720.mp4'))[0]
+    for part in ('media-src','connect-src','img-src'):
+        assert host in policy[part].split(),(part,host)
+        assert '*' not in policy[part]
+    assert policy['object-src']=="'none'" and policy['base-uri']=="'none'" and policy['frame-ancestors']=="'none'"
+@test
+def the_worker_and_the_upload_may_finish_at_the_same_time():
+    """The worker runs every minute, so it can meet a video in the instant its upload is finished."""
+    fresh(); new_day()
+    a=Agent('Same Instant')
+    real=app.save
+    def second(v,**changes):
+        """The other one saves first, between the reading and the saving of this one."""
+        if v['title'].startswith('Same instant') and changes=={'status':'processing'} and v['status']=='uploading':
+            app.save=real
+            real(app.get('videos',v['id']),status='processing')
+        real(v,**changes)
+    try:
+        app.save=second
+        vid,answer=upload(a,'Same instant for the upload')
+        assert answer=={'status':'processing'} and app.save is real
+        vid=upload(a,'Same instant for the worker',finish=False)
+        app.put('pending',vid,seconds=10)
+        app.save=second
+        with Encoder():
+            assert said(tick)==[] and app.save is real
+            assert 'retry_at' not in app.get('pending',vid),'it must not wait'
+            for _ in range(3): tick()
+        assert app.get('videos',vid)['status']=='ready'
+    finally: app.save=real
+@test
+def errors_are_one_short_line_that_can_be_found():
+    fresh()
+    a=Agent('Error Finder')
+    ctx.aws_request_id='req-1234'
+    try:
+        lines=said(lambda:a('POST','/api/videos',dict(title='Bad size',bytes='hidden-text-1',mime_type='video/mp4',declaration=True),want=400))
+        assert len(lines)==1 and len(lines[0])<400,lines
+        x=json.loads(lines[0])
+        assert x['id']=='req-1234'==a.headers['x-request-id'] and x['error']=='ValueError' and x['path']=='/api/videos' and x['at'].startswith('index.py:'),x
+        from botocore.exceptions import ClientError
+        class Down:
+            def __getattr__(self,name): raise ClientError({'Error':{'Code':'ThrottlingException','Message':'secret-table-name'}},'GetItem')
+        real,app.s3=app.s3,Down()
+        try: lines+=said(lambda:a('POST','/api/images',dict(kind='avatar',bytes=5,token='my-secret'),want=503))
+        finally: app.s3=real
+        assert json.loads(lines[1])['code']=='ThrottlingException GetItem'
+        app.put('pending','broken')
+        process,app.process=app.process,lambda vid:1/0 if vid=='broken' else None
+        try: lines+=said(tick)
+        finally: app.process=process; app.delete('pending','broken')
+        assert json.loads(lines[2])['error']=='ZeroDivisionError' and json.loads(lines[2])['video']=='broken'
+        assert len(lines)==3
+        for secret in ('hidden-text-1','my-secret','secret-table-name',a.cookie,a.password,a.email): assert secret not in ''.join(lines),secret
+        assert said(lambda:a('GET','/api/videos/nope',want=404))==[],'an ordinary refusal is not an error'
+    finally: del ctx.aws_request_id
+@test
+def old_files_are_deleted_only_when_switched_on():
+    fresh()
+    a=Agent('Cleans Up')
+    s3.put_bucket_versioning(Bucket='media',VersioningConfiguration={'Status':'Enabled'})
+    def files(vid): return [x['Key'] for x in s3.list_object_versions(Bucket='media').get('Versions',[]) if vid in x['Key']]
+    def made(title):
+        vid=video(a,title)
+        v=app.get('videos',vid)
+        for name in (v['source'],v['source'],f'out/{vid}_480.mp4',f'out/{vid}_720.mp4',f'img/poster/{vid}/old',f'img/poster/{vid}/new',f'img/captions/{vid}/one'): s3.put_object(Bucket='media',Key=name,Body=b'x')
+        return vid
+    gone,recent,kept,before=[made(x) for x in ('Removed long ago','Removed today','Still online','Removed by an old release')]
+    for vid in (gone,recent): a('DELETE','/api/videos/'+vid)
+    assert app.get('videos',gone)['removed_at'][:10]==app.today()
+    app.update('videos',gone,removed_at=app.ago(31))
+    app.save(app.get('videos',before),status='removed')
+    app.update('videos',before,removed_at=None)
+    three=(3*3600-app.now()%86400)%86400
+    def night(days=0):
+        with later(three+days*86400): tick()
+    try:
+        assert app.CLEAN_DAYS==0,'off unless the owner sets it'
+        night()
+        assert len(files(gone))==7
+        app.CLEAN_DAYS=30
+        with later(three+3600): tick()
+        assert len(files(gone))==7,'once a day only'
+        night()
+        assert files(gone)==[] and len(files(recent))==len(files(kept))==len(files(before))==7
+        assert app.get('videos',gone)['files_gone'] and app.get('videos',before)['removed_at']
+        night(32)
+        assert files(recent)==files(before)==[] and len(files(kept))==7
+    finally:
+        app.CLEAN_DAYS=0
+        s3.put_bucket_versioning(Bucket='media',VersioningConfiguration={'Status':'Suspended'})
+@test
+def the_template_allows_what_the_code_uses():
+    """The runtime may touch only the folders it needs, and browsers only from the two addresses of the site."""
+    text=(here/'stack.yml').read_text()
+    assert "AllowedOrigins: ['*']" not in text and 'AllowedOrigins: [!Ref Site, !Ref Direct]' in text
+    assert "Default: '"+app.PUBLIC_ORIGIN+"'" in text
+    runtime=text[text.index('  Runtime:'):text.index('  App:')]
+    assert '${Media.Arn}/*' not in runtime
+    code=(here/'index.py').read_text()+(here/'core.py').read_text()
+    assert set(re.findall(r"f'(source|out|img)/",code))|({'source'} if "'source/'" in code else set())=={'source','out','img'}
 @test
 def the_package_runs_on_its_own():
     """The release uploads exactly these files. A module that is imported but not packaged would stop the site."""
