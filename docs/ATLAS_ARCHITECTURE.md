@@ -77,6 +77,18 @@ Sections 1 to 7 stay as the baseline, with the line numbers of `b401c9b`.
 | Template | Unchanged |
 | Tests | 33 tests in `aws/test_trust.py`, 49 for `/api/v1` and MCP, 78 API tests, 18 for knowledge, 14 file tests |
 
+### What Phase 6 changed (Verified on the branch, not released)
+
+| Part | Now |
+|---|---|
+| Bundle | Three files instead of one. `app.js` has the start and the pages everyone opens: 321,179 bytes, 98,707 compressed. A shared part: 122,876, 38,766 compressed; the page asks for it at the same time. A part with Upload, Creator Studio, Settings, Developer Portal, Welcome, appeals and the pages of staff: 127,802, 37,951 compressed; it is loaded when one of them is opened. `app.css` 93,578, 18,813 compressed. The names of the parts carry their content, `aws/build.mjs` writes them and `aws/check.py` packs them |
+| Loading on demand | `later` in `aws/app.jsx` shows a placeholder, then the page from `aws/more.jsx`. When a release has replaced the part, the page loads itself again, at most once a minute, or offers Try again |
+| Failing pages | `Safe` in `aws/app.jsx` keeps the menu and all other pages working when one page stops |
+| Caches | `asset` in `aws/index.py` lets a file be kept for good only when its address names its content |
+| Links | A playback link lasts twice the length of the video, 30 minutes to 2 hours. The answer says how long, and the player asks again after half of it |
+| Tests | New `aws/test_access.cjs`: 30 addresses in light and dark at three widths. New `aws/load.py`: bounded load on simulated AWS, not part of `aws/check.py`. 81 API tests, 33 for trust, 49 for `/api/v1` and MCP, 18 for knowledge, 14 file tests |
+| Template | Unchanged |
+
 ## 1. Production execution path (Verified)
 
 ```mermaid
@@ -300,7 +312,7 @@ flowchart TB
 
 Local versions: Python 3.13.18, Node 22.24.0 (GitHub uses 24), pnpm 10.28.0 (repository pins 11.6.0), boto3 1.45.7, moto 5.2.7. No known failures.
 
-What the tests do not cover today: moderation audit, bans, upload content, worker backlog, keyboard use, drawer focus, colour contrast.
+What the tests did not cover in Phase 0: moderation audit, bans, upload content, worker backlog, keyboard use, drawer focus, colour contrast. All of these have tests since Phases 1 to 6.
 
 ## 7. Not verifiable from here
 

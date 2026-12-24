@@ -313,6 +313,10 @@ The first playback after a release also makes the secret of the tickets, one wri
 
 ### Phase 1 changes
 
+### After Phase 6
+
+The same script at 1,000 public videos. Every request reads the same as after Phase 5. Moderation reads up to 100 rows of the feed more, only when the site has more than 500 videos. Milliseconds and limits are in [ATLAS_CAPACITY_REPORT.md](ATLAS_CAPACITY_REPORT.md).
+
 Three actions cost a little more: registering (one write), signing in (three reads) and starting an upload (two reads). They are rare, and [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) sets them against the savings.
 
 ## 3. New items (Proposed)
@@ -321,7 +325,7 @@ Every new item carries `v` (item version, starting at 1) and `created_at`. A mis
 
 Phases 2 to 5 are built, see section 1.
 
-Phase 6 plans no new items.
+Phase 6 has no new items and no new fields.
 
 ### Size and growth
 

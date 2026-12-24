@@ -73,7 +73,7 @@ Files of removed videos stay in S3. `CLEAN_DAYS` in index.py can delete them for
 
 ## Tests
 
-The API tests run the Lambda code against in-memory copies of the AWS services and need no AWS account. They take about three minutes. test_trust.py tests appeals, verification, the origin of videos and the numbers of Creator Studio, test_knowledge.py topics, collections, picks and transcripts, test_v1.py the API for programs and MCP, test_media.py the file checks, test_api.py the rest, and testbed.py simulates AWS for them. One more test moves data from the last release to this one and back, so that a release can be undone; after a release, set LAST in check.py to the released commit.
+The API tests run the Lambda code against in-memory copies of the AWS services and need no AWS account. They take about three minutes. test_trust.py tests appeals, verification, the origin of videos and the numbers of Creator Studio, test_knowledge.py topics, collections, picks and transcripts, test_v1.py the API for programs and MCP, test_media.py the file checks, test_api.py the rest, and testbed.py simulates AWS for them. test_access.cjs opens every page in light and dark at three widths and checks names, keyboard focus, sizes, contrast and width. load.py measures how long requests take and whether counts stay right when many people write at once; run it by hand with python -u aws/load.py. It uses simulated AWS too. One more test moves data from the last release to this one and back, so that a release can be undone; after a release, set LAST in check.py to the released commit.
 
 ```sh
 python -m pip install -r aws/requirements-test.txt

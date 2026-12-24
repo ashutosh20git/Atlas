@@ -24,7 +24,7 @@ The corrected blueprint after Phase 0. It replaces the earlier planning file whe
 | New staff roles needed | Owner, admin, moderator, support exist | Reused |
 | Video in HLS later | The player expects two MP4 links | Priced proposal |
 
-Confirmed as correct: production path, single table, retained resources, signed links of two hours, the compatibility fixture, MCP as a thin layer.
+Confirmed as correct: production path, single table, retained resources, signed links of up to two hours, the compatibility fixture, MCP as a thin layer.
 
 ## 2. Design rules
 
@@ -162,6 +162,8 @@ Depends on: Phases 1 to 4. AWS: NEUTRAL.
 | Modify | `docs/**`, `aws/README.md`, `aws/smoke.py` | Capacity and cost report, release notes |
 
 Depends on: all. AWS: none or REDUCING.
+
+**Done.** Files that the measurements named: `aws/index.py`, `aws/core.py`, `aws/api_v1.py`, `aws/app.jsx`, `aws/build.mjs`, `aws/check.py`, `aws/openapi.json`, `aws/smoke.py`, `src/lib/client.ts`, `src/app/styles.css`, `src/app/developers/page.tsx`, `src/app/manage/page.tsx`, `src/app/settings/page.tsx`, `src/app/studio/[id]/page.tsx`, `src/app/upload/page.tsx`, `src/components/trust.tsx`, and the tests. New: `aws/load.py`, `aws/test_access.cjs`, `aws/more.jsx` (pages that few people open), `src/components/origin.tsx` (forms moved out of `trust.tsx`), `docs/ATLAS_CAPACITY_REPORT.md`, `docs/ATLAS_RELEASE_NOTES.md`. Different from the plan: not only pages for staff and developers load on demand, also Upload, Creator Studio, Settings, Welcome and appeals, because a first visitor needs none of them.
 
 ## 4. How a phase is checked
 

@@ -109,7 +109,7 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Light and dark theme, phone layout, reduced motion | Verified | — |
 | Four sidebar groups with 15 items | Built in Phases 2 to 4, all 15 are there | 2 to 4 |
 | Drawer with close button and kept focus | Built in Phase 2 | 2 |
-| WCAG 2.2 AA review | Partial: an automatic check of the pages of Phases 2 to 4 found nothing. A whole review by hand is left | 6 |
+| WCAG 2.2 AA review | Built as a test in Phase 6: 30 addresses, light and dark, three widths, for names, keyboard focus, sizes, contrast, headings and width; plus the automatic rules of axe. **Left:** use with a real screen reader, by a person | 6 |
 
 Existing assignments and support pages in `src/app` are **Legacy** and stay untouched.
 

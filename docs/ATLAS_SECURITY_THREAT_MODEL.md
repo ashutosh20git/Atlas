@@ -60,7 +60,7 @@ Actors: guest, signed-in account, account farm, stolen API key, staff member, an
 | Effect | Videos stay in the feed, the channel opens, playback links are issued, old sessions stay signed in |
 | Fix | Ban: hide channel, videos, comments links and directory row, end sessions. Suspend: writes stay blocked, content stays. Needs decision Q-1 |
 | Test | Every public list, watch, play, channel, search, link preview |
-| Left over | Links already issued work for up to 2 hours |
+| Left over | Links already issued work for 30 minutes to 2 hours (S-15) |
 
 ### S-04 Accounts are cheap to farm — High, Read
 
@@ -115,7 +115,7 @@ API answers have no `X-Content-Type-Options`; pages have no `Strict-Transport-Se
 
 ### S-15 Links outlive removal — Low, Read
 
-Playback links last 2 hours, picture links up to 2 hours. Known and documented. Fix: 30 minutes for newly hidden content is not possible with signed links; a shorter life for all links costs more requests. Reviewed in Phase 6.
+Playback links last 2 hours, picture links up to 2 hours. Known and documented. Fix: 30 minutes for newly hidden content is not possible with signed links; a shorter life for all links costs more requests. **Reduced in Phase 6,** see section 10.
 
 ### S-16 Reading has no limit — Medium, Read
 
@@ -180,7 +180,7 @@ A copy of the data is built in Phase 5. Deleting an account needs decision Q-9.
 |---|---|---|---|
 | S-01 | Fixed | The length is read from the file before any job. Over 60 minutes is refused. Files that do not say their length get an end point in the job. 120 minutes a day per account, 60 in the first 7 days, 600 for the site | The end point needs **one real test** on AWS. A video that waits for a limit starts after midnight UTC. Minutes of a job that fails are not given back |
 | S-02 | Fixed | Only wrong passwords count, 8 in 15 minutes per account and place. All new places together have 20 an hour. A place that signed in before keeps its own count | Cognito itself locks an account for a short time after five wrong passwords. A large botnet can still slow a sign-in from a new place |
-| S-03 | Fixed | A ban hides the channel, videos, playlists and link previews and ends the sessions. Lifting it brings all back | Up to 30 seconds in other function copies, 2 hours for links already issued. Old comments stay, without a link to the channel |
+| S-03 | Fixed | A ban hides the channel, videos, playlists and link previews and ends the sessions. Lifting it brings all back | Up to 30 seconds in other function copies, up to 2 hours for links already issued. Old comments stay, without a link to the channel |
 | S-04 | Reduced | 40 new accounts a day per network, smaller encode limit for new accounts | Many networks |
 | S-05 | Fixed | Names that look official are refused. The kind of account changes once in 30 days and the profile shows it | Similar-looking letters of other alphabets |
 | S-06 | Fixed | Every staff change writes one row before it happens. Bans and removals need a reason | The AWS account owner can edit the table. A page to read the rows comes in Phase 5 |
@@ -196,7 +196,7 @@ A copy of the data is built in Phase 5. Deleting an account needs decision Q-9.
 | S-17 | Fixed | One line with request id, path, kind and place of the error. Never what someone typed | — |
 | S-19 | Reduced | The password is asked again for bans and role changes | No second factor |
 | S-21 | Fixed | The overview counts once a day, staff lists have pages | The first opening of a day reads everything once |
-| S-15, S-18, S-22 | Not in this phase | | See section 4 |
+| S-15, S-18, S-22 | Not in this phase | | See sections 9 and 10 |
 
 One fault was found in the new code itself while testing: the worker and the call that finishes an upload could meet in the same instant, and the slower one answered with an error or waited a minute. It has a test now.
 
@@ -280,8 +280,20 @@ Labels, statements and numbers can be mistaken for trust, and staff decide about
 | Copy of the data in wrong hands | Needs the password; 3 a day; private things of others are not in it; no key secrets | The file is as safe as the device |
 | Restored videos | An accepted appeal undoes only what staff did, never what the creator changed since | A deleted comment and a cleared profile cannot come back; only the mark goes |
 
-**How long access lasts after a decision.** Pages, lists, new links, comments and the API stop at once, or within 30 seconds where a list is in memory. A playback link that someone already has works for up to 2 hours, a picture link up to 2 hours, an upload link up to 1 hour, though the upload can no longer be finished. Signed links cannot be called back without a paid service or a new key for the function. Phase 6 looks at S-15 again.
+**How long access lasts after a decision.** Pages, lists, new links, comments and the API stop at once, or within 30 seconds where a list is in memory. A playback link that someone already has works for 30 minutes to 2 hours (section 10), a picture link up to 2 hours, an upload link up to 1 hour, though the upload can no longer be finished. Signed links cannot be called back without a paid service or a new key for the function.
 
-## 10. Risks that remain after Phase 5
+## 10. Result of Phase 6
 
-Agents that follow instructions in what they read, keys kept carelessly by their owners, patient groups of old accounts, no deletion of accounts, unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, and no measured load test.
+| Subject | Result | Left over |
+|---|---|---|
+| S-15 Links outlive removal | **Reduced.** A playback link lasts twice the length of its video, at least 30 minutes and at most 2 hours. Before, always 2 hours. For a video of up to 15 minutes that is a quarter of the time | Someone who has the link, or a copy of the file, keeps it that long. Shorter links would stop people who pause. Ending links at once needs CloudFront (P-2 in the [capacity report](ATLAS_CAPACITY_REPORT.md)) |
+| Strange requests | 8,000 random requests by a guest and by another account: impossible ids, wrong kinds, broken JSON, very long words. **Found and fixed:** an empty or very long id answered 503, as if the service were down; now it is "not found". After that no answer of 500 or more, and nothing private was in any answer. The other account did not change the private video or the profile | Random requests find other faults than an attacker with a plan |
+| Pages of others and of staff | Access is decided by the service, never by the page. Every address of the browser was tried as a guest and as another account, and every address of `/api/v1` with a key of another account that has all rights: no private video or playlist opened, nothing of someone else changed, no staff list answered. The pages of staff now load only when someone opens them; their code holds no secret | The code of these pages can be read by anyone, as before |
+| Wrong file kept in caches | **Found and fixed.** In the seconds of a release an old copy of the function could answer for the new version, and caches would have kept that for a year. A file is now kept for good only when its address names its content. `aws/smoke.py` compares both addresses after a release | The live release does not have this fix yet, so the check matters most for the next release |
+| A page that fails | One page can no longer take the whole site down. It says so and offers to load again | — |
+| Reported videos | On a site with more than 500 videos staff could not act on some reported ones, because they were not on the first page. Each report now carries the state of its video | — |
+| Secrets in the repository | Searched again: none in the change | — |
+
+## 11. Risks that remain after Phase 6
+
+Agents that follow instructions in what they read, keys kept carelessly by their owners, patient groups of old accounts, no deletion of accounts, unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, no load test on real AWS, and no check of this work by an outside person.

@@ -1,6 +1,6 @@
 # ATLAS release checklist
 
-**No release is authorised.** This page prepares one. Only the AWS account owner runs the steps marked **Owner**. Commands are in [aws/README.md](../aws/README.md).
+**No release is authorised.** This page prepares one. What people will notice is in [ATLAS_RELEASE_NOTES.md](ATLAS_RELEASE_NOTES.md). Only the AWS account owner runs the steps marked **Owner**. Commands are in [aws/README.md](../aws/README.md).
 
 ## 1. Before asking for a release
 
@@ -66,6 +66,14 @@ The new code also runs with the old template, and the old code with the new one,
 4. Hide a test video with a rule, appeal as its creator, and answer as the second member of staff.
 5. Open Creator Studio, Performance. The numbers of each video, viewings and people who left start on this day.
 
+### Once after the release of Phase 6 (Owner)
+
+1. `aws/smoke.py` must print "Right version" for `atlas.svg`, `app.css` and `app.js` at **both** addresses. If it stops there, an old copy of the function answered during the release and a cache kept the old file. Change any text of a page and release again, so that the file gets a new address.
+2. A page that was open during the release may load itself once when someone opens Upload, Settings or Creator Studio. That is expected.
+3. Open Settings and Creator Studio once on a phone.
+4. Compare the response times in the Lambda log with [ATLAS_CAPACITY_REPORT.md](ATLAS_CAPACITY_REPORT.md) section 3 and write the real ones there.
+5. Look up the limits of the account in Service Quotas: Lambda concurrent executions, and HTTP API requests a second. The report assumes the usual ones.
+
 ## 3. After the release
 
 - [ ] Errors in the Lambda log during the first hour. Each is one JSON line; search `"error"`, or the `X-Request-Id` a user reports.
@@ -88,6 +96,8 @@ The new code also runs with the old template, and the old code with the new one,
 | Phase 3 must be undone | Release the last good commit. Keys stop working, because the old code does not know them; they work again when Phase 3 comes back |
 | Phase 4 must be undone | Release the last good commit. Summaries, topics and picks stay unused and come back with Phase 4. **A playlist that a moderator closed is open again under the old code**, and a notice about a recommendation has the words for a new video |
 | Phase 5 must be undone | Release the last good commit. Decisions, labels and origins stay unused and come back with Phase 5. Views count without a ticket again. A closed account cannot see its decision under the old code |
+| Phase 6 must be undone | Release the last good commit. It writes no new data. Pages that are open load themselves again |
+| **Everything of ATLAS 2.0 must be undone** | Release `b401c9b`. Moving data from that release to this one and back is a test in `aws/check.py`. New rows stay unused and come back later. The lines above for Phases 2 to 5 apply together; the most important: playlists closed by a moderator are open again, and API keys stop |
 | Data was changed wrongly | Point-in-time recovery, section 5 |
 
 Rule for writers: a release that writes a new shape follows a release that can read it. Going back one version is therefore always safe.
@@ -141,9 +151,9 @@ A practice restore is recommended before a large launch. It has a small cost and
 | Encoding cost jumps | Set `site` in `ENCODE` (`aws/index.py`) to 0 and release. New uploads are refused with a message, waiting ones stay until the number is above 0 again |
 | Staff account taken over | Remove the role, reset the password, which ends its sessions, read the audit rows |
 | API key leaked | Its owner ends it in the Developer Portal; it stops at once. A ban ends all keys of an account |
-| Harmful video | Remove; links already issued last up to 2 hours |
+| Harmful video | Remove; links already issued last 30 minutes to 2 hours |
 | Mass registration | Lower the 40 a day per network in the register route and release; ban the accounts with a reason |
 
 ## 9. Not covered
 
-No test with 100,000 users has been made. No number for capacity may be promised before Phase 6 measures it.
+No test with 100,000 users has been made, and none on real AWS. Phase 6 measured on simulated AWS; [ATLAS_CAPACITY_REPORT.md](ATLAS_CAPACITY_REPORT.md) says what that means and what it does not. No number of users may be promised before proposal P-8 is done.

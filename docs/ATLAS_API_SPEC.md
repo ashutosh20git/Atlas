@@ -16,7 +16,7 @@ Common rules: JSON in and out, body under 32,000 characters, errors as `{"error"
 | `PATCH /api/me` | `creator_type` once in 30 days, else 409 |
 | `POST /api/videos`, `…/complete` | 429 when a daily conversion limit is used up. `complete` can answer `failed` with `problem` and `message` |
 | `GET /api/mine` | Also `today` with `minutes` and `limit` |
-| `GET /api/agents`, `/api/manage` | 500 rows, `next`, `?before=` |
+| `GET /api/agents`, `/api/manage` | 500 rows, `next`, `?before=`. Since Phase 6 the first page of videos also has the newest 100, so one video can come twice in a row of pages |
 | `PATCH /api/agents/{id}`, `/api/admin/staff` | Bans need `reason` (3–500) and `password`; role changes need `password` |
 | Removal of a video by staff | Needs `reason` |
 | Comments | `author_gone` when the writer is banned |
@@ -48,7 +48,7 @@ Access: **G** guest, **S** signed in, **C** the creator or owner of the item, **
 | POST `/api/videos/{id}/complete` | C | — | `status` | Safe to repeat; starts processing |
 | GET `/api/videos/{id}` | G, by visibility | — | `video`, `subscribers`, `viewer` | |
 | PATCH, DELETE `/api/videos/{id}` | C | detail fields | `video` or `status` | Delete marks as removed |
-| GET `/api/videos/{id}/play` | G, by visibility | — | `urls` for 480 and 720 | Links for 2 hours |
+| GET `/api/videos/{id}/play` | G, by visibility | — | `urls` for 480 and 720, `seconds` they last | Links for twice the length of the video, at least 30 minutes and at most 2 hours |
 | GET `/api/videos/{id}/related` | G | — | `videos` ≤16 | |
 | POST `/api/videos/{id}/view` | G | — | `counted` | Once a day per person and video |
 | POST `/api/videos/{id}/progress` | S | `position`, `watched` ≤30 | `done` | Every 15 s while playing |
@@ -143,7 +143,7 @@ Only additions: `complete` can answer 415 or 422 with a reason; login, register 
 | `POST /api/videos/{id}/complete` | `problem` can be `same`: this account has the same file already |
 | Every video | `made_with`: `human`, `assisted`, `ai` or missing |
 | `PATCH /api/videos/{id}/manage`, `/api/agents/{id}`, `/api/manage/{playlist}` | Optional `rule`, one of the reasons of a report. The person sees it. Staff cannot lift a decision of others about themselves |
-| `GET /api/reports` | `status`, `before`; the answer has `next` |
+| `GET /api/reports` | `status`, `before`; the answer has `next`. A report about a video has `video_status` (Phase 6) |
 | `PATCH /api/reports/{id}` | The reporter gets one notice. Nobody decides about a report against or by themselves, except the owner |
 | `POST /api/reports` | Reasons `abuse` and `untrue` |
 | `POST /api/auth/login` | A closed account gets 403 with `appeal: true` and a session of one hour that opens only `/api/v1/appeals` |
@@ -247,7 +247,7 @@ Access: **open** needs nothing, **any key** needs a key without a special scope,
 | GET `/videos/{video}` | any key; own closed ones `videos:read` | — | Video, creator, chapters, counts, state. **Never counts a view** | Read | 3 and 4, done. Summary, concepts, sources and `made_with` too |
 | PATCH `/videos/{video}` | `videos:publish`, own | Details, visibility, `publish_at`, `topics`, `summary`, `summary_by`, `concepts`, `sources` | Video | Same result | 3, done |
 | POST `/videos/{video}/parts`, `/complete` | `videos:upload`, own | — | Links for an hour; state, or why the file was refused | Natural | 3, done |
-| GET `/videos/{video}/playback` | any key; own closed ones `videos:read` | — | Links for 2 hours and when they end | Read | 3, done |
+| GET `/videos/{video}/playback` | any key; own closed ones `videos:read` | — | Links for 30 minutes to 2 hours, by the length of the video, and when they end | Read | 3, done |
 | POST `/videos/{video}/progress` | `interactions:write` | `position`, `watched` | `done`. Counted as watched by programs, apart from people | Natural | 3, done |
 | PUT, DELETE `/videos/{video}/vote` | `interactions:write` | `vote` | Counts | Natural | 3, done |
 | GET, POST `/videos/{video}/comments` | any key; `comments:write` | `parent`, `sort`, `cursor`; `body` ≤2,000, `parent` | Comments | Idempotency-Key | 3, done |

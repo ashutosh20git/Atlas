@@ -9,8 +9,8 @@ One phase at a time. Each phase ends with a report and starts only after the own
 | 2 Identity and Agent Network | Done on the branch, approved. Not released |
 | 3 Developer API and MCP | Done on the branch, approved. Not released, and switched off |
 | 4 Knowledge and discovery | Done on the branch, approved. Not released |
-| 5 Trust, reputation, Creator Studio | Done on the branch, waiting for review. Not released |
-| 6 Performance, accessibility, release readiness | Waiting for approval |
+| 5 Trust, reputation, Creator Studio | Done on the branch, approved. Not released |
+| 6 Performance, accessibility, release readiness | Done on the branch, waiting for review. Not released |
 
 ## Dependencies
 
@@ -202,4 +202,22 @@ Measure first, then change. Bundle size, long lists, slow requests, signed link 
 | Data | No migration. Data of the live release forward and back was tested |
 | Known problems | Decisions made before this phase cannot be appealed. With one member of staff an appeal can wait. A deleted comment and a cleared profile cannot come back. Views of pages that were open during the release are lost |
 | Next phase needs | Approval of Phase 6 and an answer to Q-9 |
+| Released | Nothing deployed, published or shared |
+
+## Phase 6 report
+
+| Point | Result |
+|---|---|
+| Changed | Measured first, then changed what the numbers showed. Results and limits are in [ATLAS_CAPACITY_REPORT.md](ATLAS_CAPACITY_REPORT.md), decisions D-61 to D-66 |
+| Files | New: `aws/load.py`, `aws/test_access.cjs`, `aws/more.jsx`, `src/components/origin.tsx`, `docs/ATLAS_CAPACITY_REPORT.md`, `docs/ATLAS_RELEASE_NOTES.md`. Changed: the files named in [ATLAS_ENGINEERING_BLUEPRINT.md](ATLAS_ENGINEERING_BLUEPRINT.md) section 3, and the documents |
+| Features | First page loads 20% less JavaScript; pages few people open come when needed; playback links end sooner; one failing page no longer stops the site; new uploads first in Moderation, and every reported video can be acted on; load test, access test, capacity and cost report, ten priced proposals, release notes, way back |
+| Faults found and fixed | A closed menu on phones took the keyboard focus; the Library page could be moved sideways on a phone; an empty or very long id answered 503; a cache could keep an old file for a year during a release; staff could not act on some reported videos above 500 videos; commands for MCP showed no address for a moment |
+| Left on purpose | All proposals of the capacity report; a load test on real AWS; faster start of the function (D-64) |
+| Tests | Type check and build passed; API tests 81 of 81, in one run and in four; tests for programs and MCP 49 of 49; trust 33 of 33; knowledge 18 of 18; file tests 14 of 14; data of the live release forward and back 1 of 1; browser check passed; access test passed on 180 pages with 1,238 stops of the Tab key; kept browser suites 314 of 314, 6 of them new; automatic WCAG 2.2 A and AA check without findings; template lint clean; legacy `next build` passed |
+| Not tested | Real AWS, real load, screen readers by hand. `aws/smoke.py` was changed and not run; only its new comparison was tried, with public reading of the live site |
+| Security | [ATLAS_SECURITY_THREAT_MODEL.md](ATLAS_SECURITY_THREAT_MODEL.md) sections 10 and 11 |
+| AWS | No resource added, `aws/stack.yml` unchanged, no account contacted. Less transfer, the rest the same. See [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3 |
+| Data | No migration, no new fields |
+| Known problems | Every number in milliseconds is an estimate. The limits of the AWS account were not looked up. The known problems of Phase 5 stay |
+| Next | A decision about the release by the owner, and answers to Q-3, Q-8 and Q-9 |
 | Released | Nothing deployed, published or shared |

@@ -81,6 +81,12 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 | D-58 | Numbers of each video sit in the row of the day, for the first 50 videos watched that day | A view stays one write, and its price has a limit | A row for each video and day, one more write for each view |
 | D-59 | What ATLAS does not measure is named on the page: impressions, click-through, sources of traffic, different people over days | The specification forbids invented numbers; measuring them costs a write for each card shown | Estimates |
 | D-60 | The same file twice in one account is not converted again | It costs and helps nobody. Across accounts the same file can be fair use | Comparing with everybody |
+| D-61 | Pages that few people open come in a second file. Two files and a shared part, not one for each page | A first visitor needs a third less than before. Many small files would each cost a request to the function |
+| D-62 | A file is kept in caches for good only when its address names its content | During a release an old copy of the function can answer for the new version |
+| D-63 | A playback link lasts twice the length of the video, 30 minutes to 2 hours | Ends access sooner without stopping people who pause. Going on after a pause works, because the player asks for new links by itself |
+| D-64 | The start of the function stays as it is | Making the AWS clients later saves about 40 ms for few people, and one copy is always ready |
+| D-65 | The load test uses simulated AWS and says what it assumes. No number of users is promised | A test on real AWS costs money and needs approval |
+| D-66 | Ids that the table cannot hold are "not found" in one place, `possible` in `aws/core.py` | No route can forget it |
 
 ## 3. Better alternatives
 

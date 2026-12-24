@@ -156,6 +156,17 @@ No new resource and no paid service. Measured on simulated AWS; every line is in
 
 **Class:** views without playback and repeated files REDUCING; the rest INCREASING, very small and bounded. Production traffic is not known, so the sum for a month cannot be given.
 
+### Measured after Phase 6
+
+| What | Effect |
+|---|---|
+| First visit after a release | 34 KB compressed less, 20% of the JavaScript. The rest comes only to people who open those pages |
+| Playback links | For short videos they end sooner, so a page that stays open asks again a little more often: 7 table calls, under $0.000004 |
+| Moderation list | Up to 100 rows more, only above 500 videos |
+| Requests with impossible ids | One table call less |
+
+**Class:** REDUCING for transfer, the rest NEUTRAL. No resource added, `aws/stack.yml` unchanged. Capacity, the cost of a visit and priced proposals are in [ATLAS_CAPACITY_REPORT.md](ATLAS_CAPACITY_REPORT.md).
+
 ## 4. Register of proposed changes
 
 | Change | Phase | Class | Extra use | Bound |
@@ -191,11 +202,13 @@ Growth in users raises use naturally. That is reported separately and never call
 
 ## 5. Not allowed without a priced approval
 
+Prices and an order for most of these are in [ATLAS_CAPACITY_REPORT.md](ATLAS_CAPACITY_REPORT.md) section 6.
+
 | Item | Why it may help | What it would add | Decide when |
 |---|---|---|---|
-| CloudFront before S3 | Faster video, may lower transfer price | Transfer and request charges, invalidations | Watching passes about 1 TB a month |
+| CloudFront before S3 | Faster video far from Mumbai; in India the same price as S3 | Transfer and request charges, invalidations | Watching passes about 1 TB a month |
 | SQS and a dead-letter queue | Safer retries | Request charges, second trigger | The worker still falls behind after Phase 1 |
-| OpenSearch | Full text search | A fixed monthly price even when idle, not priced here | More than about 10,000 public videos |
+| OpenSearch | Full text search | About $361 a month even when idle, $40 for one small server | More than about 10,000 public videos |
 | Transcribe or an AI service | Automatic transcripts and summaries | Per minute or per token | Creators ask for it and pay for it |
 | 1080p, HLS, thumbnails by MediaConvert | Quality | More encode minutes and storage | After real watch data |
 | Second index or stream | Faster lists | Every write is paid again | A measured slow query |
