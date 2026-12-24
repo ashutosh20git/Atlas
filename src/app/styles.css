@@ -195,9 +195,9 @@ a.nav-title:hover, a.nav-title[aria-current] { color: var(--text); text-decorati
 .nav-item span { transition: opacity .2s; }
 .mini .nav-item span { opacity: 0; }
 /* Collapsed, a thin line stands for the heading. */
-.mini .nav-title { height: 1px; margin: 6px 0; padding: 0; overflow: hidden; background: var(--line); visibility: hidden; }
-.mini .nav-group + .nav-group .nav-title { visibility: visible; color: transparent; }
-.mini a.nav-title { pointer-events: none; }
+.mini .nav-title { height: 1px; margin: 6px 0; padding: 0; overflow: hidden; visibility: hidden; }
+/* The heading is hidden, so its link takes no focus; only its line shows. */
+.mini .nav-group + .nav-group .nav-title::before { content: ''; flex: none; width: 100%; height: 1px; background: var(--line); visibility: visible; }
 .nav-item:hover { background: var(--hover); }
 .nav-item[aria-current] { font-weight: 500; }
 .nav-item[aria-current] svg { color: var(--accent-text); }
@@ -508,8 +508,9 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; flex: none;
 .description { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--bg2); line-height: 20px; }
 .description p { margin: 6px 0 0; }
 .description-meta { display: flex; gap: 10px; margin-bottom: 4px; font-weight: 500; }
-.tag-row { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 0 10px; margin-top: 6px; }
 .tag-row a, .clamp a { color: var(--good); }
+.tag-row a { min-height: 24px; display: flex; align-items: center; }
 .clamp a:hover, .tag-row a:hover { text-decoration: underline; }
 .clamp-body { overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; transition: height .25s var(--out); }
 .clamp-body.cut { mask-image: linear-gradient(#000 60%, rgba(0,0,0,.35)); }
@@ -1061,8 +1062,10 @@ fieldset:disabled { opacity: .6; }
   .mini .nav-item span { opacity: 1; }
   .nav-item { height: 46px; }
   .drawer-head { min-height: 44px; margin: -8px 0 6px; padding-left: 13px; display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: 700; }
-  .nav-title, .mini .nav-title, .mini .nav-group + .nav-group .nav-title { height: 30px; margin: 0; padding: 0 13px; visibility: visible; background: none; color: var(--muted); }
-  a.nav-title, .mini a.nav-title, .mini .nav-group + .nav-group a.nav-title { height: 44px; pointer-events: auto; }
+  /* Not "visible": a link in the closed menu would then still take the focus. */
+  .nav-title, .mini .nav-title { height: 30px; margin: 0; padding: 0 13px; visibility: inherit; }
+  .mini .nav-group + .nav-group .nav-title::before { content: none; }
+  a.nav-title, .mini a.nav-title { height: 44px; }
   .nav-tip { display: none; }
   .drawer-shade { position: fixed; z-index: 35; inset: 0; display: block; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .28s; }
   .drawer-shade.open { opacity: 1; pointer-events: auto; }
@@ -1118,7 +1121,8 @@ fieldset:disabled { opacity: .6; }
   .signin-button { width: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: 50%; }
   .signin-button span { display: none; }
   .video-grid { grid-template-columns: 1fr; gap: 26px; }
-  .shelf-grid { display: flex; gap: 12px; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: none; }
+  /* Hidden words inside are placed freely, so they need a parent that cuts them off. */
+  .shelf-grid { position: relative; display: flex; gap: 12px; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: none; }
   .shelf-grid > * { flex: 0 0 230px; }
   .playlist-grid { grid-template-columns: 1fr 1fr; }
   .playlist-head { grid-template-columns: minmax(0, 1fr); gap: 14px; }

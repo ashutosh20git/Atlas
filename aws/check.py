@@ -39,6 +39,7 @@ def check():
     if browser_deps.is_dir():
         env['NODE_PATH'] = str(browser_deps)
     run('node', 'aws/browser-check.cjs')
+    run('node', 'aws/test_access.cjs')
     with tempfile.TemporaryDirectory() as folder:
         def release(commit, name):
             file = Path(folder) / name
