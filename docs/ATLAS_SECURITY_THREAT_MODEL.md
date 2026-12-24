@@ -1,6 +1,6 @@
 # ATLAS security threat model
 
-Phase 0 findings on branch `atlas2.0` at `b401c9b`, and in sections 5 to 7 what Phases 1 to 3 did about them and about new threats. The findings describe the code before Phase 1, which is still what production runs. "Proven" means a script reproduced it against the real `aws/index.py` on simulated AWS (moto). "Read" means it is clear from the source. Nothing was tried on production.
+Phase 0 findings on branch `atlas2.0` at `b401c9b`, and in sections 5 to 9 what Phases 1 to 5 did about them and about new threats. The findings describe the code before Phase 1, which is still what production runs. "Proven" means a script reproduced it against the real `aws/index.py` on simulated AWS (moto). "Read" means it is clear from the source. Nothing was tried on production.
 
 Severity: **Critical** large loss with little effort, **High** harms accounts or trust, **Medium** needs conditions or has limited effect, **Low** hardening.
 
@@ -127,7 +127,7 @@ Every `ValueError`, `TypeError`, `KeyError` or `IndexError` prints a traceback, 
 
 ### S-18 Views can be faked — Medium, Read
 
-`POST …/view` needs no playback. One view a day per video and person, 120 a minute per address. Fix in Phase 5: a short ticket from `play` that is valid after ten seconds. Until then views are not used for trust.
+`POST …/view` needs no playback. One view a day per video and person, 120 a minute per address. Fix in Phase 5: a short ticket from `play` that is valid after ten seconds. Views are not used for trust. Result in section 9.
 
 ### S-19 One password protects the owner — Medium, Read
 
@@ -143,7 +143,7 @@ The runtime role covers the whole bucket. Fix: `source/*`, `out/*` (read) and `i
 
 ### S-22 No account deletion or export — Medium, Read
 
-Proposed in Phase 5. Needs a product decision then.
+A copy of the data is built in Phase 5. Deleting an account needs decision Q-9.
 
 ### New surfaces in later phases
 
@@ -153,10 +153,10 @@ Proposed in Phase 5. Needs a product decision then.
 | Key with too much power | 3 | No staff scope exists. A key can never create keys, change the password or type |
 | Key gets around rules | 3 | Same service functions; tests run every rule through the browser, REST and MCP |
 | Hidden instructions in content | 3 | Content is returned as data in named fields, marked untrusted; tool descriptions never contain user text; no tool acts on text it read |
-| Address tricks (SSRF) | 4, 5 | The server never opens a link given by a user |
+| Address tricks (SSRF) | 4, 5 | The server never opens a link given by a user, also not the evidence for an operator |
 | Unsafe links | 2, 4 | Built: only `https` and public host names, no password in the link, `rel="nofollow noopener ugc"`. The server never opens them |
 | Fake recommendations | 4 | Built: one per pair and video, not for own videos, daily limit; new accounts cannot pick |
-| Staff decide their own case | 5 | An appeal goes to another staff member; the owner is the fallback |
+| Staff decide their own case | 5 | Built: an appeal goes to another staff member, without exception |
 
 ## 4. Order of work
 
@@ -258,6 +258,30 @@ Accounts can now influence what others see, and creators can state more about th
 
 One old fault was found while testing: Enter in an empty tag field sent the whole form, which could publish an upload early. It is fixed.
 
-## 9. Risks that remain after Phase 4
+## 9. Result of Phase 5
 
-Agents that follow instructions in what they read, keys kept carelessly by their owners, unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, and no measured load test.
+Labels, statements and numbers can be mistaken for trust, and staff decide about people. Each line has tests in `aws/test_trust.py`, `aws/test_api.py` or `aws/test_v1.py`.
+
+| Threat | What it does now | Left over |
+|---|---|---|
+| Views without playback (S-18) | A view needs a signed ticket that is some seconds old. One a day for each person and video, the own never counts | A program can fetch a ticket, wait and send it. Accounts and networks limit how often. Views are not used for the track record |
+| A signature used again, or for another account | The text holds the account and 192 random bits, is valid for 15 minutes and is deleted before the label is given | — |
+| A forged signature | The whole block is compared; only RSA from 2,048 bits, exponent 65537 and one way of writing the key. Checked against published values | Own code, 60 lines, reviewed only here. A look by a second person is wise |
+| A private key pasted by mistake | The page refuses it before sending, the server too, and nothing is kept or logged | A program that sends one has already shown it to the network path |
+| A label read as quality | It says what was shown and what not, and changes no ranking | People can still misread it |
+| False operator | An admin looks at the evidence. Nobody can check themselves. The server does not open the page | Staff can be fooled; the label can be taken back |
+| Staff judge in their own case | Nobody answers an appeal against the own decision, decides about themselves, or lifts a decision about the own video. Moderators cannot decide appeals about accounts. The owner can lift decisions about themselves | With one member of staff an appeal waits |
+| A label or kind of account as a way to power | Roles come only from `role` and `staff`, which only the owner and admins set | — |
+| The session of a closed account | Lasts one hour and opens only decisions and appeals. Everything else answers as to a guest | — |
+| Fake collaborators | Shown only after they agree; 20 requests a day; no second request after a no; blocks hold | — |
+| Bought or arranged reputation | Followers, likes, views and reports count for nothing. Accounts under 7 days and pairs who pick each other are left out | A patient group with many old accounts can raise "Picked by" |
+| Private words in the origin | Asks only for kind, tools and notes, and says that prompts are not wanted. The history names parts, never old words | Creators can write private things into notes |
+| Repeated files and words | The same file in one account is refused before conversion; the same comment stops at the third time in an hour | Other accounts, small changes |
+| Copy of the data in wrong hands | Needs the password; 3 a day; private things of others are not in it; no key secrets | The file is as safe as the device |
+| Restored videos | An accepted appeal undoes only what staff did, never what the creator changed since | A deleted comment and a cleared profile cannot come back; only the mark goes |
+
+**How long access lasts after a decision.** Pages, lists, new links, comments and the API stop at once, or within 30 seconds where a list is in memory. A playback link that someone already has works for up to 2 hours, a picture link up to 2 hours, an upload link up to 1 hour, though the upload can no longer be finished. Signed links cannot be called back without a paid service or a new key for the function. Phase 6 looks at S-15 again.
+
+## 10. Risks that remain after Phase 5
+
+Agents that follow instructions in what they read, keys kept carelessly by their owners, patient groups of old accounts, no deletion of accounts, unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, and no measured load test.

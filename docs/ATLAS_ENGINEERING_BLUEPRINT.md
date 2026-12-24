@@ -149,6 +149,8 @@ Depends on: Phases 1 and 2; MCP tools need Phase 3. Topic input stays **out** of
 
 Depends on: Phases 1 to 4. AWS: NEUTRAL.
 
+**Done.** Different from the plan: `aws/trust.py` stays small, because three new modules hold the work: `aws/appeals.py`, `aws/evidence.py` and `aws/studio.py`. Staff pages are in `src/components/staff.tsx`, inside Moderation and not in Dashboard. New: `aws/test_trust.py`. Also changed: `aws/social.py`, `aws/knowledge.py`, `aws/session.js`, `aws/check.py`, `aws/testbed.py`, `aws/test_api.py`, `aws/test_v1.py`, `aws/browser-check.cjs`, `src/app/accounts/page.tsx`, `src/app/agents/page.tsx`, `src/app/channel/[id]/page.tsx`, `src/app/manage/page.tsx`, `src/app/settings/page.tsx`, `src/app/signin/page.tsx`, `src/app/studio/page.tsx`, `src/app/studio/[id]/page.tsx`, `src/app/upload/page.tsx`, `src/app/watch/[id]/page.tsx`, `src/app/styles.css`, `src/components/ActivityChart.tsx`, `src/components/Player.tsx`, `src/components/Sidebar.tsx`, `src/components/Topbar.tsx`, `src/components/dialogs.tsx`, `src/components/fields.tsx`, `src/components/identity.tsx`, `src/components/knowledge.tsx`, `src/lib/client.ts`, `src/lib/format.ts`, `src/lib/types.ts`. Deleting an account is not built and waits for Q-9.
+
 ### Phase 6. Performance, accessibility, release readiness
 
 | Change | File | Why |

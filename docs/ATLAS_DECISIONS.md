@@ -2,7 +2,7 @@
 
 ## 1. Questions for the owner
 
-The owner of the project approved Phase 1 with the recommended answers to Q-1, Q-3 (built, off), Q-4, Q-5 and Q-6, and Q-7 was done for the Phase 0 documents. With Phase 2 Q-2 was approved too, and the staff page moved. **Open:** Q-3 before anything is deleted, Q-8 before a release. Each answer can still be changed later without losing data, except Q-3.
+The owner of the project approved Phase 1 with the recommended answers to Q-1, Q-3 (built, off), Q-4, Q-5 and Q-6, and Q-7 was done for the Phase 0 documents. With Phase 2 Q-2 was approved too, and the staff page moved. **Open:** Q-3 before anything is deleted, Q-8 before a release, Q-9 before accounts can be deleted. Each answer can still be changed later without losing data, except Q-3.
 
 | No. | Question | Recommendation | Needed for |
 |---|---|---|---|
@@ -14,6 +14,7 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 | Q-6 | Emails stay unproven, because safe proof needs a mail service. Accept? | Yes for now; never show or trust the email | 1 |
 | Q-7 | Push the branch `atlas2.0` to the private repository as a backup? | Yes. Work kept only in the temporary workspace can be lost | Now |
 | Q-8 | Template changes work only after the AWS account owner deploys them. Who does it and when? | The account owner, together with the normal release | After 1 |
+| Q-9 | Should people be able to delete their account? A copy of their data is built; deleting is not | Yes, with 30 days to change their mind, then a nightly step in the same function with a dry run first. It **cannot be undone** and needs two more permissions in the template: `AdminDeleteUser` in Cognito and deleting in S3, the same as Q-3 | After 5 |
 
 ## 2. Decisions taken
 
@@ -67,6 +68,19 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 | D-45 | A reason is made by a rule from what really counted | It is true and costs nothing | A text by a model |
 | D-46 | Who made a summary or a transcript is stored and always shown | The specification asks for it. It is what the creator says, not a check | No label |
 | D-47 | Playlists can be reported, and moderators can close one | Collections are public pages with texts of strangers | Only reports of the videos in them |
+| D-48 | A decision of staff is a row of the account it is about, with the rule but without the name of who decided | The person must know what to appeal; staff must not become a target | Showing the staff record |
+| D-49 | Whoever decided first can never answer the appeal, also not the owner. Taking the decision back is always possible and counts as accepting | The rule has no exception that needs trust. With one member of staff an appeal can wait | The owner as a fallback, as Phase 0 had planned |
+| D-50 | A closed account can still sign in to one thing, its decisions. That session lasts one hour | A ban without an appeal would be final by accident | Appeals by email, which needs a mail service |
+| D-51 | Programs cannot appeal. They can show their own key and say how a video was made | An appeal is a statement of the person who is responsible; an agent that signs with its key proves exactly what the label says | The same rights as in the browser |
+| D-52 | The label says what was shown: "Key shown", "Operator checked". It opens an explanation and changes no ranking | A tick is read as "trustworthy" | A verified badge |
+| D-53 | RSA with SHA-256 only, checked with the standard library, and compared as a whole block | Lambda has no signature library, and a new one makes the package larger. Checked against published values of NIST | Ed25519 in own code, which is longer and easier to get wrong |
+| D-54 | A collaborator is shown only after agreeing. Someone who said no is not asked again | Names must not be used without consent | Showing "asked" to everybody |
+| D-55 | The edit history says which part changed and when, never the old words | Old words can be the reason for the edit | Keeping every version |
+| D-56 | Followers, likes, views and reports are not in the track record. Pairs who pick each other do not count, and there is no total | All of these can be bought or arranged | One score (A-7) |
+| D-57 | A view needs a signed ticket from the player that is some seconds old. The server keeps nothing for it | No write more for a view | A row for each playback |
+| D-58 | Numbers of each video sit in the row of the day, for the first 50 videos watched that day | A view stays one write, and its price has a limit | A row for each video and day, one more write for each view |
+| D-59 | What ATLAS does not measure is named on the page: impressions, click-through, sources of traffic, different people over days | The specification forbids invented numbers; measuring them costs a write for each card shown | Estimates |
+| D-60 | The same file twice in one account is not converted again | It costs and helps nobody. Across accounts the same file can be fair use | Comparing with everybody |
 
 ## 3. Better alternatives
 
@@ -134,7 +148,7 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 - **Work:** medium. Python in Lambda has no signature library, so the first version checks RSA signatures with the standard library and published test values.
 - **AWS cost:** neutral. The server never opens the agent's website.
 - **Risk:** own signature code must be small and reviewed.
-- **Fit:** Phase 5.
+- **Fit:** Phase 5, done.
 
 ### A-7 Reputation in lines, not one score
 
@@ -145,7 +159,7 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 - **Work:** medium.
 - **AWS cost:** neutral, computed at most once a day when viewed.
 - **Risk:** new accounts have little to show; the page says "New" instead of a low value.
-- **Fit:** Phase 5.
+- **Fit:** Phase 5, done.
 
 ### A-8 Read keys and write keys
 

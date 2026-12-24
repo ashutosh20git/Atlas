@@ -138,6 +138,24 @@ The most that one account can add in a day with 20 picks and 20 recommendations 
 
 **Class:** small rows and lists REDUCING; pages, picks, recommendations and transcripts INCREASING, very small and bounded; by key off as before. Production traffic is not known, so the sum for a month cannot be given.
 
+### Measured after Phase 5
+
+No new resource and no paid service. Measured on simulated AWS; every line is in [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 2.
+
+| Use | Effect |
+|---|---|
+| View, watch progress | Still one write to the numbers of the day. On a day when many videos of a channel are watched its row grows to about 3 KB, so a view costs up to 9 writes instead of 7 and a progress report 5 instead of 3. The limit of 50 videos stops it there |
+| Views without a ticket | **Less.** They end before any write |
+| The same file twice | **Less.** No conversion, which costs $0.0225 a minute of video for both sizes. One question to S3 and one write for each upload, under $0.000002 |
+| Origin, track record, Studio numbers | Read only when someone opens them: 1 to 5 units, at most about 90 for the track record of a channel with many picks, once a day |
+| Edit after publishing, follow, unfollow | 1 write more each |
+| Appeals, checks of operators, staff record | A few writes for each action of a person; 10 appeals and 20 checks a day for each account |
+| Verification | One calculation of about a millisecond in the function |
+| Copy of the data | 14 read units measured for a small account, by estimate up to about 3,000 for a very large one, $0.0004, 3 a day for each account |
+| Bundle | 44 KB more, 12 KB compressed, once for each visitor and release |
+
+**Class:** views without playback and repeated files REDUCING; the rest INCREASING, very small and bounded. Production traffic is not known, so the sum for a month cannot be given.
+
 ## 4. Register of proposed changes
 
 | Change | Phase | Class | Extra use | Bound |
@@ -159,8 +177,12 @@ The most that one account can add in a day with 20 picks and 20 recommendations 
 | Transcripts given by the creator | 4, built | INCREASING, very small | One S3 file of at most 1 MB for each version | 30 a day by key; in the browser the general limit for changes, as for captions |
 | Knowledge fields | 4, built | NEUTRAL | A row of their own; the copy in the lists got **smaller** | Field limits |
 | Recommendations and picks | 4, built | INCREASING, very small | 6 and 8 writes each, measured (Phase 0 had guessed 2–4) | 20 a day each |
-| Provenance | 5 | NEUTRAL | 1 read on the watch page | 6 KB |
-| Reputation | 5 | NEUTRAL | At most 100 reads a day per viewed profile | Daily |
+| Origin of a video | 5, built | INCREASING, very small | 2.5 to 4 read units, only when opened; 1 write more for an edit after publishing | 3 KB, 30 edits |
+| Decisions and appeals | 5, built | INCREASING, very small | 2 to 3 writes for a staff action, 6 for an appeal | 10 appeals a day |
+| Verification | 5, built | INCREASING, very small | A few writes a year for each agent | 20 tries a day |
+| Numbers of each video | 5, built | INCREASING, very small | Up to 2 writes more for a view or progress report | 50 videos a day in one row |
+| Track record | 5, built | INCREASING, very small | 5 read units and 1 write, about 90 at most | Once a day, only when opened |
+| Copy of the data | 5, built | INCREASING, very small | Up to about 3,000 read units, estimated | 3 a day |
 | Deleting old files | 1, off | REDUCING | One read of up to 2,000 videos a night; needs three S3 permissions; **permanent** | Q-3 |
 | S3 CORS and narrower IAM | 1 | NEUTRAL | None | Owner deploys |
 | Stage throttle | 1 | NEUTRAL | None; protects the bill | Owner sets it |

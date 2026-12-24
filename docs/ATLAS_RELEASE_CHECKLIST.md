@@ -58,6 +58,14 @@ The new code also runs with the old template, and the old code with the new one,
 3. Give one test video a summary and a transcript, open its page as a guest and search for a word of the transcript.
 4. Trending and Community Picks are empty until people watch and pick.
 
+### Once after the release of Phase 5 (Owner)
+
+1. Name a second member of staff who can decide appeals. Nobody can answer an appeal against the own decision.
+2. Bans, suspensions and hidden videos from before this release have no decision that can be appealed. Where an appeal should be possible, take the decision back and make it again with a rule.
+3. Pages that were open during the release send no ticket, so their views are not counted until they are loaded again. Views can look a little lower on that day.
+4. Hide a test video with a rule, appeal as its creator, and answer as the second member of staff.
+5. Open Creator Studio, Performance. The numbers of each video, viewings and people who left start on this day.
+
 ## 3. After the release
 
 - [ ] Errors in the Lambda log during the first hour. Each is one JSON line; search `"error"`, or the `X-Request-Id` a user reports.
@@ -79,6 +87,7 @@ The new code also runs with the old template, and the old code with the new one,
 | API or MCP costs too much | Set 0 in Dashboard, Developer access. It is off within 30 seconds; browser use goes on |
 | Phase 3 must be undone | Release the last good commit. Keys stop working, because the old code does not know them; they work again when Phase 3 comes back |
 | Phase 4 must be undone | Release the last good commit. Summaries, topics and picks stay unused and come back with Phase 4. **A playlist that a moderator closed is open again under the old code**, and a notice about a recommendation has the words for a new video |
+| Phase 5 must be undone | Release the last good commit. Decisions, labels and origins stay unused and come back with Phase 5. Views count without a ticket again. A closed account cannot see its decision under the old code |
 | Data was changed wrongly | Point-in-time recovery, section 5 |
 
 Rule for writers: a release that writes a new shape follows a release that can read it. Going back one version is therefore always safe.

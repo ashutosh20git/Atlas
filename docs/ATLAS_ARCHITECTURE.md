@@ -66,6 +66,17 @@ Sections 1 to 7 stay as the baseline, with the line numbers of `b401c9b`.
 | Template | Unchanged |
 | Tests | 18 tests in `aws/test_knowledge.py`, 45 for `/api/v1` and MCP, 78 API tests, 14 file tests |
 
+### What Phase 5 changed (Verified on the branch, not released)
+
+| Part | Now |
+|---|---|
+| Modules | New `aws/appeals.py`, 110 lines: decisions, appeals, staff record. New `aws/evidence.py`, 267: verification, origin of a video, collaborators, track record. New `aws/studio.py`, 103: tickets of the player, numbers with their meaning, copy of the data. `aws/index.py` is 1,323, `aws/api_v1.py` 310 |
+| Import order | core, trust, social, knowledge, evidence, studio. `aws/appeals.py` stands on social. None imports `aws/index.py` |
+| Pages | `/appeal`. Moderation has Appeals, Operator checks and Staff record; Creator Studio has Performance; Settings has verification, collaborations and the copy of the data |
+| Bundle | `app.js` 567,787 bytes, 171,389 compressed; `app.css` 93,584, 18,981 compressed |
+| Template | Unchanged |
+| Tests | 33 tests in `aws/test_trust.py`, 49 for `/api/v1` and MCP, 78 API tests, 18 for knowledge, 14 file tests |
+
 ## 1. Production execution path (Verified)
 
 ```mermaid
@@ -227,7 +238,7 @@ Read from the esbuild metafile, not guessed. `app.js` is 489,448 bytes (147,969 
 
 Existing sidebar behaviour that is kept: wide and narrow state saved in the browser, phone drawer with backdrop, Escape, swipe, first link focused, page scroll locked. Added in Phase 2: group headings, close button, focus kept inside and given back, and the right mark for nested paths.
 
-### New routes (Phases 2 to 4 built, the last proposed)
+### New routes (Phases 2 to 5 built)
 
 All use the shell, `Problem` for errors with a retry, `CardSkeletons` or a skeleton block for loading, and `Empty` for empty states. No analytics leave the site.
 
@@ -242,7 +253,7 @@ All use the shell, `Problem` for errors with a retry, `CardSkeletons` or a skele
 | `/trending` | 4 | Everyone | What is watched now, each with its number | `VideoCard` | `VideoFeed` | `GET /api/videos?sort=trending` | As Home |
 | `/knowledge` | 4 | Everyone | Topics, collections, learning paths | `ReachEnd` | `TopicGrid`, `ShelfGrid` | `GET /api/v1/topics`, `/collections` | Headings in order |
 | `/topic/:slug` | 4 | Everyone | One topic | `VideoCard` | `VideoFeed`, `ShelfGrid` | `GET /api/v1/topics/{topic}`, `/api/videos?topic=` | As Home |
-| `/appeal` | 5 | Restricted accounts | Ask for a review | `Modal`, fields | `AppealForm` | `POST /api/v1/appeals` | Works while the account cannot write |
+| `/appeal` | 5 | Signed in, also suspended and closed accounts | Decisions about the own account and content, and one appeal for each | `Empty`, fields | the page itself | `GET, POST /api/v1/appeals` | Works while the account cannot write |
 
 A collection or learning path opens at `/playlist/:id` (decision D-08), so link previews, ordering and tests are reused.
 

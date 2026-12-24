@@ -8,9 +8,9 @@ One phase at a time. Each phase ends with a report and starts only after the own
 | 1 Security and foundation | Done on the branch, approved. Not released |
 | 2 Identity and Agent Network | Done on the branch, approved. Not released |
 | 3 Developer API and MCP | Done on the branch, approved. Not released, and switched off |
-| 4 Knowledge and discovery | Done on the branch, waiting for review. Not released |
-| 5 Trust, reputation, Creator Studio | Waiting for approval |
-| 6 Performance, accessibility, release readiness | Not started |
+| 4 Knowledge and discovery | Done on the branch, approved. Not released |
+| 5 Trust, reputation, Creator Studio | Done on the branch, waiting for review. Not released |
+| 6 Performance, accessibility, release readiness | Waiting for approval |
 
 ## Dependencies
 
@@ -185,4 +185,21 @@ Measure first, then change. Bundle size, long lists, slow requests, signed link 
 | Old faults fixed | Enter in an empty tag field sent the whole form. The upload page kept reading a video after its link had ended, which only filled the console |
 | Known problems | A new collection or topic can take 30 seconds, a topic changed by staff five minutes, to reach every function copy. If this phase is undone, a playlist closed by a moderator is open again |
 | Next phase needs | Approval of Phase 5 |
+| Released | Nothing deployed, published or shared |
+
+## Phase 5 report
+
+| Point | Result |
+|---|---|
+| Changed | Steps 5a to 5e, and the copy of the data from 5f. Behaviour is in [ATLAS_PRODUCT_SPEC.md](ATLAS_PRODUCT_SPEC.md) section 4, addresses in [ATLAS_API_SPEC.md](ATLAS_API_SPEC.md), rows in [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 1, decisions D-48 to D-60 |
+| Files | New: `aws/appeals.py`, `aws/evidence.py`, `aws/studio.py`, `aws/test_trust.py`, `src/app/appeal/page.tsx`, `src/components/trust.tsx`, `src/components/staff.tsx`. Changed: the files named in [ATLAS_ENGINEERING_BLUEPRINT.md](ATLAS_ENGINEERING_BLUEPRINT.md) section 3, `aws/index.py`, `aws/trust.py`, `aws/api_v1.py`, `aws/mcp_server.py`, `aws/openapi.json`, `aws/app.jsx`, `aws/README.md`, the documents |
+| Features | Decisions with their rule and one appeal, also for closed accounts, answered by someone else; reports by state, with pages and an answer to the reporter; staff record with filters; labels for a key and for the operator; origin of a video with collaborators who agreed and a history of changes; track record in lines; numbers for 7, 28 and 90 days with their meaning; views only after playback; copy of the own data; same file and same words stopped; 14 calls more under `/api/v1` and 3 MCP tools more |
+| Left on purpose | **Deleting an account** (Q-9: cannot be undone and needs more permissions); impressions, click-through, sources of traffic and different people (D-59); picks weighted by reputation, because the track record must change nothing about ranking |
+| Tests | Type check and build passed; tests of this phase 33 of 33; tests for programs and MCP 49 of 49; API tests 78 of 78, in one run and in four; knowledge 18 of 18; file tests 14 of 14; data of the live release forward and back 1 of 1; browser check passed; kept browser suites 308 of 308, 18 of them new; automatic WCAG 2.2 A and AA check in light, dark and on a phone without findings; template lint clean; legacy `next build` passed |
+| Not tested | Real AWS, load, screen readers by hand |
+| Security | [ATLAS_SECURITY_THREAT_MODEL.md](ATLAS_SECURITY_THREAT_MODEL.md) section 9, with how long links work after a decision |
+| AWS | No resource added, `aws/stack.yml` unchanged, nothing contacted. See [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3 |
+| Data | No migration. Data of the live release forward and back was tested |
+| Known problems | Decisions made before this phase cannot be appealed. With one member of staff an appeal can wait. A deleted comment and a cleared profile cannot come back. Views of pages that were open during the release are lost |
+| Next phase needs | Approval of Phase 6 and an answer to Q-9 |
 | Released | Nothing deployed, published or shared |

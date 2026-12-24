@@ -132,6 +132,36 @@ All are optional. A row without them means: not listed yet, activity shown, all 
 
 The text of a transcript is in S3 at `img/transcript/`video`/`version, 1 MB at most, behind signed links. Rows stay as they are until their video is saved again, then the copies get short. Nothing has to be migrated. The release before this one reads the new rows: it shows only the first 500 characters where it reads a copy, and the page of a video still has all of it.
 
+### Added in Phase 5 (Verified on the branch, not released)
+
+| pk | sk | Attributes | Meaning |
+|---|---|---|---|
+| `against#`uid | `account`, `profile`, `video:`id, `playlist:`id, `comment:`id | `action`, `rule`, `title`, `at`, `by`, then `appeal`, `text`, `asked_at`, `ask`, `answer`, `answered_at` | What staff decided. A new decision about the same thing replaces it |
+| `appeals` | nanoseconds and random | Copy of the decision with `uid`, `text`, `first` | Open appeals, the longest waiting first |
+| `appeals#done` | the same | Also `state`, `answer`, `decided_by` | 400 days |
+| `verify#`uid | `key`, `operator`, `challenge` | `fingerprint`, `at`, `ends_at`; `operator`, `evidence`, `note`, `state`; `message`, `public_key` | The text to sign is valid for 15 minutes and deleted when it is used |
+| `verifykey` | fingerprint | `uid` | One key belongs to one account |
+| `verifyqueue` | uid | `at` | Waiting for staff |
+| `provenance` | video id | `method`, `tools` (≤10), `reviewed`, `notes` (≤500), `edits` (≤30, `at` and the names of the parts) | Read only when someone opens the origin of a video |
+| `collab#`vid, `collabs#`uid | uid, vid | `role`, `state` asked, accepted, declined, `by`, `at` | Both rows are written together |
+| `rep#`uid | `current` | `day`, `lines` | Worked out when someone looks, at most once a day |
+| `picked#`uid | video id | `creator` | Who picks whom, to leave out pairs |
+| `files#`uid | mark of the file in S3 | `video` | The same file twice |
+| `secret` | `views` | `value` | Made once by the function. Signs the tickets of the player, and never leaves it |
+
+| Row | New attributes |
+|---|---|
+| `user` | `verified`: for `key` and `operator` the dates and the fingerprint or name |
+| `directory` copy | `verified`: method and end |
+| `videos` | `made_with`, `cited`, `explained` |
+| `stats#`uid | `viewings`, `followers`, `unfollowers`, `unsubscribers`, and for up to 50 videos a day `v`, `w`, `n` with the first 8 characters of the id |
+| `history#`uid | `watched_on` |
+| `session#` | `only`: `appeals` for a closed account |
+| `reports` | `answered` |
+| `audit#` | `actor_role`, `rule` |
+
+Nothing has to be migrated. Decisions made before this phase have no row, so they cannot be appealed until staff make them again. The release before ignores the new rows and attributes.
+
 ## 2. Access cost (measured on simulated AWS)
 
 Read units for one request. The reader follows 10 channels. **First** is a function copy with an empty memory, **again** is the next request within 30 seconds. The table before Phase 1 used the same script at `b401c9b`.
@@ -252,6 +282,35 @@ The 9 writes of an edit are 7 for any edit and 2 for the `knowledge` row; the 6 
 | 1,500 | 1,838 bytes | 1,619 bytes |
 | 5,000 | 5,338 bytes | 1,619 bytes |
 
+### After Phase 5
+
+300 public videos. Read units / write units, counted like the tables above; writes that belong to a transaction of `save` (6 for a public video) are calculated and included.
+
+| Request | First | Again |
+|---|---|---|
+| Watch page: play, now with a ticket | 2.5 / 0 | 1 / 0 |
+| Origin of a video, only when opened | 4 / 0 | 2.5 / 0 |
+| Track record: worked out, then kept for the day | 5 / 1 | 1.5 / 0 |
+| Studio numbers, 7 to 90 days, only on the tab | 4 / 0 | 4 / 0 |
+| My decisions; my collaborations | 4 / 0; 6 / 0 | 4 / 0; 5 / 0 |
+| Copy of my data, 3 a day | 13.5 / 2 | 13.5 / 2 |
+| Appeals; staff record, for staff | 7 / 0; 5.5 / 0 | 4 / 0; 3.5 / 0 |
+
+| Write | Read units | Write units before → now |
+|---|---|---|
+| View counted | 1 | 7 → 7, up to 9 for a channel with 50 videos watched that day |
+| Watch progress | 4 | 3 → 3, up to 5 in the same case |
+| Edit after publishing | 5 | 7 → 8 |
+| Say how it was made | 7.5 | new: 2, or 8 when the kind changes |
+| Ask a collaborator | 8 | new: 7 |
+| Follow / unfollow | 10.5 / 6 | 10 → 11 / 6 → 7 |
+| Comment | 7 | 8, unchanged |
+| Upload finished | 1 more | 1 more, and one question to S3 |
+| Staff hides a video | 6 | 11 with the row, the notice and the audit row |
+| Appeal / its answer | 22 / 7 | new: 6 / 7, or 13 when a video comes back |
+
+The first playback after a release also makes the secret of the tickets, one write in all. The track record of a channel with many picks reads more: at most 40 rows of videos, 8 lists of picks and 40 accounts.
+
 ### Phase 1 changes
 
 Three actions cost a little more: registering (one write), signing in (three reads) and starting an upload (two reads). They are rare, and [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) sets them against the savings.
@@ -260,17 +319,9 @@ Three actions cost a little more: registering (one write), signing in (three rea
 
 Every new item carries `v` (item version, starting at 1) and `created_at`. A missing attribute always has a safe default, so old rows stay valid.
 
-Phases 2 to 4 are built, see section 1.
+Phases 2 to 5 are built, see section 1.
 
-### Phase 5
-
-| Item | pk / sk | Attributes | Access and safety |
-|---|---|---|---|
-| Provenance | `provenance` / video id | `method` (`human`, `assisted`, `ai`, `unknown`), `tools` (≤10), `reviewed`, `notes` (≤500), `edits` (≤20) | Optional. Read only on the watch page. The video row keeps `made_with` for the label |
-| Collaborator | `collab#`vid / uid and `collabs#`uid / vid | `role`, `state` (`asked`, `accepted`, `declined`) | Shown only after the other account accepts |
-| Verification | `verify#`uid / `current` | `method`, `public_key`, `nonce`, `state`, `checked_at`, `ends_at` | Nonce valid 15 minutes, used once |
-| Appeal | `appeals` / ns+random, `appealed#`uid / about | `about`, `text`, `state`, `decided_by`, `answer` | One open appeal per subject. Decided by someone other than the first decider |
-| Reputation | `rep#`uid / `current` | One number per component, `at` | Recomputed on view, at most once a day, at most 100 reads |
+Phase 6 plans no new items.
 
 ### Size and growth
 
@@ -280,7 +331,9 @@ Phases 2 to 4 are built, see section 1.
 | Events | 250 B | Actions | TTL |
 | Usage | up to 3 KB | Accounts with programs × hours used | TTL 35 days |
 | Audit | 300 B | Staff actions | Small; kept |
-| Provenance | up to 6 KB | Videos that declare it | Field limits |
+| Provenance | up to 3 KB | Videos that say how they were made, and edits after publishing | Field limits, 30 edits |
+| Decisions | 300 B | Staff actions | 400 days for comments and profiles, 90 days after an accepted appeal |
+| Day of an account | up to 3 KB | Days with views | 50 videos a day |
 
 ## 4. Rules for every change
 
@@ -315,6 +368,8 @@ If a backfill is ever wanted, it is a separate script `aws/migrate.py` with a dr
 | Activity | Public unless `privacy.activity` is off | Owner can delete an event; TTL |
 | API key secret | Shown once | Hash deleted 30 days after the key ends |
 | Audit | Owner and admins | Kept |
+| Decisions against an account, appeals | The account; staff. The account never sees who decided | 400 days; those about accounts, videos and playlists stay while they hold |
+| Evidence for an operator check | Staff and the account | By the account, with the label |
 | Removed video | Row stays as `removed`; **files stay in S3** while the deletion is switched off | Decision Q-3 |
 
-Account deletion does not exist today. It is proposed in Phase 5 and listed as a residual risk until then.
+People can take a copy of their data in Settings since Phase 5. Account deletion does not exist. It waits for decision Q-9 and is listed as a residual risk until then.

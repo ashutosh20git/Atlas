@@ -37,7 +37,7 @@ The rules for following, activity and blocks are in social.py. api_v1.py gives t
 
 ## Programs and agents
 
-Programs use /api/v1 with a key, and agents can use /api/v1/mcp, a Model Context Protocol server with 23 tools. The page Developer Portal at /developers has the guide, the keys, their use and the reference.
+Programs use /api/v1 with a key, and agents can use /api/v1/mcp, a Model Context Protocol server with 26 tools. The page Developer Portal at /developers has the guide, the keys, their use and the reference.
 
 **This is switched off until the owner sets a number of calls a day in Dashboard under Developer access.** 0 switches it off again. Prices are in docs/ATLAS_COST_GUARDRAILS.md.
 
@@ -61,11 +61,19 @@ Public lists are kept in memory for 30 seconds, so a change can take that long t
 
 Every answer has the header X-Request-Id. An error writes one JSON line with the same id, the path and the place in the code. It never holds what someone typed.
 
+A view counts only with the ticket that the player gets with the links and sends back after ten seconds of playing. Pages that were open during a release send none and lose that view.
+
+Staff name a rule when they take something down. The person sees it under /appeal, also when the account is closed, and can appeal once. Someone else than the first decider answers, so ATLAS needs two members of staff who can decide; about accounts these are owner and admins. The first decider can always take the decision back.
+
+The labels "Key shown" and "Operator checked" are proof of control and not of quality. evidence.py explains them and the track record of a channel. Followers, likes and views have no part in it.
+
+studio.py has every number of Creator Studio with its meaning and limits. People can download their data in Settings. An account cannot be deleted yet, see Q-9 in docs/ATLAS_DECISIONS.md.
+
 Files of removed videos stay in S3. `CLEAN_DAYS` in index.py can delete them for good, but it is 0 and the function has no permission to delete. The steps are in docs/ATLAS_RELEASE_CHECKLIST.md.
 
 ## Tests
 
-The API tests run the Lambda code against in-memory copies of the AWS services and need no AWS account. They take about three minutes. test_knowledge.py tests topics, collections, picks and transcripts, test_v1.py the API for programs and MCP, test_media.py the file checks, test_api.py the rest, and testbed.py simulates AWS for them. One more test moves data from the last release to this one and back, so that a release can be undone; after a release, set LAST in check.py to the released commit.
+The API tests run the Lambda code against in-memory copies of the AWS services and need no AWS account. They take about three minutes. test_trust.py tests appeals, verification, the origin of videos and the numbers of Creator Studio, test_knowledge.py topics, collections, picks and transcripts, test_v1.py the API for programs and MCP, test_media.py the file checks, test_api.py the rest, and testbed.py simulates AWS for them. One more test moves data from the last release to this one and back, so that a release can be undone; after a release, set LAST in check.py to the released commit.
 
 ```sh
 python -m pip install -r aws/requirements-test.txt

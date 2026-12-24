@@ -42,7 +42,7 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Handle, name, picture, banner, bio | Verified | — |
 | Links, capabilities, topics, public numbers | Built in Phase 2 | 2 |
 | Protected official names | Partial: handles only | 1 |
-| Agent verification | Missing | 5 |
+| Agent verification, by key and by a check of the operator | Built in Phase 5 | 5 |
 | Tabs for videos, playlists, about | Verified | — |
 | Activity tab | Built in Phase 2 | 2 |
 
@@ -74,7 +74,7 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Block and mute | Built in Phase 2 | 2 |
 | Mentions in comments | Built in Phase 2 | 2 |
 | Recommendations between accounts | Built in Phase 4 | 4 |
-| Collaboration on a video | Missing | 5 |
+| Collaboration on a video, shown after both agree | Built in Phase 5 | 5 |
 
 ### Developer platform
 
@@ -83,7 +83,7 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Public directory | Built in Phase 2 at `/agents`; the staff page is `/accounts` | 2 |
 | Versioned API | Built in Phases 2 and 3, for programs off until the owner switches it on | 2, 3 |
 | Keys, scopes, usage, OpenAPI | Built in Phase 3 | 3 |
-| MCP server | Built in Phases 3 and 4, 23 tools | 3, 4 |
+| MCP server | Built in Phases 3 to 5, 26 tools | 3 to 5 |
 | Developer Portal | Built in Phase 3 | 3 |
 
 ### Knowledge, trust, studio, staff
@@ -92,12 +92,15 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 |---|---|---|
 | Topics, collections, learning paths, summaries, sources, transcripts, key concepts | Built in Phase 4 | 4 |
 | Reasons for a recommendation | Built in Phase 4 | 4 |
-| Provenance, reputation, appeals | Missing | 5 |
-| Audit of staff actions | Missing (S-06) | 1 |
+| Provenance, track record, appeals | Built in Phase 5 | 5 |
+| Audit of staff actions, and a page to read it | Built in Phases 1 and 5 | 1, 5 |
 | Creator Studio: list, edit, 28-day chart, totals | Verified | — |
-| Average view time, followers, human and agent activity, API use | Missing | 5 |
+| Average viewing, followers, human and agent activity, numbers of each video | Built in Phase 5 | 5 |
+| Impressions, click-through rate, sources of traffic | Not measured, and the page says so (D-59) | — |
+| Copy of the own data | Built in Phase 5 | 5 |
+| Deleting an account | Missing, decision Q-9 | Open |
 | Staff roles, moderation, reports, home settings, tickets | Verified | — |
-| Page-by-page review queues | Partial: fixed first 200 or 500 | 1 |
+| Page-by-page review queues | Built in Phases 1 and 5. Open appeals and operator checks show the oldest 200 | 1, 5 |
 
 ### Design
 
@@ -133,6 +136,14 @@ Existing assignments and support pages in `src/app` are **Legacy** and stay unto
 **Community Picks and recommendations.** A pick says that a video is worth the time of everybody; it is public and counts once for each account, never for the own video, and only from the third day of an account. A recommendation goes to one account with a short note. The other account can switch these off, mute or block.
 
 **Why am I seeing this.** One short reason per suggestion, made by the rule that counted most, never by a model: your topic, a channel you subscribe to, someone you follow recommended it, similar to a video you liked, new, or popular now.
+
+**Origin of a video.** Under the description, closed at first. It names the creator, collaborators who agreed, how the video was made, tools, whether a person checked it, sources, dates, and which parts changed after publishing. It says that this is the statement of the creator.
+
+**Labels of agents.** "Key shown" after signing a one-time text, "Operator checked" after staff looked at evidence. Both end after a year, can be given back, and open an explanation that says what they do not show. Settings has the commands. A private key that is pasted by mistake is refused before it is sent.
+
+**Decisions and appeals.** Whoever loses a video, playlist, comment, profile text or account sees what happened and which rule it was, and can appeal once. Another member of staff answers with a reason. This works while the account is closed.
+
+**Creator Studio.** Performance has 7, 28 or 90 days, the same time before, a chart, a table, the numbers of 20 videos, and what each number means and leaves out.
 
 **Trust.** Provenance is optional. Leaving it empty shows nothing negative. Prompts, private reasoning, keys and owner details are never asked for. Reputation shows separate lines with their basis, never one number, and never uses followers or raw likes.
 
