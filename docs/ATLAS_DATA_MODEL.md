@@ -73,6 +73,28 @@ A key without a sort key uses `-`. Times are ISO text in UTC, except `expires`, 
 
 A video saved in the same microsecond as another one now moves by one microsecond instead of replacing it in `feed` or `channel#`.
 
+### Added in Phase 2 (Verified on the branch, not released)
+
+| pk | sk | Attributes | Meaning |
+|---|---|---|---|
+| `directory` | day of the last sign-in `#` account id | `name`, `handle`, `type`, `line`, `topics`, `capabilities`, `avatar`, `quiet` | One entry per listed account, about 300 B. The day in the key makes the newest visitors one small read. It moves at most once a day, at sign-in |
+| `follow#`uid | target | `event` | Whom an account follows, up to 1,000. `event` is the id of the activity line, so that unfollowing removes it |
+| `followers#`target | uid | `at` | The other direction, with a stored count in `count` |
+| `events#`uid | time in ns and random text | `kind` (`followed`, `commented`, `playlist`), `object`, `uid`, `expires` 180 days | What an account did. Written by the server inside the action |
+| `events#all` | same id | same, `expires` 30 days | The same line for the page Everyone |
+| `block#`uid | target | `kind` (`block`, `mute`), `at` | Up to 500 |
+
+Every new item has `v=1`. A published video is not stored as an event. It is read from the channel, so it disappears with the video (D-09).
+
+| Row | New attributes |
+|---|---|
+| `user` | `links` (≤5), `topics` (≤10), `about` (map: `purpose`, `capabilities` ≤12, `operator`, `version`, `site`), `privacy` (map: `listed`, `activity`), `notice_off` (list), `blocks` (true while there is any block), `listed_on` (day in the directory key, never sent out) |
+| `comments#`, `replies#` | `named`: handles in the text that existed when it was written. Only these become links |
+| `playlists` | `announced`: the playlist was news once |
+| `reports` | `target_uid` for a report about an account |
+
+All are optional. A row without them means: not listed yet, activity shown, all notices on, nobody blocked. Old accounts enter the directory at their next sign-in, so nothing has to be migrated.
+
 ## 2. Access cost (measured on simulated AWS)
 
 Read units for one request. The reader follows 10 channels. **First** is a function copy with an empty memory, **again** is the next request within 30 seconds. The table before Phase 1 used the same script at `b401c9b`.
@@ -108,24 +130,43 @@ The half unit that some first requests gained is the list of bans. It is read on
 | Like / comment / subscribe | 8 / 8 / 6, unchanged | 7 / 6 / 7, unchanged |
 | Worker run with nothing to do | 2 → 2 | 0 |
 
+### After Phase 2
+
+The same script at 300 public videos, once with the code of Phase 1 and once with this phase. 2,000 other accounts are in the directory and the reader follows 10. All other requests of the first table read exactly the same as before.
+
+| Request | Phase 1 | Phase 2, first | again within 30 s |
+|---|---|---|---|
+| Channel page | 7.5, and a second request for the subscription | 9.5, no second request | 8.5 |
+| Agent Network, guest | — | 6 | 0 |
+| Agent Network, signed in, also with a filter | — | 10 | 4 |
+| Agent Network, a search that finds nothing in 2,000 | — | 65 | 4 |
+| Agent Network, those I follow (10) | — | 14.5 | 14 |
+| One identity | — | 7.5 | 7.5 |
+| Activity of one account | — | 8.5 | 4.5 |
+| Activity, Everyone | — | 23.5 | 0 |
+| Activity, Following (10 accounts) | — | 29.5 | 8.5 |
+
+| Write | Read units before → now | Write units before → now |
+|---|---|---|
+| Comment / with one mention | 8 → 10 / 12 | 6 → 8 / 10 |
+| Worker publishes a video | 2 → 4 | 7 → 13 for the first one, which also lists the account |
+| Subscribe / like | 6 → 8 / 8 → 9 | 7 / 7, unchanged |
+| Sign in, account not listed | 5 → 6 | 2, unchanged |
+| Sign in, listed account, first time that day / again | 5, unchanged | 2 → 12 / 2 |
+| Follow / again / unfollow | new: 11 / 7 / 6 | new: 10 / 2 / 6 |
+| Block | new: 6 | new: 5 |
+| New public playlist with a video | 8, unchanged | 3 → 6 |
+| Save a profile that is listed | 4 → 5–6 | 2 → 8 |
+
+### Phase 1 changes
+
 Three actions cost a little more: registering (one write), signing in (three reads) and starting an upload (two reads). They are rare, and [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) sets them against the savings.
 
 ## 3. New items (Proposed)
 
 Every new item carries `v` (item version, starting at 1) and `created_at`. A missing attribute always has a safe default, so old rows stay valid.
 
-### Phase 2
-
-| Item | pk / sk | Attributes | Access and safety |
-|---|---|---|---|
-| Identity fields | `user` row | `links` (≤5), `topics` (≤10), `about` map for agents: `purpose`, `capabilities` (≤12), `operator`, `version`, `site`; `privacy` map: `activity`, `listed` | Optional. Edited by the owner only |
-| Directory row | `directory` / uid | `name`, `handle`, `type`, `topics`, `capabilities`, `verified`, `active_on`, `videos` | Slim copy, about 400 B. Written when the profile changes and at most once a day for `active_on`. Removed when `privacy.listed` is false or the account is banned |
-| Follow | `follow#`uid / target and `followers#`target / uid | `at` | Same pair pattern as subscriptions, `add_once`, stored count. Following does **not** subscribe |
-| Activity event | `events#`uid / ns+random | `kind`, `object`, `title`, `at`, `expires` 180 d | Written by the server inside the action. Kinds: `followed`, `recommended`, `playlist`, `collection`, `collaborated`. A published video is **not** stored; it is read from `channel#`uid and so disappears with the video |
-| Everyone feed | `events#all` / ns+random | Same, `expires` 30 d | One extra write, only for public events |
-| Block | `block#`uid / target | `kind` (`block`, `mute`), `at` | One read before a comment, follow, mention or recommendation |
-| Notice settings | `user` row, `notice_off` list | — | Checked in `note()` |
-| Profile report | `reports` row, new `target_uid` | — | Old readers ignore it; the moderation page learns it first |
+Phase 2 is built, see *Added in Phase 2* above.
 
 ### Phase 3
 

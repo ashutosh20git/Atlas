@@ -89,7 +89,9 @@ Depends on: Q-1, Q-4, Q-5. AWS: no new resource, class REDUCING.
 | Modify | `src/lib/types.ts`, `src/lib/client.ts`, `src/lib/creator.ts`, `src/app/styles.css` | Types, v1 errors, label, styles |
 | Keep | `src/components/SubscribeButton.tsx`, `src/app/subscriptions/page.tsx`, `aws/stack.yml` | Subscriptions stay as they are |
 
-Depends on: Phase 1 (`core.py`, bans, cache), Q-2. AWS: NEUTRAL.
+Depends on: Phase 1 (`core.py`, bans, cache), Q-2. AWS: no new resource; existing actions cost a very small amount more, see [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3.
+
+**Done.** Different from the plan: the filters are part of `src/app/agents/page.tsx`, and one event is a part of `ActivityList`, because nothing else uses them. The long lists of all pages share one hook in `src/lib/feed.ts`. `src/components/SubscribeButton.tsx` takes a known state, so the channel page needs one request less. `aws/release.py` did not change, because the package list is in `aws/check.py` since Phase 1. Also changed: `aws/core.py`, `aws/trust.py`, `aws/check.py`, `src/components/Topbar.tsx`, `src/components/Dashboard.tsx`, `src/components/Description.tsx`, `src/components/VideoFields.tsx`, `src/components/fields.tsx`, `src/app/library/page.tsx`, `src/app/studio/page.tsx`, `src/app/studio/[id]/page.tsx`, `src/app/upload/page.tsx`.
 
 ### Phase 3. Developer API and MCP
 

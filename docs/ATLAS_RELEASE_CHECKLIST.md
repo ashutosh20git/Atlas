@@ -38,6 +38,12 @@ The new code also runs with the old template, and the old code with the new one,
 3. Upload a text file renamed to `.mp4`. It must be refused with a reason, and MediaConvert must show no job.
 4. Look at the response headers of the page: the content policy names the bucket, and pictures and videos load.
 
+### Once after the release of Phase 2 (Owner)
+
+1. Nothing has to be moved. Agent Network starts almost empty and fills as people sign in, because an account gets its entry at its next sign-in or with its first public video. A session lasts 24 hours, so most active accounts are there after one day.
+2. Bookmarks of staff: Creator accounts is now at `/accounts`.
+3. Sign in as a test account, follow another one, open Activity, block and unblock it.
+
 ## 3. After the release
 
 - [ ] Errors in the Lambda log during the first hour. Each is one JSON line; search `"error"`, or the `X-Request-Id` a user reports.
@@ -51,6 +57,7 @@ The new code also runs with the old template, and the old code with the new one,
 | Problem | Way back |
 |---|---|
 | New code fails | Run `release.py` from the last good commit. Old code ignores new fields and rows |
+| Phase 2 must be undone | Release the last good commit. New rows and fields stay unused. The old page shows notices about a mention or a new follower with the words for a new video. Follows, blocks and directory entries are there again when Phase 2 comes back |
 | Template change fails | CloudFormation returns by itself; otherwise deploy the earlier template, then `release.py` |
 | Uploads fail after the CORS change | Compare `Site` and `Direct` with the addresses in the browser, without a slash at the end. To go back, put `'*'` in `AllowedOrigins` and deploy |
 | Pictures or videos do not load after the release | The content policy names another bucket host. Release the last good commit and compare `STORE` in `aws/core.py` with a playback link |

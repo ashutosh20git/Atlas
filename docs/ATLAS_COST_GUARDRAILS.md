@@ -70,6 +70,22 @@ The same script on simulated AWS, before and after. The full table is in [ATLAS_
 
 **Result:** at the same traffic Phase 1 is REDUCING. Real savings depend on how often one function copy answers several visitors within 30 seconds, which cannot be measured here. The conversion limits are a ceiling, not a forecast: at most $13.50 a day at 30 frames a second, up to 50% more for videos with a higher frame rate.
 
+### Measured after Phase 2
+
+| Point | Result |
+|---|---|
+| Existing pages | 21 of 22 measured requests read the same. The channel page reads 2 units more and saves one whole API call for signed-in readers |
+| Existing actions that cost more | A comment: 2 reads and 2 writes, together $0.0000017. The first public video of an account: 2 reads and 6 writes. A like: 1 read. A subscription: 2 reads. The first sign-in of a day of a **listed** account: 10 writes, $0.0000071. A public playlist: 3 writes. Saving a listed profile: 6 writes |
+| New pages | Agent Network $0.0000014 of table reads for the first opening, Activity at most $0.0000042. The next ones within 30 seconds cost less or nothing |
+| New actions | A follow $0.0000087, a block $0.0000044 |
+| Background | Nothing new runs by itself: no timer, no polling, no copy to every follower |
+| Bundle | `app.js` 461,411 bytes, 141,230 compressed, 8 KB more than after Phase 1. Kept by the browser until the next release |
+| AWS | `aws/stack.yml` unchanged, no new resource |
+
+Example: 1,000 listed accounts that sign in, open Agent Network and Activity once, and write one comment each day add about **$0.014 a day** of table use and $0.006 of API and Lambda calls, about 60 cents a month. The savings of Phase 1 are of the same kind: one search at 1,000 videos that is answered from memory pays for 13 openings of Agent Network.
+
+**Class:** existing actions are **INCREASING by a very small, bounded amount**; the new pages add use only when someone opens them. The real sum depends on visitors and cannot be known here.
+
 ## 4. Register of proposed changes
 
 | Change | Phase | Class | Extra use | Bound |
@@ -77,12 +93,12 @@ The same script on simulated AWS, before and after. The full table is in [ATLAS_
 | File header check | 1 | NEUTRAL | 1–3 S3 range reads per upload, under $0.000002 | Once per upload |
 | Audit rows | 1 | NEUTRAL | 1 write per staff action | Staff only |
 | Failure-only sign-in limits | 1 | NEUTRAL | Up to 2 writes less and 3 reads more for a sign-in | — |
-| Directory rows | 2 | NEUTRAL | 1–2 writes per profile change, 1 a day per active account | Daily |
-| Directory page | 2 | NEUTRAL | About 3–6 read units for 50 rows | Page of 50, cached a minute |
-| Follow | 2 | NEUTRAL | Like a subscription, about 7 writes | 200 a day |
-| Activity events | 2 | NEUTRAL | 1–2 writes per real action | TTL 180 and 30 days |
-| Activity page | 2 | NEUTRAL | At most 50 small queries, about 25–50 units | Newest 50 follows, on opening only, no polling |
-| Unread mark for Activity | 2 | NEUTRAL | None: uses the answer already loaded | No request of its own |
+| Directory rows | 2, built | INCREASING, very small | 6 writes more per profile change, 10 a day per active listed account (measured; Phase 0 had guessed 1) | Daily |
+| Directory page | 2, built | Only on opening | 6–10 read units, at most 65 for a search without a result | Newest 2,000 entries, cached 30 seconds |
+| Follow | 2, built | Only on use | 11 reads and 10 writes | 200 a day, 1,000 in all |
+| Activity events | 2, built | INCREASING, very small | 2 writes per real action | TTL 180 and 30 days |
+| Activity page | 2, built | Only on opening | 23.5–29.5 units with 10 follows | Newest 50 follows, no polling |
+| Unread mark for Activity | — | Left out | It would need a request on every page | — |
 | REST API use | 3 | UNCERTAIN | 1 write and the reads of each call | 60 a minute, 1,000 an hour, 10 keys per account. Off by a site switch until the owner turns it on |
 | MCP | 3 | UNCERTAIN | Same as REST, one call per tool | Same limits, answers of 50 items or 100 KB |
 | OpenAPI file | 3 | NEUTRAL | Static file in the package | Cached by version |

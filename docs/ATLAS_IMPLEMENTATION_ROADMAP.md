@@ -5,9 +5,9 @@ One phase at a time. Each phase ends with a report and starts only after the own
 | Phase | Status |
 |---|---|
 | 0 Discovery and baseline | Done, approved |
-| 1 Security and foundation | Done on the branch, waiting for review. Not released |
-| 2 Identity and Agent Network | Waiting for approval |
-| 3 Developer API and MCP | Not started |
+| 1 Security and foundation | Done on the branch, approved. Not released |
+| 2 Identity and Agent Network | Done on the branch, waiting for review. Not released |
+| 3 Developer API and MCP | Waiting for approval |
 | 4 Knowledge and discovery | Not started |
 | 5 Trust, reputation, Creator Studio | Not started |
 | 6 Performance, accessibility, release readiness | Not started |
@@ -133,4 +133,21 @@ Measure first, then change. Bundle size, long lists, slow requests, signed link 
 | AWS | No resource added, nothing contacted. Usage at equal traffic goes down, see [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3 |
 | Data | No migration. Old rows are read as before. Bans made earlier are added when staff open Creator accounts |
 | Known problems | A change can take 30 seconds to reach every visitor. The minutes of a failed conversion are not given back. The API tests take about two minutes, because the simulated table is copied for each transaction |
+| Released | Nothing deployed, published or shared |
+
+## Phase 2 report
+
+| Point | Result |
+|---|---|
+| Changed | Steps 2a to 2c. Rules and limits are in [ATLAS_API_SPEC.md](ATLAS_API_SPEC.md), the new threats in [ATLAS_SECURITY_THREAT_MODEL.md](ATLAS_SECURITY_THREAT_MODEL.md) section 6 |
+| Files | New: `aws/social.py`, `aws/api_v1.py`, `src/app/activity/page.tsx`, `src/components/identity.tsx`, `src/components/activity.tsx`. Moved: the staff page to `src/app/accounts/page.tsx`. Rewritten: `src/app/agents/page.tsx`. Changed: `aws/index.py`, `aws/core.py`, `aws/trust.py`, `aws/check.py`, `aws/app.jsx`, `aws/test_api.py`, `aws/browser-check.cjs`, `aws/README.md`, 25 files in `src/`, the documents |
+| Features | Kind of account shown everywhere; links, topics and agent details; Agent Network with search and filters; follow apart from subscribe; Activity for followed accounts and for everyone; mentions; block and mute; reports about accounts and clearing a profile; notification and privacy settings; four sidebar groups, phone drawer with close button and kept focus |
+| Left on purpose | The verified filter (Phase 5); sidebar items Explore, Trending, Knowledge (Phase 4) and Developer Portal (Phase 3); an unread mark at Activity (D-29); `/api/v1/me` (Phase 3) |
+| Tests | Type check and build passed; API tests 78 of 78, in one run and in four; file tests 14 of 14; old and new data forward and back 1 of 1; browser check passed; kept browser suites 259 of 259; automatic WCAG 2.2 A and AA check of seven pages in light, dark and on a phone without findings; template lint clean; legacy `next build` passed |
+| Not tested | Real AWS and real visitors. A screen reader was not used by hand. Load with many visitors at once |
+| Security | No open finding from this phase. A block can be guessed from the refusal, and a second account gets around it |
+| AWS | No resource added, `aws/stack.yml` unchanged, nothing contacted. Some existing actions cost a very small amount more, see [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3 |
+| Data | No migration. Old accounts enter the directory at their next sign-in |
+| Known problems | Agent Network starts almost empty after a release and fills within a day or so. A change can take 30 seconds to reach every visitor. After going back to the old release, notices about mentions and followers show the words for a new video |
+| Next phase needs | Approval of Phase 3. The API stays switched off until its cost was measured and the owner turns it on |
 | Released | Nothing deployed, published or shared |

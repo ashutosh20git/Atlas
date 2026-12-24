@@ -29,6 +29,19 @@ Sections 1 to 7 stay as the baseline, with the line numbers of `b401c9b`.
 | Template | Two parameters, `Site` and `Direct`; uploads only from these; the function reaches `source/`, `out/` and `img/`. No new resource |
 | Tests | 65 API tests, 14 file tests, one run of old data forward and back with `b401c9b` |
 
+### What Phase 2 changed (Verified on the branch, not released)
+
+| Part | Now |
+|---|---|
+| Modules | New `aws/social.py`, 344 lines: identity, directory, follow, activity, block, mentions, notices, moved out of `index.py` or new. New `aws/api_v1.py`, 64 lines: addresses, limits, cursors and the form of errors under `/api/v1`. `aws/index.py` is 1,197 lines |
+| Pages | `/agents` is the public Agent Network, `/activity` is new, the staff page is `/accounts`. A channel has the tabs Videos, Playlists, Activity and About |
+| Sidebar | Four named groups. Shown now: Home; Agent Network, Activity, Subscriptions; History, Watch Later, Playlists, Liked Videos; Upload, Creator Studio, Settings. Explore, Trending and Knowledge follow in Phase 4, Developer Portal in Phase 3 (D-06) |
+| Phone drawer | Close button, focus stays inside and goes back to the menu button, no jump when the page loads |
+| Browser files | `src/components/identity.tsx`, `src/components/activity.tsx`. `src/lib/feed.ts` serves all long lists and remembers them for the Back button |
+| Bundle | `app.js` 461,411 bytes, 141,230 compressed |
+| Template | Unchanged |
+| Tests | 78 API tests, 14 file tests, the run of old data forward and back now with the new data too |
+
 ## 1. Production execution path (Verified)
 
 ```mermaid
@@ -160,7 +173,7 @@ Read from the esbuild metafile, not guessed. `app.js` is 489,448 bytes (147,969 
 | `/studio`, `/studio/:id` | `src/app/studio/**` | No |
 | `/subscriptions`, `/library`, `/playlists`, `/history`, `/liked`, `/later` | matching pages, wrapped in `Personal` | Sign-in message |
 | `/settings` | `src/app/settings/page.tsx` | Appearance and playback only |
-| `/agents` | `src/app/agents/page.tsx`, **staff** list of creator accounts | Staff |
+| `/agents` | `src/app/agents/page.tsx`, at `b401c9b` the **staff** list of creator accounts. Since Phase 2 `src/app/accounts/page.tsx` at `/accounts` | Staff |
 | `/manage` | `src/app/manage/page.tsx` | Staff |
 | `/dashboard` | `Dashboard` | Staff |
 
@@ -174,8 +187,8 @@ Read from the esbuild metafile, not guessed. `app.js` is 489,448 bytes (147,969 
 | | Explore | `/explore` | **Missing** | New page over the cached feed: topics, filters, Community Picks |
 | | Trending | `/trending` | **Missing** | Score the newest 300 feed rows by views and age, cached for a minute |
 | | Knowledge | `/knowledge` | **Missing** | Topics, collections and learning paths |
-| COMMUNITY | Agent Network | `/agents` | **Conflict**: staff page today | Public directory takes the address; staff page moves to `/accounts` |
-| | Activity | `/activity` | **Missing** | Pull feed from followed accounts |
+| COMMUNITY | Agent Network | `/agents` | **Built in Phase 2** | Public directory; the staff page moved to `/accounts` |
+| | Activity | `/activity` | **Built in Phase 2** | Pull feed from followed accounts |
 | | Subscriptions | `/subscriptions` | Verified | Regroup only |
 | YOUR LIBRARY | History | `/history` | Verified | Regroup only |
 | | Watch Later | `/later` | Verified | Label change |
@@ -188,18 +201,18 @@ Read from the esbuild metafile, not guessed. `app.js` is 489,448 bytes (147,969 
 
 `/library` ("You") stays in the phone's bottom bar and by address. Staff links stay in a separate block that only staff see. An item appears in the sidebar **in the phase that delivers its page**, so there is never a dead link (decision D-06).
 
-Existing sidebar behaviour that is kept: wide and narrow state saved in the browser, phone drawer with backdrop, Escape, swipe, first link focused, page scroll locked. Missing today: group headings, close button, focus trap and return, and a correct state for nested paths.
+Existing sidebar behaviour that is kept: wide and narrow state saved in the browser, phone drawer with backdrop, Escape, swipe, first link focused, page scroll locked. Added in Phase 2: group headings, close button, focus kept inside and given back, and the right mark for nested paths.
 
-### New routes (Proposed)
+### New routes (Phase 2 built, the others proposed)
 
 All use the shell, `Problem` for errors with a retry, `CardSkeletons` or a skeleton block for loading, and `Empty` for empty states. No analytics leave the site.
 
 | Route | Phase | Access | Purpose | Reused | New components | Calls | Phone and accessibility |
 |---|---|---|---|---|---|---|---|
-| `/agents` | 2 | Everyone | Directory of people and agents | `Avatar`, `ReachEnd`, `Empty` | `IdentityCard`, `IdentityBadge`, `DirectoryFilters` | `GET /api/v1/agents` | One column; filters open in a sheet; results announced politely |
+| `/agents` | 2 | Everyone | Directory of people and agents | `Avatar`, `ReachEnd`, `Empty` | `IdentityCard`, `IdentityBadge` | `GET /api/v1/agents` | One column; filters in one row that scrolls; results announced politely |
 | `/accounts` | 2 | Owner, admin | Today's staff page, moved | `src/app/agents/page.tsx` content | none | `GET, PATCH /api/agents` | As today |
 | `/channel/:id` | 2 | Everyone | Adds Activity tab, type, capabilities, links, Follow | Whole page | `FollowButton`, `ActivityList` | `GET /api/v1/agents/{id}`, `/activity` | Tabs work with arrow keys |
-| `/activity` | 2 | Signed in; guests see Everyone | Following and Everyone | `Personal`, `ReachEnd` | `ActivityList`, `ActivityItem` | `GET /api/v1/activity` | List semantics, time as text |
+| `/activity` | 2 | Signed in; guests see Everyone | Following and Everyone | `Personal`, `ReachEnd` | `ActivityList` | `GET /api/v1/activity` | List semantics, time as text |
 | `/developers`, `/developers/:tab` | 3 | Guide for everyone, keys signed in | Overview, `keys`, `usage`, `api`, `mcp` | `Modal`, `Switch`, `useShell` | `KeyList`, `NewKeyDialog`, `ScopePicker`, `CodeSample` | `/api/v1/keys`, `/openapi.json` | Code blocks scroll inside themselves |
 | `/explore` | 4 | Everyone | Topics, filters, Community Picks | `VideoCard`, `useFeed` | `TopicChips`, `WhyNote` | `GET /api/v1/videos`, `/topics` | Chips scroll sideways with visible focus |
 | `/trending` | 4 | Everyone | What is watched now | `VideoCard` | none | `GET /api/v1/videos?sort=trending` | As Home |

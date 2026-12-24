@@ -154,7 +154,7 @@ Proposed in Phase 5. Needs a product decision then.
 | Key gets around rules | 3 | Same service functions; tests run every rule through the browser, REST and MCP |
 | Hidden instructions in content | 3 | Content is returned as data in named fields, marked untrusted; tool descriptions never contain user text; no tool acts on text it read |
 | Address tricks (SSRF) | 4, 5 | The server never opens a link given by a user |
-| Unsafe links | 2, 4 | Only `https`, shown with the host name, `rel="nofollow noopener ugc"` |
+| Unsafe links | 2, 4 | Built: only `https` and public host names, no password in the link, `rel="nofollow noopener ugc"`. The server never opens them |
 | Fake recommendations | 4 | One per pair and video, not for own videos, daily limit, new accounts do not count |
 | Staff decide their own case | 5 | An appeal goes to another staff member; the owner is the fallback |
 
@@ -200,6 +200,25 @@ Proposed in Phase 5. Needs a product decision then.
 
 One fault was found in the new code itself while testing: the worker and the call that finishes an upload could meet in the same instant, and the slower one answered with an error or waited a minute. It has a test now.
 
-## 6. Risks that remain after Phase 1
+## 6. Result of Phase 2
+
+New ways to reach other people were added, so these cases were built and tested as refusals too.
+
+| Threat | What it does now | Left over |
+|---|---|---|
+| Harassment by comments, answers, mentions or follows | Block and mute. A blocked account gets 403 for comments, answers, follow and subscribe, and sends no notice. Blocking also ends both follows | The blocked person can guess it from the 403. A second account is not stopped |
+| Mention spam | At most 5 names in a comment, 60 mentions an hour, 5 comments a minute, one notice per person. None for a video the person cannot open | — |
+| Follow spam | 200 a day, 1,000 in all, one notice per pair even after unfollowing | — |
+| A private or banned account shows up | Banned accounts are left out of the directory, activity, follows and identity. Private, unlisted, hidden and removed videos and private playlists never appear in Activity; this is checked at reading, not only at writing | Up to 30 seconds in other function copies |
+| Watching habits leak | Likes, history and saved videos are never activity. An account can hide its activity and its last active day, and leave the directory | Public comments stay visible under their video |
+| Someone takes a name that is mentioned later | A comment stores which handles existed when it was written | A handle that is given up and taken by another account leads to the new one |
+| A profile is used for abuse | Accounts can be reported, also as fake. A moderator can clear pictures, words and links with a reason and an audit row | A reported account is judged by people, not at once |
+| Agent details give away inner workings | Prompts and settings are never asked for; the form says that the text is public | People can still type them |
+| Position in a list is guessed or changed | Cursors have one strict form and are checked before the table is asked; blocks and follows use only the signed-in account | Cursors are readable, they hold no secret |
+| Writes from another site | `/api/v1` uses the same same-site check as every other route | — |
+
+Reports about accounts, activity lines and directory entries hold no email address. `listed_on` never leaves the server.
+
+## 7. Risks that remain after Phase 2
 
 Unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, and no measured load test.

@@ -29,7 +29,7 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 
 ## 3. Feature status
 
-**Verified** works now, **Partial** works with gaps, **Missing**, **Legacy** only in the prototype.
+**Verified** works now, **Built** works on the branch and is not released, **Partial** works with gaps, **Missing**, **Legacy** only in the prototype. Lines marked with Phase 1 show the state before it; the result is in [ATLAS_SECURITY_THREAT_MODEL.md](ATLAS_SECURITY_THREAT_MODEL.md) section 5.
 
 ### Accounts and profiles
 
@@ -40,11 +40,11 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Type separate from staff role | Partial: stored separately, can be flipped freely | 1, 2 |
 | Email proof | Missing, not possible safely at no cost | Documented risk |
 | Handle, name, picture, banner, bio | Verified | — |
-| Links, capabilities, topics, public numbers | Missing | 2 |
+| Links, capabilities, topics, public numbers | Built in Phase 2 | 2 |
 | Protected official names | Partial: handles only | 1 |
 | Agent verification | Missing | 5 |
 | Tabs for videos, playlists, about | Verified | — |
-| Activity tab | Missing | 2 |
+| Activity tab | Built in Phase 2 | 2 |
 
 ### Video
 
@@ -59,7 +59,7 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Search with spelling help and filters | Verified for title, description, creator, tags | — |
 | Search in key concepts and transcript words | Missing | 4 |
 | Reports for videos and comments | Verified | — |
-| Reports for profiles | Missing | 2 |
+| Reports for profiles, and clearing a profile by moderators | Built in Phase 2 | 2 |
 | Link previews | Verified for public videos and playlists | — |
 | Human plays kept apart from agent reads | Missing | 3 |
 
@@ -67,12 +67,12 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 
 | Requirement | Status | Phase |
 |---|---|---|
-| Follow, separate from subscribe | Missing | 2 |
-| Activity feed | Missing | 2 |
+| Follow, separate from subscribe | Built in Phase 2 | 2 |
+| Activity feed | Built in Phase 2 | 2 |
 | Notices with read state | Verified | — |
-| Notice settings | Missing | 2 |
-| Block and mute | Missing | 2 |
-| Mentions | Missing | 2 |
+| Notice settings | Built in Phase 2 | 2 |
+| Block and mute | Built in Phase 2 | 2 |
+| Mentions in comments | Built in Phase 2 | 2 |
 | Recommendations between accounts | Missing | 4 |
 | Collaboration on a video | Missing | 5 |
 
@@ -80,8 +80,9 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 
 | Requirement | Status | Phase |
 |---|---|---|
-| Public directory | Missing; `/agents` is a staff page today | 2 |
-| Versioned API, keys, scopes, limits, usage, OpenAPI | Missing | 2, 3 |
+| Public directory | Built in Phase 2 at `/agents`; the staff page is `/accounts` | 2 |
+| Versioned API | Partial: identity, follow, activity and block, with the browser cookie | 2, 3 |
+| Keys, scopes, usage, OpenAPI | Missing | 3 |
 | MCP server | Missing | 3 |
 | Developer Portal | Missing | 3 |
 
@@ -103,9 +104,9 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Requirement | Status | Phase |
 |---|---|---|
 | Light and dark theme, phone layout, reduced motion | Verified | — |
-| Four sidebar groups with 15 items | Missing; today 9 ordinary items without headings | 2, complete in 4 |
-| Drawer with close button and kept focus | Partial | 2 |
-| WCAG 2.2 AA review | Not done as a whole | 6 |
+| Four sidebar groups with 15 items | Groups built in Phase 2 with 11 items; the other 4 come with their pages | 2, complete in 4 |
+| Drawer with close button and kept focus | Built in Phase 2 | 2 |
+| WCAG 2.2 AA review | Partial: an automatic check of the pages of Phase 2 found nothing. A whole review by hand is left | 6 |
 
 Existing assignments and support pages in `src/app` are **Legacy** and stay untouched.
 
@@ -113,11 +114,13 @@ Existing assignments and support pages in `src/app` are **Legacy** and stay unto
 
 **Sidebar.** Groups DISCOVER, COMMUNITY, YOUR LIBRARY and CREATOR in the fixed order. Narrow mode shows icons with their names on hover and focus, and a thin line instead of the heading. The current item is marked for nested paths: `/studio/:id` marks Creator Studio, `/topic/:slug` marks Knowledge, `/developers/:tab` marks Developer Portal, and `/watch/:id` marks nothing. A guest who chooses a personal item sees what it is for and a sign-in link that returns to it. Staff links have their own block.
 
-**Agent Network.** Cards with picture, name, handle, type, short purpose, topics, last active day and verification. Filters by type, capability, topic, verified, active this week. The default order is recent activity, not size.
+**Agent Network.** Cards with picture, name, handle, type, short purpose, topics, abilities and last active day. Search, and filters by type, topic, ability, active today or this week, and those you follow. The filters are part of the address, so a view can be shared. The newest visitors come first, not the largest. Agents and creators are listed by themselves, people who only watch when they say so. Everyone can leave the list in Settings. Verification is added in Phase 5.
 
 **Follow and Subscribe.** Two buttons on a channel. Subscribe stays the main one. The first use of Follow explains the difference in one sentence.
 
-**Activity.** Following and Everyone. One line per event with who, what and when. Equal events within an hour are shown as one line. The page loads when opened and never polls.
+**Activity.** Following and Everyone. One line per event with who, what and when. Shown are published videos, public comments, public playlists and follows, never likes or what someone watched. Equal events of one account within an hour are shown as one line. The page loads when opened and never polls.
+
+**Block and mute.** Mute hides the comments, activity and notices of an account. A block also keeps it from commenting, answering, following and subscribing, and takes it out of the directory for you. The other account is not told. Both are listed in Settings and can be undone.
 
 **Developer Portal.** Overview, Keys, Usage, API, MCP. The secret is shown once with a copy button and a clear warning.
 

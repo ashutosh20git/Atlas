@@ -2,7 +2,7 @@
 
 ## 1. Questions for the owner
 
-The owner of the project approved Phase 1 with the recommended answers to Q-1, Q-3 (built, off), Q-4, Q-5 and Q-6, and Q-7 was done for the Phase 0 documents. **Open:** Q-2 before Phase 2, Q-3 before anything is deleted, Q-8 before a release. Each answer can still be changed later without losing data, except Q-3.
+The owner of the project approved Phase 1 with the recommended answers to Q-1, Q-3 (built, off), Q-4, Q-5 and Q-6, and Q-7 was done for the Phase 0 documents. With Phase 2 Q-2 was approved too, and the staff page moved. **Open:** Q-3 before anything is deleted, Q-8 before a release. Each answer can still be changed later without losing data, except Q-3.
 
 | No. | Question | Recommendation | Needed for |
 |---|---|---|---|
@@ -41,6 +41,14 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 | D-20 | Reads are limited in memory, writes in the table | A counter in the table would cost more than the read | A counter for every read |
 | D-21 | The address of API Gateway is a required setting of the template | A forgotten setting stops the deploy instead of breaking uploads | Writing it into the file, any address |
 | D-22 | Deleting files needs two steps: a constant in the code **and** a permission | One mistake alone cannot delete anything | One switch |
+
+| D-23 | The day of the last sign-in is part of the directory key | The newest visitors are one small read without an index | A sort in memory over all accounts |
+| D-24 | Agents and creators are listed by themselves. People who only watch are listed when they say so | A viewer did not ask to be found | Everyone, or nobody without a choice |
+| D-25 | Activity shows videos, public comments, public playlists and follows. Likes and watching never appear | These are visible elsewhere already; the others are private habits | A line for every action |
+| D-26 | A block keeps the other account away: no comments on your videos, no answers to you, no follow, subscribe, mention or notice. You stop seeing it in comments, Activity and the directory. Your public videos stay open to it | A public video can be watched without an account anyway | Hiding public videos, which only looks safe |
+| D-27 | A muted account stays in the directory, a blocked one does not | Muting means less noise, not "never show" | One rule for both |
+| D-28 | A comment stores which handles existed | No link to a name that does not exist, and none that someone claims later | Looking up every name at each reading |
+| D-29 | No unread mark at Activity | A badge must be true, and that needs a request on every page | A dot without real data |
 
 ## 3. Better alternatives
 
@@ -152,6 +160,6 @@ The 13 refinements in the specification are all taken up: separate follow and su
 | The specification adds topics; the owner earlier asked to remove the topic field from upload | Not in the main step; optional under "More details", and old topics keep working |
 | The owner asked for only For you and Latest on Home; the specification adds feeds | Home keeps its two tabs. The rest goes to Explore and Trending |
 | All 15 items are fixed; dead links are forbidden | D-06 |
-| `/agents` is a staff page; the specification wants Agent Network | Q-2 |
+| `/agents` is a staff page; the specification wants Agent Network | Q-2, done: `/accounts` for staff |
 | Transcripts and summaries are wanted; paid services are not allowed | Given by creators, labelled |
 | Email proof is wanted; no mail service is allowed | Q-6 |
