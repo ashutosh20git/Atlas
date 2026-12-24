@@ -4,6 +4,7 @@ from http.cookies import SimpleCookie
 import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
+import media
 from core import *
 
 urls={}
@@ -368,6 +369,9 @@ def route(e):
         check(b['mime_type'] in ['video/mp4','video/webm'],'Use an MP4 or WebM video')
         check(0<size<=2147483648,'The video must be 2 GB or smaller')
         info={k:x for k,x in details(b).items() if x is not None}
+        full=spent(uid,user)
+        check(full['minutes']<full['limit'],f"You used today's {full['limit']} minutes of video conversion. Upload again after midnight UTC",429)
+        check(full['site']<ENCODE['site'],'Atlas reached its limit for converting videos today. Upload again after midnight UTC',429)
         limit('uploads'+uid,10,86400)
         vid=str(uuid.uuid4())
         source='source/'+vid+('.mp4' if b['mime_type']=='video/mp4' else '.webm')
@@ -414,18 +418,34 @@ def route(e):
     if action in ['parts','complete'] and method=='POST':
         # The answer to an earlier call may have been lost on the way.
         if action=='complete' and owner and v['status'] in ('processing','ready'): return {'status':v['status']}
+        if action=='complete' and owner and v['status']=='failed' and v.get('problem') in PROBLEMS: return refusal(v['problem'])
         check(owner and v['status']=='uploading','Upload unavailable',409)
         params=dict(Bucket=bucket,Key=v['source'],UploadId=v['upload'])
         size=int(v['bytes'])
         # Uploads started before the size was saved used 16 MB.
         chunk=int(v.get('chunk',16*1024**2))
         count=(size+chunk-1)//chunk
-        done={p['PartNumber']:p['ETag'] for p in s3.list_parts(**params).get('Parts',[]) if p['Size']==min(chunk,size-(p['PartNumber']-1)*chunk)}
+        joined=False
+        try: found=s3.list_parts(**params).get('Parts',[])
+        except ClientError as err:
+            if err.response['Error']['Code']!='NoSuchUpload': raise
+            # An earlier call joined the parts and stopped, or S3 dropped the upload after two days.
+            joined,found=stored(v)==size,[]
+            if not joined:
+                params['UploadId']=s3.create_multipart_upload(Bucket=bucket,Key=v['source'],ContentType='video/webm' if v['source'].endswith('webm') else 'video/mp4')['UploadId']
+                update('videos',target,upload=params['UploadId'])
+        done={p['PartNumber']:p['ETag'] for p in found if p['Size']==min(chunk,size-(p['PartNumber']-1)*chunk)}
         if action=='parts':
+            if joined: return {'chunk':chunk,'urls':[None]*count}
             return {'chunk':chunk,'urls':[None if i in done else s3.generate_presigned_url('upload_part',Params={**params,'PartNumber':i,'ContentLength':min(chunk,size-(i-1)*chunk)},ExpiresIn=3600) for i in range(1,count+1)]}
-        check(len(done)==count,'Incomplete upload',409)
-        s3.complete_multipart_upload(**params,MultipartUpload={'Parts':[dict(ETag=done[i],PartNumber=i) for i in sorted(done)]})
-        put('pending',target)
+        if not joined:
+            check(len(done)==count,'Incomplete upload',409)
+            s3.complete_multipart_upload(**params,MultipartUpload={'Parts':[dict(ETag=done[i],PartNumber=i) for i in sorted(done)]})
+        try: seconds=measure(v)
+        except media.Unusable as err:
+            save(v,status='failed',problem=err.args[0])
+            return refusal(err.args[0])
+        put('pending',target,seconds=seconds)
         publish(v,'processing')
         return {'status':'processing'}
     check(v['status']=='ready' or (mod and v['status']=='hidden' and action=='play'),'Video unavailable',404)
@@ -725,7 +745,7 @@ def mine(uid,user):
     counts=list(workers.map(tally,[p+v['id'] for v in own for p in ('likes#','comments#')]))
     out=[{**c,'likes':counts[2*i],'comments':counts[2*i+1]} for i,c in enumerate(cards(own,True))]
     days=[dict(day=x['sk'],views=x.get('views',0),watch_s=x.get('watch_s',0),subscribers=x.get('subscribers',0)) for x in rows('stats#'+uid,28)]
-    return {'videos':out,'days':days,'totals':{'views':sum(int(v['view_count']) for v in own),'likes':sum(x['likes'] for x in out),'subscribers':tally('fans#'+uid)}}
+    return {'videos':out,'days':days,'totals':{'views':sum(int(v['view_count']) for v in own),'likes':sum(x['likes'] for x in out),'subscribers':tally('fans#'+uid)},'today':{k:x for k,x in spent(uid,user).items() if k!='site'}}
 
 def report(uid,user,b):
     v=get('videos',str(b.get('video')))
@@ -920,15 +940,65 @@ def save(v,**changes):
             v=fresh
 def publish(v,status): save(v,status=status)
 
+# Minutes of video that are converted in a day (UTC). MediaConvert is paid by the minute.
+ENCODE=dict(account=120,new=60,site=600)
+MOST=3600
+PROBLEMS=dict(file='This file is not an MP4 or WebM video. Choose another one.',cut='This video file is incomplete. Export it again and upload the new file.',sound='This file has sound but no picture. Upload a video.',long='This video is longer than 60 minutes. Upload a shorter one.')
+def refusal(problem): return {'status':'failed','problem':problem,'message':PROBLEMS[problem]}
+def stored(v):
+    """The size of an uploaded file, or None."""
+    try: return s3.head_object(Bucket=bucket,Key=v['source'])['ContentLength']
+    except ClientError: return None
+def measure(v):
+    """Seconds a stored file plays, or 0 when it does not say. Raises media.Unusable when it is not worth converting."""
+    read=lambda at,n: s3.get_object(Bucket=bucket,Key=v['source'],Range=f'bytes={at}-{at+n-1}')['Body'].read()
+    seconds=media.length(read,int(v['bytes']))
+    if not seconds: return 0
+    # Frames before a cut can make a file look a little longer than it plays. The converter counts exactly.
+    if seconds>MOST+30: raise media.Unusable('long')
+    return math.ceil(seconds)
+def allowance(user): return ENCODE['new' if datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(user['created_at'])<datetime.timedelta(days=7) else 'account']
+def spent(uid,user):
+    mine,every=[int(x.get('minutes',0)) for x in many([('encode#'+uid,today()),('encode#atlas',today())])]
+    return dict(minutes=mine,limit=allowance(user),site=every)
+def spend(uid,minutes):
+    """Take minutes from today's limits. Says whose limit is reached, or nothing."""
+    def take(p,most):
+        try: db.update_item(Key=key(p,today()),UpdateExpression='SET expires=:t ADD #m :n',ConditionExpression='attribute_not_exists(#m) OR #m<=:left',ExpressionAttributeNames={'#m':'minutes'},ExpressionAttributeValues={':n':minutes,':left':most-minutes,':t':now()+9*86400})
+        except Conflict: return False
+        return True
+    if not take('encode#'+uid,allowance(get('user',uid))): return 'account'
+    if not take('encode#atlas',ENCODE['site']):
+        plus('encode#'+uid,today(),'minutes',-minutes)
+        return 'site'
+
 def process(vid):
     v=get('videos',vid)
-    if v['status']=='uploading': return
+    if v['status']=='uploading':
+        # The file is complete and the call that finished it stopped before saving.
+        publish(v,'processing')
+        return
     if v['status']!='processing':
         delete('pending',vid)
         return
     job=get('pending',vid)
     if job.get('retry_at',0)>now(): return
     if 'job' not in job:
+        if 'seconds' not in job:
+            # Noted by a release that did not check files.
+            try: job['seconds']=measure(v)
+            except media.Unusable as err:
+                finish(v,'failed',problem=err.args[0])
+                return delete('pending',vid)
+            update('pending',vid,seconds=job['seconds'])
+        if 'spent' not in job:
+            job.update(spent=min(MOST//60,math.ceil((job['seconds'] or MOST)/60)),day=today())
+            full=spend(v['uploader_id'],job['spent'])
+            if full:
+                if v.get('waiting')!=full: save(v,waiting=full)
+                return update('pending',vid,retry_at=(now()//86400+1)*86400)
+            update('pending',vid,spent=job['spent'],day=job['day'])
+            if v.get('waiting'): save(v,waiting=None)
         outputs=[]
         for h,w,rate in [(480,854,1000000),(720,1280,2500000)]:
             output=dict(NameModifier='_'+str(h),ContainerSettings={'Container':'MP4','Mp4Settings':{'MoovPlacement':'PROGRESSIVE_DOWNLOAD'}},
@@ -937,22 +1007,31 @@ def process(vid):
             if job.get('silent'): del output['AudioDescriptions']
             outputs.append(output)
         inp=dict(FileInput='s3://'+bucket+'/'+v['source'],VideoSelector={})
+        # Nothing in the file says how long it is, so the converter stops just after the longest length allowed.
+        clip=not job['seconds'] and not job.get('whole')
+        if clip: inp.update(TimecodeSource='ZEROBASED',InputClippings=[dict(EndTimecode='01:01:00:00')])
         if not job.get('silent'): inp['AudioSelectors']={'Audio Selector 1':{'DefaultSelection':'DEFAULT'}}
         settings=dict(Inputs=[inp],OutputGroups=[dict(Outputs=outputs,OutputGroupSettings=dict(Type='FILE_GROUP_SETTINGS',FileGroupSettings=dict(Destination='s3://'+bucket+'/out/'+vid)))])
-        jid=mc.create_job(Role=env['ENCODER'],Settings=settings,ClientRequestToken=digest(vid+str(job.get('silent'))))['Job']['Id']
-        put('pending',vid,job=jid,silent=bool(job.get('silent')))
+        jid=mc.create_job(Role=env['ENCODER'],Settings=settings,ClientRequestToken=digest(vid+str(job.get('silent'))+('clip' if clip else '')))['Job']['Id']
+        update('pending',vid,job=jid,silent=bool(job.get('silent')),clip=clip,tries=None,retry_at=None)
         return
     result=mc.get_job(Id=job['job'])['Job']
     if result['Status']=='COMPLETE':
         for h in (480,720): s3.head_object(Bucket=bucket,Key=f'out/{vid}_{h}.mp4')
         # Rounded down, as the player shows it.
         seconds=max(1,result['OutputGroupDetails'][0]['OutputDetails'][0]['DurationInMs']//1000)
-        if seconds<=3600: finish(v,'ready',duration_s=seconds)
+        # The minutes taken from the limit were an estimate.
+        extra=math.ceil(result['OutputGroupDetails'][0]['OutputDetails'][0]['DurationInMs']/60000)-int(job.get('spent',0))
+        if extra and 'day' in job:
+            for p in ('encode#'+v['uploader_id'],'encode#atlas'): plus(p,job['day'],'minutes',extra)
+        if seconds<=MOST: finish(v,'ready',duration_s=seconds)
         else: finish(v,'failed',problem='long',duration_s=seconds)
     elif result['Status'] in ['ERROR','CANCELED']:
         if not job['silent'] and 'audio' in result.get('ErrorMessage','').lower():
-            put('pending',vid,silent=True)
-            return
+            return update('pending',vid,silent=True,job=None)
+        if job.get('clip') and result.get('ErrorCode')==1060:
+            # The end comes after the last picture, so the whole video is short enough.
+            return update('pending',vid,whole=True,job=None)
         print('Encoding failed',vid,result.get('ErrorCode'))
         finish(v,'failed')
     else: return

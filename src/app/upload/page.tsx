@@ -175,7 +175,7 @@ export default function UploadPage() {
 
   async function completeUpload(id: string, attempts = 1) {
     for (let attempt = 0; attempt < attempts; attempt++) {
-      try { await steady(() => api(`/api/videos/${id}/complete`, { method: 'POST' })); return; }
+      try { return await steady(() => api(`/api/videos/${id}/complete`, { method: 'POST' })); }
       catch (error) {
         if (!(error instanceof ApiError) || error.status !== 409 || attempt === attempts - 1) throw error;
         await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 1000));
@@ -244,7 +244,15 @@ export default function UploadPage() {
         // The video matters more than its extras, so a failed picture does not stop it.
         const extras = await Promise.allSettled([poster && steady(() => putFile('poster', poster, uploadRecord.id)), captions && steady(() => putFile('captions', captions.file, uploadRecord.id))]);
         if (extras.some(item => item.status === 'rejected')) toast('The thumbnail or captions did not upload. Add them again from My videos.');
-        await completeUpload(uploadRecord.id,3);
+        const result = await completeUpload(uploadRecord.id,3);
+        if (result?.status === 'failed') {
+          // Nothing to resume: this file cannot be played. The details stay for the next one.
+          clearDraft(key);
+          length.current = null;
+          setFile(null); setResumeAvailable(false); setPoster(null); setFileError(result.message);
+          setStage('idle');
+          return;
+        }
         if (playlist) await steady(() => send(`/api/playlists/${playlist}`, 'POST', { videos: [uploadRecord.id] })).catch(() => toast('The video was not added to the playlist. Add it from the playlist page.'));
         clearDraft(key);
         await finished(uploadRecord.id);

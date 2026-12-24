@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASELINE = 'eebb5fc09994ef19085983fc2b27d18926cc5435'
 
 # Everything the Lambda function needs. A new module in aws/ is added here.
-MODULES = ['index.py', 'core.py']
+MODULES = ['index.py', 'core.py', 'media.py']
 ASSETS = ['index.html', 'app.js', 'app.css', 'atlas.svg', 'atlas-preview.png']
 
 def package():
@@ -40,6 +40,7 @@ def check():
     with tempfile.TemporaryDirectory() as folder:
         previous = Path(folder) / 'previous.py'
         previous.write_bytes(subprocess.check_output(['git', 'show', BASELINE + ':aws/index.py'], cwd=ROOT))
+        run(sys.executable, '-u', 'aws/test_media.py')
         run(sys.executable, '-u', 'aws/test_api.py', str(previous))
 
 if __name__ == '__main__':

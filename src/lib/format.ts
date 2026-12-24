@@ -1,3 +1,5 @@
+import type { Refusal } from './types';
+
 export function compact(value: number) {
   return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
@@ -25,6 +27,17 @@ export function clock(value: number) {
   const total = Math.max(0, Math.floor(value || 0));
   const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`;
+}
+
+/** What to tell a creator about a file that could not be converted. */
+export function whyFailed(problem?: Refusal | null) {
+  const reasons: Record<Refusal, [string, string]> = {
+    long: ['Longer than 60 minutes', 'This video is longer than 60 minutes. Upload a shorter one.'],
+    file: ['Not a video file', 'This file is not an MP4 or WebM video. Upload a different one.'],
+    cut: ['File is incomplete', 'This video file is incomplete. Export it again and upload the new file.'],
+    sound: ['No picture', 'This file has sound but no picture. Upload a video.'],
+  };
+  return problem && reasons[problem] || ['Processing failed', 'This video could not be processed. Upload a different file.'];
 }
 
 /** The length of a playlist, such as 4 min or 1 h 5 min. */

@@ -736,6 +736,7 @@ fieldset:disabled { opacity: .6; }
 .stat-row > div, .chart-card { padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; }
 .stat-row dt { color: var(--muted); }
 .stat-row dd { margin: 4px 0 0; font-size: 28px; font-weight: 500; }
+.limit-note { margin: 0 0 16px; font-size: 14px; }
 .chart-card { margin-bottom: 20px; }
 .chart-card header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
 .chart-card h2 { margin: 0; font-size: 17px; font-weight: 500; }

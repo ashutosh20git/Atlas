@@ -53,6 +53,7 @@ def visitor(e):
         if not edge(x): return x
     return ip
 def now(): return int(time.time())
+def today(): return time.strftime('%Y-%m-%d',time.gmtime(now()))
 def date(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def digest(x): return hashlib.sha256(x.encode()).hexdigest()
 def key(p,s='-'): return dict(pk=p,sk=s)

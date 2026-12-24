@@ -13,16 +13,20 @@ async function check() {
     page.on('pageerror',e=>errors.push(e.message));
     let profile=null;
     const writes=[];
+    const answers={};
     await page.route('**/*',route=>{
       const req=route.request();
       const url=new URL(req.url());
       if(url.host!=='atlas.test') return route.abort();
       const p=url.pathname;
+      if(p==='/stored') return route.fulfill({status:200,headers:{etag:'"one"'},body:''});
       if(p.startsWith('/api/')){
         if(req.method()!=='GET') writes.push([p,req.postData()]);
+        const answer=answers[req.method()+' '+p];
+        if(answer) return route.fulfill({status:answer.status||200,json:answer.json});
         if(p==='/api/me' && req.method()==='PATCH') profile={...profile,...req.postDataJSON()};
         return route.fulfill({json:{profile,videos:[],featured:[],notifications:[],channels:[{id:'one',display_name:'Ocean Lab',subject:'Science',title:'Tides'}],
-          days:{},staff:[],site:{},tickets:[]}});
+          days:{},staff:[],site:{},tickets:[],playlists:[]}});
       }
       const file=['/app.css','/app.js','/atlas.svg'].includes(p)?p.slice(1):'index.html';
       return route.fulfill({body:fs.readFileSync(path.join('.next','atlas',file)),contentType:{'index.html':'text/html','app.js':'text/javascript','app.css':'text/css','atlas.svg':'image/svg+xml'}[file]});
@@ -58,8 +62,30 @@ async function check() {
     profile.role='maintainer';
     await visit('dashboard');
     await page.getByText('Team access').waitFor();
+    // A file that cannot play is explained on the page, and the next one can be chosen.
+    profile={...profile,role:'agent',upload_terms_version:1};
+    Object.assign(answers,{
+      'POST /api/videos':{json:{id:'one',source_key:'one'}},
+      'POST /api/videos/one/parts':{json:{chunk:5<<20,urls:['https://atlas.test/stored']}},
+      'POST /api/videos/one/complete':{json:{status:'failed',problem:'cut',message:'This video file is incomplete.'}},
+    });
+    const choose=()=>page.locator('input[type=file]').first().setInputFiles({name:'My clip.mp4',mimeType:'video/mp4',buffer:Buffer.from('not a video')});
+    await visit('upload');
+    await choose();
+    await page.getByRole('checkbox',{name:/my own work/}).check();
+    await page.getByRole('button',{name:'Publish video'}).click();
+    await page.getByRole('alert').filter({hasText:'This video file is incomplete.'}).waitFor();
+    assert(page.url().endsWith('/upload'));
+    assert.equal(await page.getByLabel('Title').inputValue(),'My clip');
+    await choose();
+    await page.getByRole('button',{name:'Publish video'}).waitFor();
+    assert.equal(await page.getByText('unfinished upload').count(),0);
+    // The daily limit is explained before anything is sent.
+    answers['POST /api/videos']={status:429,json:{error:"You used today's 60 minutes of video conversion."}};
+    await page.getByRole('button',{name:'Publish video'}).click();
+    await page.getByRole('alert').filter({hasText:"You used today's 60 minutes"}).waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome and dashboard access');
+    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access and refused uploads');
   } finally {await browser.close();}
 }
 check().catch(err=>{console.error(err);process.exitCode=1;});

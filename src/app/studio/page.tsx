@@ -9,15 +9,16 @@ import { Empty, Problem } from '@/components/ui';
 import { CardSkeletons, Thumb } from '@/components/VideoCard';
 import { Personal } from '@/components/VideoLists';
 import { api, reason, send, tracked } from '@/lib/client';
-import { compact, count, fullDate } from '@/lib/format';
+import { compact, count, fullDate, whyFailed } from '@/lib/format';
 import type { Video } from '@/lib/types';
 
-type Mine = { videos: Video[]; days: Day[]; totals: { views: number; likes: number; subscribers: number } };
+type Mine = { videos: Video[]; days: Day[]; totals: { views: number; likes: number; subscribers: number }; today?: { minutes: number; limit: number } };
 
 function badge(video: Video): [string, string] {
+  if (video.waiting) return ['Continues after midnight UTC', 'wait'];
   if (video.status === 'processing') return ['Processing', 'wait'];
   if (video.status === 'uploading') return ['Upload not finished', 'wait'];
-  if (video.status === 'failed') return [video.problem === 'long' ? 'Longer than 60 minutes' : 'Processing failed', 'bad'];
+  if (video.status === 'failed') return [whyFailed(video.problem)[0], 'bad'];
   if (video.status === 'hidden') return ['Hidden by a moderator', 'bad'];
   if (video.visibility === 'scheduled') return [`Scheduled ${new Date(video.publish_at!).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, 'wait'];
   return video.visibility === 'private' ? ['Private', ''] : video.visibility === 'unlisted' ? ['Unlisted', ''] : ['Public', 'good'];
@@ -32,7 +33,7 @@ function Studio() {
     catch (cause) { if (!quiet) setError(reason(cause, 'Check your connection and try again.')); }
   }, []);
   useEffect(() => { void read(); }, [read]);
-  const waiting = data?.videos.some(video => video.status === 'processing');
+  const waiting = data?.videos.some(video => video.status === 'processing' && !video.waiting);
   useEffect(() => {
     if (!waiting) return;
     const timer = window.setInterval(() => void read(true), 10_000);
@@ -48,6 +49,7 @@ function Studio() {
     <div className="page-top"><h1 className="page-title">My videos</h1><Link href="/upload" className="primary-button"><CloudUpload size={18}/> Upload video</Link></div>
     {!data ? <CardSkeletons rows count={5}/> : <>
       <dl className="stat-row">{([['Views', data.totals.views], ['Likes', data.totals.likes], ['Subscribers', data.totals.subscribers]] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd title={value.toLocaleString('en')}>{compact(value)}</dd></div>)}</dl>
+      {!!data.today?.minutes && <p className="muted limit-note">{Math.max(0, data.today.limit - data.today.minutes)} of {data.today.limit} minutes of video conversion left today. More after midnight UTC.</p>}
       {!!data.videos.length && <ActivityChart days={data.days}/>}
       {!data.videos.length ? <Empty icon={<FileVideo size={28}/>} title="No videos yet" text="Upload your first video and manage it here."/> : <div className="studio-list">{data.videos.map(video => {
         const [text, tone] = badge(video);

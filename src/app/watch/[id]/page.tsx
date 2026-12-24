@@ -15,7 +15,7 @@ import { SubscribeButton } from '@/components/SubscribeButton';
 import { Avatar, Popover, Problem, useTitle } from '@/components/ui';
 import { CardSkeletons, VideoRow } from '@/components/VideoCard';
 import { api, ApiError, live, reason, tracked } from '@/lib/client';
-import { chapters, count } from '@/lib/format';
+import { chapters, count, whyFailed } from '@/lib/format';
 import { preview, setPreview, trip } from '@/lib/guard';
 import { inOrder, readQueue, saveQueue, shuffled, type Queue } from '@/lib/queue';
 import { recordInterest } from '@/lib/interests';
@@ -54,7 +54,7 @@ function Watch({ id }: { id: string }) {
         const result: Loaded = await (quiet ? request : tracked(request));
         if (!active) return;
         setData(result); setSubscribers(result.subscribers); setError(null);
-        if (result.video.status === 'processing') timer = window.setTimeout(() => void load(true), 8000);
+        if (result.video.status === 'processing' && !result.video.waiting) timer = window.setTimeout(() => void load(true), 8000);
         if (!live) recordInterest(result.video.subject, 3);
       } catch (cause) {
         if (active) setError({ text: reason(cause, 'Check your connection and try again.'), missing: cause instanceof ApiError && cause.status === 404 });
@@ -125,8 +125,9 @@ function Watch({ id }: { id: string }) {
   const head = !video ? <div className="player-wrap">{poster && <img className="player-early" src={poster} alt=""/>}<div className="player-spinner" role="status" aria-label="Loading video"/></div>
     : ready && profile !== undefined ? <Player ref={player} video={video} start={asked || resume} resumed={!!resume} autoplay={trip.inside} next={next} onNext={onNext} chapters={parts} theatre={theatre} onTheatre={onTheatre} signedIn={!!profile}/>
     : ready ? <div className="player-wrap"><div className="player-spinner" role="status" aria-label="Loading video"/></div>
-    : <div className="player-wrap"><div className="player-message" role="status">{video.status === 'processing' ? <><div className="player-spinner inline"/><p>Preparing your video in 480p and 720p. This page updates by itself.</p></>
-      : video.status === 'failed' ? <p>{video.problem === 'long' ? 'This video is longer than 60 minutes. Upload a shorter one.' : 'This video could not be processed. Upload a different file.'}</p>
+    : <div className="player-wrap"><div className="player-message" role="status">{video.waiting ? <p>Today’s limit for converting videos is reached. This video continues by itself after midnight UTC.</p>
+      : video.status === 'processing' ? <><div className="player-spinner inline"/><p>Preparing your video in 480p and 720p. This page updates by itself.</p></>
+      : video.status === 'failed' ? <p>{whyFailed(video.problem)[1]}</p>
       : video.status === 'uploading' ? <p>This upload did not finish. Choose the same file on the upload page to continue.</p>
       : <p>This video is hidden.</p>}
       {(video.status === 'failed' || video.status === 'uploading') && <Link href="/upload" className="secondary-button">Go to upload</Link>}</div></div>;

@@ -5,7 +5,15 @@ here=pathlib.Path(__file__).parent
 from moto import mock_aws
 mock=mock_aws()
 mock.start()
-import boto3
+import boto3, threading
+from moto.dynamodb.models import DynamoDBBackend
+# DynamoDB checks a condition and writes as one step. The simulated table needs a lock for that.
+one_at_a_time=threading.RLock()
+def alone(call):
+    def run(*args,**more):
+        with one_at_a_time: return call(*args,**more)
+    return run
+for name in ('update_item','put_item','delete_item','transact_write_items'): setattr(DynamoDBBackend,name,alone(getattr(DynamoDBBackend,name)))
 boto3.client('dynamodb').create_table(TableName='t',BillingMode='PAY_PER_REQUEST',AttributeDefinitions=[dict(AttributeName=a,AttributeType='S') for a in ('pk','sk')],KeySchema=[dict(AttributeName='pk',KeyType='HASH'),dict(AttributeName='sk',KeyType='RANGE')])
 s3=boto3.client('s3')
 s3.create_bucket(Bucket='media',CreateBucketConfiguration={'LocationConstraint':'ap-south-1'})
@@ -50,6 +58,38 @@ def ready(m,vid,seconds=60):
     v=m.get('videos',vid)
     m.db.update_item(Key=m.key('videos',vid),UpdateExpression='SET duration_s=:d',ExpressionAttributeValues={':d':seconds})
     m.publish(m.get('videos',vid),'ready')
+from test_media import START, mp4, movie, track, webm, cluster, box
+def upload(agent,title,data=None,finish=True,want=200,**extra):
+    """A real upload: send the file in one part, then finish it."""
+    m,data=agent.m,data or mp4()
+    vid=agent('POST','/api/videos',dict(title=title,bytes=len(data),mime_type='video/mp4',declaration=True,**extra))['id']
+    v=m.get('videos',vid)
+    s3.upload_part(Bucket='media',Key=v['source'],UploadId=v['upload'],PartNumber=1,Body=data)
+    return (vid,agent('POST',f'/api/videos/{vid}/complete',want=want)) if finish else vid
+class Encoder:
+    """MediaConvert that finishes every job. ask holds the jobs it was given."""
+    def __init__(self,seconds=10,errors=()): self.ask,self.seconds,self.errors=[],seconds,list(errors)
+    def __enter__(self): self.real,app.mc=app.mc,self; return self
+    def __exit__(self,*x): app.mc=self.real
+    def create_job(self,Role,Settings,ClientRequestToken):
+        assert ClientRequestToken not in [x['token'] for x in self.ask],'the same job twice'
+        vid=Settings['OutputGroups'][0]['OutputGroupSettings']['FileGroupSettings']['Destination'].split('/')[-1]
+        self.ask.append(dict(vid=vid,input=Settings['Inputs'][0],token=ClientRequestToken,error=self.errors.pop(0) if self.errors else None))
+        for h in (480,720): s3.put_object(Bucket='media',Key=f'out/{vid}_{h}.mp4',Body=b'x')
+        return {'Job':{'Id':str(len(self.ask)-1)}}
+    def get_job(self,Id):
+        error=self.ask[int(Id)]['error']
+        if error: return {'Job':{'Status':'ERROR','ErrorCode':error,'ErrorMessage':'refused'}}
+        return {'Job':{'Status':'COMPLETE','OutputGroupDetails':[{'OutputDetails':[{'DurationInMs':int(self.seconds*1000)}]}]}}
+class later:
+    """The clock moves ahead."""
+    def __init__(self,seconds): self.seconds=seconds
+    def __enter__(self): import time; self.real=time.time; time.time=lambda:self.real()+self.seconds
+    def __exit__(self,*x): import time; time.time=self.real
+def new_day():
+    """No minutes used and no videos of other tests waiting."""
+    for x in boto3.resource('dynamodb').Table('t').scan()['Items']:
+        if x['pk'].startswith('encode#') or x['pk']=='pending': app.delete(x['pk'],x['sk'])
 def titles(r): return [v['title'] for v in r['videos']]
 def tick(): app.handler({'source':'aws.events'},ctx)
 def fresh():
@@ -457,10 +497,9 @@ def feeds_show_watch_progress():
 @test
 def finishing_an_upload_twice_is_safe():
     a=Agent('Twice Done')
-    vid=video(a,'Finished twice',done=False)
-    a('POST',f'/api/videos/{vid}/complete',want=409)
-    v=app.get('videos',vid)
-    s3.upload_part(Bucket='media',Key=v['source'],UploadId=v['upload'],PartNumber=1,Body=b'12345')
+    empty=video(a,'Nothing sent',done=False)
+    a('POST',f'/api/videos/{empty}/complete',want=409)
+    vid=upload(a,'Finished twice',finish=False)
     for _ in range(2): assert a('POST',f'/api/videos/{vid}/complete')=={'status':'processing'}
     Agent('Not Owner')('POST',f'/api/videos/{vid}/complete',want=404)
 
@@ -705,12 +744,134 @@ def public_previews_and_pack_assets():
         os.chdir(here_now)
 
 @test
+def files_that_cannot_play_cost_nothing():
+    a=Agent('Wrong Files')
+    with Encoder() as encoder:
+        for data,problem in ((b'not a video at all '*20,'file'),(START+movie(track(seconds=170000),says=10),'long'),(mp4()[:60],'cut'),(START+movie(track(b'soun')),'sound'),(webm(cluster(0)+cluster(4*3600*1000),duration=9),'long')):
+            fresh()
+            vid,r=upload(a,'Refused '+problem,data)
+            assert (r['status'],r['problem'])==('failed',problem) and len(r['message'])>20,r
+            assert a('POST',f'/api/videos/{vid}/complete')==r,'asked again, the answer is the same'
+            assert not app.get('pending',vid) and a('GET','/api/videos/'+vid)['video']['problem']==problem
+        tick(); tick()
+        assert not encoder.ask
+        assert not a('GET','/api/notifications')['notifications'],'the page already said why'
+@test
+def a_good_file_is_converted_once():
+    fresh(); new_day()
+    a=Agent('Good Files')
+    with Encoder(12.4) as encoder:
+        vid,r=upload(a,'Plays well')
+        assert r=={'status':'processing'}
+        for _ in range(3): tick()
+        v=a('GET','/api/videos/'+vid)['video']
+        assert (v['status'],v['duration_s'],len(encoder.ask))==('ready',12,1)
+        assert 'InputClippings' not in encoder.ask[0]['input']
+@test
+def a_file_that_hides_its_length_gets_an_end():
+    fresh(); new_day()
+    a=Agent('No Length')
+    hidden=START+movie(track(seconds=0,samples=[]),says=0,more=box(b'mvex',bytes(4)))+box(b'mdat',b'frames')
+    with Encoder() as encoder:
+        vid,r=upload(a,'Length unknown',hidden)
+        for _ in range(3): tick()
+        job=encoder.ask[0]['input']
+        assert job['InputClippings']==[{'EndTimecode':'01:01:00:00'}] and job['TimecodeSource']=='ZEROBASED'
+        assert a('GET','/api/videos/'+vid)['video']['status']=='ready'
+    # The converter may refuse an end that comes after the last picture. Then the video is short enough without it.
+    new_day()
+    with Encoder(errors=[1060]) as encoder:
+        vid,r=upload(a,'Length unknown again',hidden)
+        for _ in range(5): tick()
+        assert ['InputClippings' in x['input'] for x in encoder.ask]==[True,False]
+        assert a('GET','/api/videos/'+vid)['video']['status']=='ready'
+@test
+def an_upload_survives_a_stop_in_the_middle():
+    fresh(); new_day()
+    a=Agent('Stopped Twice')
+    def join(vid):
+        v=app.get('videos',vid)
+        where=dict(Bucket='media',Key=v['source'],UploadId=v['upload'])
+        s3.complete_multipart_upload(**where,MultipartUpload={'Parts':[dict(ETag=x['ETag'],PartNumber=x['PartNumber']) for x in s3.list_parts(**where)['Parts']]})
+    # The function stopped after the parts were joined. The page may ask for the parts again first.
+    vid=upload(a,'Stopped after joining',finish=False)
+    join(vid)
+    assert a('POST',f'/api/videos/{vid}/parts')['urls']==[None]
+    assert a('POST',f'/api/videos/{vid}/complete')=={'status':'processing'}
+    # It stopped after the job was noted, before the video changed.
+    vid=upload(a,'Stopped before saving',finish=False)
+    join(vid)
+    app.put('pending',vid,seconds=10)
+    with Encoder():
+        for _ in range(4): tick()
+        assert a('GET','/api/videos/'+vid)['video']['status']=='ready'
+    # S3 forgets an unfinished upload after two days. The file can be sent again to the same video.
+    vid=upload(a,'Left for a week',finish=False)
+    v=app.get('videos',vid)
+    s3.abort_multipart_upload(Bucket='media',Key=v['source'],UploadId=v['upload'])
+    assert a('POST',f'/api/videos/{vid}/parts')['urls'][0]
+    v=app.get('videos',vid)
+    s3.upload_part(Bucket='media',Key=v['source'],UploadId=v['upload'],PartNumber=1,Body=mp4())
+    assert a('POST',f'/api/videos/{vid}/complete')=={'status':'processing'}
+@test
+def conversion_has_a_daily_limit():
+    fresh(); new_day()
+    long=lambda minutes: START+movie(track(seconds=minutes*60),says=minutes*60)
+    status=lambda agent,vid:(lambda v:(v['status'],v.get('waiting')))(agent('GET','/api/videos/'+vid)['video'])
+    a=Agent('New Account')
+    with Encoder(40*60) as encoder:
+        one,_=upload(a,'Forty minutes',long(40))
+        two,_=upload(a,'Thirty minutes',long(30))
+        three,_=upload(a,'Twenty minutes',long(20))
+        for _ in range(3): tick()
+        # A new account has 60 minutes. Two of these fit, in any order.
+        done=[x for x in (one,two,three) if status(a,x)==('ready',None)]
+        waits=[x for x in (one,two,three) if status(a,x)==('processing','account')]
+        assert (len(done),len(waits))==(2,1)
+        asked=len(encoder.ask)
+        tick()
+        assert len(encoder.ask)==asked
+        with later(86400):
+            for _ in range(3): tick()
+        assert status(a,waits[0])==('ready',None),'it continues the next day by itself'
+    # An account of a week has 120, and all of Atlas has 600.
+    new_day()
+    b=Agent('Old Account')
+    app.update('user',b.id,created_at='2020-01-01T00:00:00+00:00')
+    with Encoder(60*60) as encoder:
+        many=[upload(b,f'Hour {i}',long(60))[0] for i in range(3)]
+        for _ in range(3): tick()
+        assert sorted(status(b,x)[0] for x in many)==['processing','ready','ready'] and len(encoder.ask)==2
+        b('POST','/api/videos',dict(title='One more',bytes=5,mime_type='video/mp4',declaration=True),want=429)
+        app.db.put_item(Item=dict(app.key('encode#atlas',app.today()),minutes=600))
+        c=Agent('Late Account')
+        c('POST','/api/videos',dict(title='Too late today',bytes=5,mime_type='video/mp4',declaration=True),want=429)
+        app.db.put_item(Item=dict(app.key('encode#atlas',app.today()),minutes=590))
+        vid,_=upload(c,'Eleven minutes',long(11))
+        for _ in range(2): tick()
+        assert status(c,vid)==('processing','site')
+        assert not app.get('encode#'+c.id,app.today()).get('minutes'),'the account gets its minutes back'
+@test
+def minutes_follow_the_real_length():
+    fresh(); new_day()
+    a=Agent('Honest Length')
+    hidden=START+movie(track(seconds=0,samples=[]),says=0,more=box(b'mvex',bytes(4)))+box(b'mdat',b'frames')
+    used=lambda: [int(app.get(p,app.today()).get('minutes',0)) for p in ('encode#'+a.id,'encode#atlas')]
+    with Encoder(90) as encoder:
+        upload(a,'Unknown at first',hidden)
+        tick()
+        assert used()==[60,60]
+        tick()
+        assert used()==[2,2],'a minute and a half'
+    assert a('GET','/api/mine')['today']=={'minutes':2,'limit':60}
+
+@test
 def the_package_runs_on_its_own():
     """The release uploads exactly these files. A module that is imported but not packaged would stop the site."""
     from check import package
     import io, subprocess, tempfile, zipfile
     names=zipfile.ZipFile(io.BytesIO(package())).namelist()
-    assert {'index.py','core.py','index.html','app.js','app.css','atlas.svg','atlas-preview.png'}<=set(names)
+    assert {'index.py','core.py','media.py','index.html','app.js','app.css','atlas.svg','atlas-preview.png'}<=set(names)
     assert not [n for n in names if n.startswith(('.','test_')) or n in ('release.py','check.py','smoke.py','import_costs.py')],names
     with tempfile.TemporaryDirectory() as d:
         zipfile.ZipFile(io.BytesIO(package())).extractall(d)

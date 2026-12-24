@@ -7,16 +7,16 @@ import { useEffect, useRef, useState } from 'react';
 import { ListPlus, ArrowLeft, Bell, Bot, Clapperboard, CloudUpload, FileVideo, History, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, Settings, ShieldCheck, Sun, UserRound, X } from 'lucide-react';
 import { api, live, send } from '@/lib/client';
 import { browserPushEnabled, disableBrowserPush, enableBrowserPush } from '@/lib/browser-push';
-import { ago } from '@/lib/format';
+import { ago, whyFailed } from '@/lib/format';
 import { applyTheme, load, save, type Theme } from '@/lib/store';
-import type { Profile } from '@/lib/types';
+import type { Profile, Refusal } from '@/lib/types';
 import { SignInLink } from './shell-context';
 import { Avatar, Popover } from './ui';
 
 type Notice = {
   id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'subscriber' | 'ready' | 'failed';
   content_id: string | null; title: string; subject?: string; created_at: string; read_at: string | null;
-  actor_id?: string | null; actor_name?: string; actor_avatar?: string | null; poster_url?: string | null; text?: string; problem?: 'long' | null;
+  actor_id?: string | null; actor_name?: string; actor_avatar?: string | null; poster_url?: string | null; text?: string; problem?: Refusal | null;
 };
 
 export function SearchBox({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -89,7 +89,7 @@ function describe(notice: Notice) {
     case 'reply': return <>{who} replied to you: {notice.text}</>;
     case 'subscriber': return <>{who} subscribed to your channel</>;
     case 'ready': return <>“{notice.title}” is ready to watch</>;
-    case 'failed': return notice.problem === 'long' ? <>“{notice.title}” is longer than 60 minutes. Upload a shorter video.</> : <>“{notice.title}” could not be processed. Try another file.</>;
+    case 'failed': return <>“{notice.title}”: {whyFailed(notice.problem)[1]}</>;
     default: return notice.actor_name ? <>{who} uploaded “{notice.title}”</> : <>New video: {notice.title}</>;
   }
 }
