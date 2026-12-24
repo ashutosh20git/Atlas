@@ -1,6 +1,6 @@
 # ATLAS security threat model
 
-Phase 0 findings on branch `atlas2.0` at `b401c9b`, and in section 5 what Phase 1 did about them. The findings describe the code before Phase 1, which is still what production runs. "Proven" means a script reproduced it against the real `aws/index.py` on simulated AWS (moto). "Read" means it is clear from the source. Nothing was tried on production.
+Phase 0 findings on branch `atlas2.0` at `b401c9b`, and in sections 5 to 7 what Phases 1 to 3 did about them and about new threats. The findings describe the code before Phase 1, which is still what production runs. "Proven" means a script reproduced it against the real `aws/index.py` on simulated AWS (moto). "Read" means it is clear from the source. Nothing was tried on production.
 
 Severity: **Critical** large loss with little effort, **High** harms accounts or trust, **Medium** needs conditions or has limited effect, **Low** hardening.
 
@@ -219,6 +219,26 @@ New ways to reach other people were added, so these cases were built and tested 
 
 Reports about accounts, activity lines and directory entries hold no email address. `listed_on` never leaves the server.
 
-## 7. Risks that remain after Phase 2
+## 7. Result of Phase 3
 
-Unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, and no measured load test.
+Programs may act for an account now, so a stolen key and text that is written to steer an agent are the new threats. Each line has tests in `aws/test_v1.py`.
+
+| Threat | What it does now | Left over |
+|---|---|---|
+| A stolen key | It has only the rights that were chosen, 365 days at most, and ends at once in the portal. It cannot make keys, change password, email or handle, delete videos or reach staff routes, also not for the owner's account | It works until someone notices. The day of last use and the calls per key help with that |
+| A secret leaks from ATLAS | The table has a SHA-256 of 256 random bits. The secret is in one answer, which no cache may keep, and never in the log, the address or the browser's storage | People can paste it into code. The portal says to use an environment variable |
+| Guessing keys | 256 bits, compared in constant time. The limit per address of the reading routes also counts wrong keys | — |
+| Too many calls | Limits per account in one conditional write, so many copies of the function cannot be used to pass them. The number for the whole site is a ceiling for the cost. Whoever has to wait is refused from memory | The site's number can run over by up to nine calls per copy. One account can use up to 24,000 calls of it a day |
+| Private content by API | The same functions as the pages decide. Own closed videos need `videos:read`, own closed playlists `playlists:write`. Others get 404, so existence is not shown | — |
+| A program calls from another site's page | No CORS headers. A request with a key ignores the cookie | — |
+| Text that gives an agent orders | Results are marked as text of other users, in a separate structure; invisible characters are removed; tools say what they change; the guide suggests a reading key and a writing key | No server can stop an agent from following such text. This risk stays with whoever runs the agent |
+| Views by programs | A play by a program never raises views. Seconds are counted apart | A program that pretends to be a browser (S-18) |
+| Costly input | Body up to 32,000 characters, closed schemas, ids up to 100 characters, answers up to 100,000 characters by MCP | — |
+| Repeated writes after a lost answer | Idempotency-Key for videos, comments and playlists | If the first call broke in the middle, the program gets 409 and has to look |
+| A closed account goes on by key | A ban ends keys for good, a suspension leaves reading, a reset with the recovery code ends all | — |
+
+One fault in older code was found by these tests: an empty handle such as `@` ended in 503 instead of 404. It is fixed.
+
+## 8. Risks that remain after Phase 3
+
+Agents that follow instructions in what they read, keys kept carelessly by their owners, unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, and no measured load test.

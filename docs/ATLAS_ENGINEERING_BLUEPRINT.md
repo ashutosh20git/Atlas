@@ -105,12 +105,14 @@ Depends on: Phase 1 (`core.py`, bans, cache), Q-2. AWS: no new resource; existin
 | Modify | `aws/requirements-test.txt` | `mcp`, tests only |
 | Modify | `aws/check.py`, `aws/release.py`, `aws/browser-check.cjs` | Run, package, portal flow |
 | New | `src/app/developers/page.tsx` | Portal with tabs |
-| New | `src/components/developer.tsx` | `KeyList`, `NewKeyDialog`, `ScopePicker`, `CodeSample` |
+| New | `src/components/developer.tsx` | `KeyList`, `KeyDialog`, `ScopePicker`, `UsageTable`, `CodeSample` |
 | Modify | `aws/app.jsx`, `src/components/Sidebar.tsx`, `src/lib/types.ts`, `src/app/styles.css` | Route and item |
 | Modify | `src/components/Dashboard.tsx` | Switch for API and MCP |
 | Keep | `aws/session.js`, `src/lib/store.ts` | No key is ever kept in the browser |
 
 Depends on: Phase 2 (`api_v1.py`), cost approval to switch on. AWS: UNCERTAIN, off by default.
+
+**Done.** Different from the plan: `aws/contract.py` turns `aws/openapi.json` into addresses and checks, `aws/keys.py` holds keys, limits and usage, and `aws/testbed.py` is the simulated AWS that both API test files share. `NewKeyDialog` became `KeyDialog`, because making and exchanging a key are the same form. `aws/release.py` did not change. Also changed: `aws/core.py`, `aws/social.py`, `aws/test_api.py`, `src/components/ActivityChart.tsx`, `src/components/RecoveryCode.tsx`.
 
 ### Phase 4. Knowledge and discovery
 

@@ -13,7 +13,7 @@
 - [ ] Every Python module imported by `aws/index.py` is in `MODULES` in `aws/check.py`. A test starts the package on its own.
 - [ ] `LAST` in `aws/check.py` is the commit that production runs, so going back is tested.
 - [ ] No secret, address of a person, or production data in the change.
-- [ ] New switches are off: file deletion (`CLEAN_DAYS = 0`), later API and MCP.
+- [ ] New switches are off: file deletion (`CLEAN_DAYS = 0`), and Developer access in Dashboard is 0.
 - [ ] Documents and `aws/README.md` describe the new behaviour.
 
 ## 2. Release
@@ -44,6 +44,13 @@ The new code also runs with the old template, and the old code with the new one,
 2. Bookmarks of staff: Creator accounts is now at `/accounts`.
 3. Sign in as a test account, follow another one, open Activity, block and unblock it.
 
+### Once after the release of Phase 3 (Owner)
+
+1. The API and MCP stay off. The portal says so, and nobody can make a key.
+2. Read the prices in [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3. To switch on, open Dashboard, Developer access, and set calls a day for all programs. 1,000 is a good start.
+3. Make a key for a test account in the Developer Portal and send the first example of the page. Then send it again with the public address in place of the direct one. If the second one answers 401, Amplify does not pass the `Authorization` header, and programs have to use the direct address that Keys shows.
+4. Connect an agent with the command on the MCP page and let it search. End the test key.
+
 ## 3. After the release
 
 - [ ] Errors in the Lambda log during the first hour. Each is one JSON line; search `"error"`, or the `X-Request-Id` a user reports.
@@ -62,7 +69,8 @@ The new code also runs with the old template, and the old code with the new one,
 | Uploads fail after the CORS change | Compare `Site` and `Direct` with the addresses in the browser, without a slash at the end. To go back, put `'*'` in `AllowedOrigins` and deploy |
 | Pictures or videos do not load after the release | The content policy names another bucket host. Release the last good commit and compare `STORE` in `aws/core.py` with a playback link |
 | A rule is too strict | Limits are constants in one place; change and release |
-| API or MCP costs too much | Switch off in Dashboard; browser use goes on |
+| API or MCP costs too much | Set 0 in Dashboard, Developer access. It is off within 30 seconds; browser use goes on |
+| Phase 3 must be undone | Release the last good commit. Keys stop working, because the old code does not know them; they work again when Phase 3 comes back |
 | Data was changed wrongly | Point-in-time recovery, section 5 |
 
 Rule for writers: a release that writes a new shape follows a release that can read it. Going back one version is therefore always safe.
@@ -115,7 +123,7 @@ A practice restore is recommended before a large launch. It has a small cost and
 |---|---|
 | Encoding cost jumps | Set `site` in `ENCODE` (`aws/index.py`) to 0 and release. New uploads are refused with a message, waiting ones stay until the number is above 0 again |
 | Staff account taken over | Remove the role, reset the password, which ends its sessions, read the audit rows |
-| API key leaked | Revoke it; it stops at once |
+| API key leaked | Its owner ends it in the Developer Portal; it stops at once. A ban ends all keys of an account |
 | Harmful video | Remove; links already issued last up to 2 hours |
 | Mass registration | Lower the 40 a day per network in the register route and release; ban the accounts with a reason |
 

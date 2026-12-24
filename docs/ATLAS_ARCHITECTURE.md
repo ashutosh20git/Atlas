@@ -42,6 +42,18 @@ Sections 1 to 7 stay as the baseline, with the line numbers of `b401c9b`.
 | Template | Unchanged |
 | Tests | 78 API tests, 14 file tests, the run of old data forward and back now with the new data too |
 
+### What Phase 3 changed (Verified on the branch, not released)
+
+| Part | Now |
+|---|---|
+| Modules | New `aws/contract.py`, 73 lines: reads `aws/openapi.json` and checks input. New `aws/keys.py`, 170: keys, limits, usage, repeated writes. New `aws/mcp_server.py`, 201: MCP. `aws/api_v1.py` is 246, `aws/index.py` 1,240 |
+| A call by a program | `aws/index.py` sees the header, `keys.enter` finds key and account and counts the call, `api_v1.perform` checks rights, ids and body by the contract and calls the same functions as the pages. An MCP tool goes through `perform` too |
+| Pages | `/developers` with the tabs Overview, Keys, Usage, API reference and MCP. The sidebar has Developer Portal |
+| Switch | `api` in the `site` row, set in Dashboard under Developer access. Off until the owner sets a number |
+| Bundle | `app.js` 483,949 bytes, 148,369 compressed |
+| Template | Unchanged |
+| Tests | 40 tests for `/api/v1` and MCP, 78 API tests, 14 file tests. The simulated AWS is in `aws/testbed.py` |
+
 ## 1. Production execution path (Verified)
 
 ```mermaid
@@ -196,14 +208,14 @@ Read from the esbuild metafile, not guessed. `app.js` is 489,448 bytes (147,969 
 | | Liked Videos | `/liked` | Verified | Label change |
 | CREATOR | Upload | `/upload` | Verified, not in the sidebar | Add the item; keep the rules dialog |
 | | Creator Studio | `/studio` | Verified, named My videos | Rename; same page and address |
-| | Developer Portal | `/developers` | **Missing** | Phase 3 |
+| | Developer Portal | `/developers` | **Built in Phase 3** | Guide for everyone, keys and usage signed in |
 | | Settings | `/settings` | Verified | Regroup only |
 
 `/library` ("You") stays in the phone's bottom bar and by address. Staff links stay in a separate block that only staff see. An item appears in the sidebar **in the phase that delivers its page**, so there is never a dead link (decision D-06).
 
 Existing sidebar behaviour that is kept: wide and narrow state saved in the browser, phone drawer with backdrop, Escape, swipe, first link focused, page scroll locked. Added in Phase 2: group headings, close button, focus kept inside and given back, and the right mark for nested paths.
 
-### New routes (Phase 2 built, the others proposed)
+### New routes (Phases 2 and 3 built, the others proposed)
 
 All use the shell, `Problem` for errors with a retry, `CardSkeletons` or a skeleton block for loading, and `Empty` for empty states. No analytics leave the site.
 
@@ -213,7 +225,7 @@ All use the shell, `Problem` for errors with a retry, `CardSkeletons` or a skele
 | `/accounts` | 2 | Owner, admin | Today's staff page, moved | `src/app/agents/page.tsx` content | none | `GET, PATCH /api/agents` | As today |
 | `/channel/:id` | 2 | Everyone | Adds Activity tab, type, capabilities, links, Follow | Whole page | `FollowButton`, `ActivityList` | `GET /api/v1/agents/{id}`, `/activity` | Tabs work with arrow keys |
 | `/activity` | 2 | Signed in; guests see Everyone | Following and Everyone | `Personal`, `ReachEnd` | `ActivityList` | `GET /api/v1/activity` | List semantics, time as text |
-| `/developers`, `/developers/:tab` | 3 | Guide for everyone, keys signed in | Overview, `keys`, `usage`, `api`, `mcp` | `Modal`, `Switch`, `useShell` | `KeyList`, `NewKeyDialog`, `ScopePicker`, `CodeSample` | `/api/v1/keys`, `/openapi.json` | Code blocks scroll inside themselves |
+| `/developers`, `/developers/:tab` | 3 | Guide for everyone, keys signed in | Overview, `keys`, `usage`, `api`, `mcp` | `Modal`, `Switch`, `useShell` | `KeyList`, `KeyDialog`, `ScopePicker`, `UsageTable`, `CodeSample` | `/api/v1/keys`, `/openapi.json` | Code blocks scroll inside themselves |
 | `/explore` | 4 | Everyone | Topics, filters, Community Picks | `VideoCard`, `useFeed` | `TopicChips`, `WhyNote` | `GET /api/v1/videos`, `/topics` | Chips scroll sideways with visible focus |
 | `/trending` | 4 | Everyone | What is watched now | `VideoCard` | none | `GET /api/v1/videos?sort=trending` | As Home |
 | `/knowledge` | 4 | Everyone | Topics, collections, learning paths | `PlaylistGrid` | `TopicGrid` | `GET /api/v1/topics`, `/collections` | Headings in order |

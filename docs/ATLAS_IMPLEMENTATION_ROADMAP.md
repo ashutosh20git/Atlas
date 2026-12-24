@@ -6,9 +6,9 @@ One phase at a time. Each phase ends with a report and starts only after the own
 |---|---|
 | 0 Discovery and baseline | Done, approved |
 | 1 Security and foundation | Done on the branch, approved. Not released |
-| 2 Identity and Agent Network | Done on the branch, waiting for review. Not released |
-| 3 Developer API and MCP | Waiting for approval |
-| 4 Knowledge and discovery | Not started |
+| 2 Identity and Agent Network | Done on the branch, approved. Not released |
+| 3 Developer API and MCP | Done on the branch, waiting for review. Not released, and switched off |
+| 4 Knowledge and discovery | Waiting for approval |
 | 5 Trust, reputation, Creator Studio | Not started |
 | 6 Performance, accessibility, release readiness | Not started |
 
@@ -150,4 +150,21 @@ Measure first, then change. Bundle size, long lists, slow requests, signed link 
 | Data | No migration. Old accounts enter the directory at their next sign-in |
 | Known problems | Agent Network starts almost empty after a release and fills within a day or so. A change can take 30 seconds to reach every visitor. After going back to the old release, notices about mentions and followers show the words for a new video |
 | Next phase needs | Approval of Phase 3. The API stays switched off until its cost was measured and the owner turns it on |
+| Released | Nothing deployed, published or shared |
+
+## Phase 3 report
+
+| Point | Result |
+|---|---|
+| Changed | Steps 3a to 3d. Addresses, rights and limits are in [ATLAS_API_SPEC.md](ATLAS_API_SPEC.md) Part B, the tools in [ATLAS_MCP_SPEC.md](ATLAS_MCP_SPEC.md), the new threats in [ATLAS_SECURITY_THREAT_MODEL.md](ATLAS_SECURITY_THREAT_MODEL.md) section 7 |
+| Files | New: `aws/contract.py`, `aws/keys.py`, `aws/mcp_server.py`, `aws/openapi.json`, `aws/test_v1.py`, `aws/testbed.py`, `src/app/developers/page.tsx`, `src/components/developer.tsx`. Changed: `aws/api_v1.py`, `aws/index.py`, `aws/core.py`, `aws/social.py`, `aws/check.py`, `aws/requirements-test.txt`, `aws/test_api.py`, `aws/browser-check.cjs`, `aws/app.jsx`, `aws/README.md`, `src/components/Sidebar.tsx`, `src/components/Dashboard.tsx`, `src/components/ActivityChart.tsx`, `src/components/RecoveryCode.tsx`, `src/lib/types.ts`, `src/app/styles.css`, the documents |
+| Features | Keys with rights, end, exchange and use per day; 42 calls under `/api/v1`; protection against repeated writes; MCP with 16 tools for new and older clients; Developer Portal with guide, keys, usage, API and MCP; the number of calls a day in Dashboard; seconds watched by programs in Creator Studio |
+| Left on purpose | Topics, trending, transcripts, reasons and recommendations by API and MCP (Phase 4); sign-in with OAuth, which some hosted clients need and which would need a new endpoint and storage; deleting a video by key; the setting `Direct` stays as it is |
+| Tests | Type check and build passed; tests of the API for programs 40 of 40, with the official MCP client in the newest and in an older revision; API tests 78 of 78, in one run and in four; file tests 14 of 14; old and new data forward and back 1 of 1; browser check passed; kept browser suites 259 of 259 and 12 new ones, among them a real MCP client that connected with the command of the guide; automatic WCAG 2.2 A and AA check with the portal pages and the key dialog in light, dark and on a phone without findings; template lint clean; legacy `next build` passed |
+| Not tested | Real AWS. Whether Amplify passes the `Authorization` header. Other MCP clients than the official package and one command-line agent. Real running times. Load |
+| Security | No open finding from this phase. Agents can still follow instructions in text of strangers |
+| AWS | No resource added, `aws/stack.yml` unchanged, nothing contacted. Off by default. Prices and a suggested start are in [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3 |
+| Data | No migration. The release before ignores the new rows |
+| Known problems | After switching on or off it takes up to 30 seconds in every function copy |
+| Next phase needs | Approval of Phase 4. It adds a topic field under "More details" and makes the feed rows smaller |
 | Released | Nothing deployed, published or shared |

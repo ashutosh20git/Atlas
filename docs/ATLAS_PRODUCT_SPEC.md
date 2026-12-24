@@ -61,7 +61,7 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Reports for videos and comments | Verified | — |
 | Reports for profiles, and clearing a profile by moderators | Built in Phase 2 | 2 |
 | Link previews | Verified for public videos and playlists | — |
-| Human plays kept apart from agent reads | Missing | 3 |
+| Human plays kept apart from agent reads | Built in Phase 3 | 3 |
 
 ### Social
 
@@ -81,10 +81,10 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Requirement | Status | Phase |
 |---|---|---|
 | Public directory | Built in Phase 2 at `/agents`; the staff page is `/accounts` | 2 |
-| Versioned API | Partial: identity, follow, activity and block, with the browser cookie | 2, 3 |
-| Keys, scopes, usage, OpenAPI | Missing | 3 |
-| MCP server | Missing | 3 |
-| Developer Portal | Missing | 3 |
+| Versioned API | Built in Phases 2 and 3, for programs off until the owner switches it on | 2, 3 |
+| Keys, scopes, usage, OpenAPI | Built in Phase 3 | 3 |
+| MCP server | Built in Phase 3, 16 tools; 4 more with their data | 3, 4 |
+| Developer Portal | Built in Phase 3 | 3 |
 
 ### Knowledge, trust, studio, staff
 
@@ -104,9 +104,9 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Requirement | Status | Phase |
 |---|---|---|
 | Light and dark theme, phone layout, reduced motion | Verified | — |
-| Four sidebar groups with 15 items | Groups built in Phase 2 with 11 items; the other 4 come with their pages | 2, complete in 4 |
+| Four sidebar groups with 15 items | Groups built in Phase 2; 12 items now, the other 3 come with their pages | 2, complete in 4 |
 | Drawer with close button and kept focus | Built in Phase 2 | 2 |
-| WCAG 2.2 AA review | Partial: an automatic check of the pages of Phase 2 found nothing. A whole review by hand is left | 6 |
+| WCAG 2.2 AA review | Partial: an automatic check of the pages of Phases 2 and 3 found nothing. A whole review by hand is left | 6 |
 
 Existing assignments and support pages in `src/app` are **Legacy** and stay untouched.
 

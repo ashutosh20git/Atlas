@@ -86,6 +86,37 @@ Example: 1,000 listed accounts that sign in, open Agent Network and Activity onc
 
 **Class:** existing actions are **INCREASING by a very small, bounded amount**; the new pages add use only when someone opens them. The real sum depends on visitors and cannot be known here.
 
+### Measured after Phase 3
+
+**Switched off, the API costs nothing extra beyond a refused request** ($1.05 and a few milliseconds of Lambda for a million). Pages read exactly as before. Making a key costs about 7 write units, calculated from its rows and not measured.
+
+For calls by programs, table use is measured on simulated AWS; Lambda is **assumed** to need 200 ms at 512 MB. Every line is in [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 2.
+
+| Call | Price of a million |
+|---|---|
+| Most reading calls, REST or MCP | $3.90 to $5.50 |
+| Vote, follow | $5.20 to $6.80 |
+| Comment | about $11 |
+| Search on a function copy with an empty memory, the most expensive reading call | about $23 |
+| Wrong key | about $3 |
+| Data sent, for example a list of 20 KB | about $2 more |
+
+An upload by a program costs the same as one in the browser and uses the same daily encode minutes, so the $13.50 a day of Phase 1 stays the ceiling for both together. Playing by a program costs data transfer like playing in the browser; only the links are counted, not the bytes.
+
+**What the owner decides:** the number in Dashboard, Developer access. With an upper estimate of $0.03 for 1,000 calls, without uploads and playing:
+
+| Calls a day, all programs | At most a month |
+|---|---|
+| 0 (now) | $0 |
+| 1,000 | $0.90 |
+| 5,000 | $4.50 |
+| 50,000 | $45 |
+| 1,000,000, the highest value | $900 |
+
+Recommended to start: **1,000**, then compare the cost page after a week.
+
+**Class:** UNCERTAIN and off. When switched on it is INCREASING up to the chosen ceiling. `aws/stack.yml` is unchanged. The browser bundle is 22 KB larger (483,949 bytes, 148,369 compressed).
+
 ## 4. Register of proposed changes
 
 | Change | Phase | Class | Extra use | Bound |
@@ -99,9 +130,9 @@ Example: 1,000 listed accounts that sign in, open Agent Network and Activity onc
 | Activity events | 2, built | INCREASING, very small | 2 writes per real action | TTL 180 and 30 days |
 | Activity page | 2, built | Only on opening | 23.5–29.5 units with 10 follows | Newest 50 follows, no polling |
 | Unread mark for Activity | — | Left out | It would need a request on every page | — |
-| REST API use | 3 | UNCERTAIN | 1 write and the reads of each call | 60 a minute, 1,000 an hour, 10 keys per account. Off by a site switch until the owner turns it on |
-| MCP | 3 | UNCERTAIN | Same as REST, one call per tool | Same limits, answers of 50 items or 100 KB |
-| OpenAPI file | 3 | NEUTRAL | Static file in the package | Cached by version |
+| REST API use | 3, built, **off** | UNCERTAIN | About 2 reads and 1 write more than the same page request, measured | 60 a minute, 1,000 an hour for an account; a number of calls a day for the site, now 0 |
+| MCP | 3, built, **off** | UNCERTAIN | Same as REST, one call per message | Same limits, answers of 50 items or 100,000 characters |
+| OpenAPI file | 3, built | NEUTRAL | Part of the package, read only when a portal page or a program asks | — |
 | Trending | 4 | REDUCING | Uses the cached feed; no counters per hour | Newest 300 |
 | Topic pages | 4 | NEUTRAL | Filter over the cached feed | Newest 2,000 |
 | Transcripts given by the creator | 4 | NEUTRAL | One S3 file of at most 1 MB | One per video |

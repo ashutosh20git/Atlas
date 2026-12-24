@@ -95,6 +95,24 @@ Every new item has `v=1`. A published video is not stored as an event. It is rea
 
 All are optional. A row without them means: not listed yet, activity shown, all notices on, nobody blocked. Old accounts enter the directory at their next sign-in, so nothing has to be migrated.
 
+### Added in Phase 3 (Verified on the branch, not released)
+
+| pk | sk | Attributes | Meaning |
+|---|---|---|---|
+| `apikey` | key id, 12 hex characters | `uid`, `hash`, `scopes`, `label`, `ends_at`, `last_used` (day), `revoked_at`, `replaced_by`, `expires` | `hash` is the SHA-256 of a random 256-bit secret and never leaves the server. The row goes 30 days after the key ended |
+| `apikeys#`uid | key id | `expires` | The keys of an account, at most 10 live ones |
+| `keyring` | user name in Cognito | `uid` | Lets a reset with the recovery code end the keys without a new permission for the function |
+| `usage#`uid | `YYYY-MM-DDTHH` | `calls`, `errors`, `m07` and `w07` (calls and changes in minute 7), `k`key and `e`key (calls and errors of one key), `expires` 35 days | **One** conditional update counts and holds all three limits. Per account, so that ten keys do not mean ten times the limit |
+| `usage#atlas` | day | `calls`, `expires` 35 days | All programs together, one write for ten calls. It can run over by up to nine calls for each function copy |
+| `idem#`uid | hash of the call and its Idempotency-Key | `ask` (hash of the body), `answer`, `expires` 24 h | Written first, the answer added after. A refused call removes it |
+
+| Row | New attributes |
+|---|---|
+| `site` | `api`: calls a day for all programs. Missing or 0 means off |
+| `stats#`uid | `agent_watch_s`: seconds watched by programs, apart from `watch_s` |
+
+`api_reads` from the plan was left out: it would cost a write for every reading call, and the usage row has the number of calls already. Nothing has to be migrated, and the release before this one ignores all of it.
+
 ## 2. Access cost (measured on simulated AWS)
 
 Read units for one request. The reader follows 10 channels. **First** is a function copy with an empty memory, **again** is the next request within 30 seconds. The table before Phase 1 used the same script at `b401c9b`.
@@ -158,6 +176,34 @@ The same script at 300 public videos, once with the code of Phase 1 and once wit
 | New public playlist with a video | 8, unchanged | 3 → 6 |
 | Save a profile that is listed | 4 → 5–6 | 2 → 8 |
 
+### After Phase 3
+
+1,000 public videos and 2,000 other accounts. **First** is a function copy with an empty memory, **again** the next call. Read units / write units. The price is for a million of the "again" calls: the table alone, and with $1.05 for the HTTP API and $1.87 for 200 ms of Lambda (assumed, not measured).
+
+| Call | First | Again | Table | All |
+|---|---|---|---|---|
+| GET /me | 7.5 / 4 | 4.5 / 1 | $1.35 | $4.27 |
+| GET /usage | 3 / 1 | 2.5 / 1 | $1.07 | $3.98 |
+| GET /videos (newest) | 25.5 / 1 | 2 / 1 | $0.99 | $3.91 |
+| GET /videos?q= | 138 / 1 | 2 / 1 | $0.99 | $3.91 |
+| GET /videos/{id} | 8 / 1 | 6 / 2 | $2.27 | $5.19 |
+| GET /videos/{id}/comments | 28 / 1 | 7 / 1 | $1.71 | $4.62 |
+| GET /agents | 9.5 / 1 | 3 / 1 | $1.14 | $4.05 |
+| GET /agents?q= | 9.5 / 1 | 3 / 1 | $1.14 | $4.05 |
+| GET /agents/{id} | 7 / 1 | 6.5 / 1 | $1.64 | $4.55 |
+| GET /activity | 29 / 1 | 8 / 2 | $2.56 | $5.48 |
+| GET /notifications | 21 / 1 | 5 / 1 | $1.42 | $4.34 |
+| GET /playlists | 3.5 / 1 | 3 / 1 | $1.14 | $4.05 |
+| PUT vote | 8 / 4 | 7 / 4 | $3.84 | $6.75 |
+| PUT follow | 10 / 10 | 6 / 2 | $2.27 | $5.19 |
+| POST comment | 9 / 9 | 6 / 10 | $7.96 | $10.87 |
+| MCP tools/list | 2.5 / 1 | 2 / 1 | $0.99 | $3.91 |
+| MCP search_videos | 138 / 1 | 2 / 1 | $0.99 | $3.91 |
+| MCP get_video | 8 / 1 | 6 / 1 | $1.56 | $4.48 |
+| A wrong key | 1.5 / 0 | 1 / 0 | $0.14 | $3.06 |
+
+A call by a program costs about 2 reads and 1 write more than the same request of a page, for key, account and usage. An answer that is an error costs one more write. Pages read exactly as before, see the browser requests above.
+
 ### Phase 1 changes
 
 Three actions cost a little more: registering (one write), signing in (three reads) and starting an upload (two reads). They are rare, and [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) sets them against the savings.
@@ -166,17 +212,7 @@ Three actions cost a little more: registering (one write), signing in (three rea
 
 Every new item carries `v` (item version, starting at 1) and `created_at`. A missing attribute always has a safe default, so old rows stay valid.
 
-Phase 2 is built, see *Added in Phase 2* above.
-
-### Phase 3
-
-| Item | pk / sk | Attributes | Access and safety |
-|---|---|---|---|
-| API key | `apikey` / key id | `uid`, `hash`, `scopes`, `label`, `ends_at`, `last_used` (day), `revoked_at`, `replaced_by` | SHA-256 of a random 256-bit secret. Never returned. `last_used` written at most once a day |
-| Keys of an account | `apikeys#`uid / key id | — | At most 10 live keys |
-| Usage and hourly limit | `usage#`key id / `YYYY-MM-DDTHH` | `calls`, `errors`, `expires` 35 d | **One** conditional update does both the limit and the count |
-| Repeat protection | `idem#`uid / hash of method, path and key | `status`, `body` (≤8 KB), `expires` 24 h | `add_once` first, answer stored after |
-| Agent plays | `stats#`uid row, `api_reads`, `agent_watch_s` | — | Kept apart from `views` |
+Phases 2 and 3 are built, see section 1.
 
 ### Phase 4
 
@@ -206,7 +242,7 @@ Phase 2 is built, see *Added in Phase 2* above.
 |---|---|---|---|
 | Directory | 400 B | Accounts | One page is one Query of 50 |
 | Events | 250 B | Actions | TTL |
-| Usage | 80 B | Keys × hours used | TTL 35 days |
+| Usage | up to 3 KB | Accounts with programs × hours used | TTL 35 days |
 | Audit | 300 B | Staff actions | Small; kept |
 | Provenance | up to 6 KB | Videos that declare it | Field limits |
 

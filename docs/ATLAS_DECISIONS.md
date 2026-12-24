@@ -49,6 +49,15 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 | D-27 | A muted account stays in the directory, a blocked one does not | Muting means less noise, not "never show" | One rule for both |
 | D-28 | A comment stores which handles existed | No link to a name that does not exist, and none that someone claims later | Looking up every name at each reading |
 | D-29 | No unread mark at Activity | A badge must be true, and that needs a request on every page | A dot without real data |
+| D-30 | `aws/openapi.json` decides addresses, rights and input checks, and the portal shows it | A description that is used cannot be wrong | A description next to the code, which drifts |
+| D-31 | Limits belong to the account, not to the key | Ten keys would mean ten times the limit | Limits per key, as first planned |
+| D-32 | The switch is a number: calls a day for all programs together, 0 is off | The owner sets the highest cost, not only on or off | A plain switch |
+| D-33 | Keys are made only in the browser and with the password | A stolen session or key cannot make more keys | Making keys by API |
+| D-34 | A reset with the recovery code ends all keys, a changed password does not | After a reset someone else may have made them. After a normal change programs should go on | One rule for both |
+| D-35 | A program always needs a key, also for public videos | Each program has an account and a limit | Reading without a key, which is easy to scrape |
+| D-36 | A suspended account can read by key, a banned one cannot do anything | Same as in the browser | Ending keys at a suspension |
+| D-37 | Every message to MCP counts as a call, also the list of tools | Otherwise that address would have no limit | Free lists |
+| D-38 | MCP never returns signed links except the upload links that the caller asked for | Text of a model gets copied and logged | Playback links as a tool |
 
 ## 3. Better alternatives
 
