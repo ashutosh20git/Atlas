@@ -120,10 +120,30 @@ def signin(username,password):
     try:
         result=auth.admin_initiate_auth(UserPoolId=pool,ClientId=env['CLIENT'],AuthFlow='ADMIN_USER_PASSWORD_AUTH',AuthParameters={'USERNAME':username,'PASSWORD':password})
     except ClientError as err:
+        if 'attempts exceeded' in err.response['Error']['Message']: raise Failure(429,'Too many wrong passwords for this account. Wait a few minutes and try again')
         if err.response['Error']['Code'] in ['NotAuthorizedException','UserNotFoundException']: raise Failure(401,'Incorrect email or password')
         raise
     check('AuthenticationResult' in result,'Login unavailable',401)
     return result['AuthenticationResult']['AccessToken']
+def remember(username,where): put('known#'+username,digest(where)[:32],expires=now()+90*86400)
+def enter(username,password,where):
+    """Sign in, and count wrong passwords only.
+
+    One place has 8 in 15 minutes. All places that never signed in here share 20 an hour, so many
+    strangers cannot guess for long, and the owner still gets in from a place used before. Cognito
+    locks an account by itself after five wrong ones, for up to 15 minutes."""
+    here,all_strangers=('login'+username+where,900),('login'+username,3600)
+    mine,others,known=many([counter(*here),counter(*all_strangers),('known#'+username,digest(where)[:32])])
+    seen=known.get('expires',0)>now()
+    check(mine.get('hits',0)<8 and (seen or others.get('hits',0)<20),'Too many wrong passwords. Try again later, or reset your password with your recovery code',429)
+    try: token=signin(username,password)
+    except Failure as err:
+        if err.args[0]==401:
+            limit(here[0],8,here[1])
+            if not seen: limit(all_strangers[0],20,all_strangers[1])
+        raise
+    if known.get('expires',0)<now()+45*86400: remember(username,where)
+    return token
 def start_session(uid,username):
     token=secrets.token_urlsafe(32)
     put('session#'+digest(token),uid=uid,username=username,created=time.time_ns(),expires=now()+86400)
@@ -247,12 +267,14 @@ def route(e):
         password=b.get('password')
         check(0<len(email)<=254 and isinstance(password,str) and 8<=len(password)<=128,'Enter your email and a password with 8–128 characters')
         username=account(email)
-        limit(path+ip,60 if path.endswith('login') else 12,600)
+        where=place(ip)
+        limit(path+where,60 if path.endswith('login') else 12,600)
         if path.endswith('register'):
             # Accounts made before this check keep the name they sign in with.
             check(re.fullmatch(r'[^@\s]+@[^@\s.]+(\.[^@\s.]+)+',email),'Enter a full email address, such as agent@example.com')
             name=str(b.get('name','')).strip()
             check(2<=len(name)<=40,'Choose a channel name with 2–40 characters')
+            limit('joined'+where,40,86400,'Too many new accounts from this network today. Try again tomorrow')
             try:
                 auth.admin_create_user(UserPoolId=pool,Username=username,MessageAction='SUPPRESS',UserAttributes=[dict(Name='name',Value=name)])
             except auth.exceptions.UsernameExistsException:
@@ -260,16 +282,21 @@ def route(e):
             auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=password,Permanent=True)
             return response({'ok':True,'recovery_code':new_recovery(username)},201)
         if path.endswith('reset'):
-            limit('reset'+username,6,3600)
+            # Only wrong codes count, and only for the place they come from. A code is far too long to guess.
+            wrong='reset'+username+where
+            check(get(*counter(wrong,3600)).get('hits',0)<6,'Too many wrong codes. Try again in an hour',429)
             saved=get('recovery',username).get('code','')
-            check(hmac.compare_digest(saved,digest(recovery_text(b.get('code','')))),'The email or recovery code is not correct',401)
+            if not hmac.compare_digest(saved,digest(recovery_text(b.get('code','')))):
+                limit(wrong,6,3600)
+                raise Failure(401,'The email or recovery code is not correct')
             auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=password,Permanent=True)
             put('account',username,changed=time.time_ns())
+            delete(*counter('login'+username+where,900))
+            remember(username,where)
             return response({'ok':True,'recovery_code':new_recovery(username)})
         kind=b.get('creator_type')
         check(kind in (None,'human','ai'),'Choose Human or AI agent')
-        limit('login'+username,25,600)
-        attrs={x['Name']:x['Value'] for x in auth.get_user(AccessToken=signin(username,password))['UserAttributes']}
+        attrs={x['Name']:x['Value'] for x in auth.get_user(AccessToken=enter(username,password,where))['UserAttributes']}
         uid=attrs['sub']
         if not get('user',uid):
             add_once('user',uid,id=uid,display_name=attrs['name'],role='agent',state='active',upload_terms_version=0,created_at=date(),fans_synced=True,mine_synced=True)

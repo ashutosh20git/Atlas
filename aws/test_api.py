@@ -378,7 +378,7 @@ def passwords():
     a.login('reset-password')
     n=a('POST','/api/auth/recovery',dict(current='reset-password'))['recovery_code']
     assert n not in (a.code,r['recovery_code'])
-    for _ in range(4): g('POST','/api/auth/reset',dict(email=a.email,code='X',password='reset-password'),want=401 if _<3 else 429)
+    for i in range(5): g('POST','/api/auth/reset',dict(email=a.email,code='X',password='reset-password'),want=401 if i<4 else 429)
 @test
 def reports_and_moderation():
     fresh()
@@ -865,6 +865,74 @@ def minutes_follow_the_real_length():
         assert used()==[2,2],'a minute and a half'
     assert a('GET','/api/mine')['today']=={'minutes':2,'limit':60}
 
+@test
+def a_stranger_cannot_lock_an_account():
+    fresh()
+    a=Agent('Locked Owner')
+    g=Agent(); g.email=a.email
+    for i in range(12): r=g.login('wrong-password',want=401 if i<8 else 429)
+    assert 'recovery code' in r['error']
+    g.login(a.password,want=429)
+    a.login()
+    # Many addresses together are stopped too, and the owner still gets in from a place used before.
+    others=[Agent() for _ in range(6)]
+    for x in others: x.email=a.email
+    codes=[]
+    for x in others:
+        for _ in range(4):
+            x.cookie=None
+            codes.append(x.m.handler(dict(rawPath='/api/auth/login',rawQueryString='',headers={'host':'h'},body=json.dumps(dict(email=a.email,password='wrong-password')),requestContext={'http':{'method':'POST','sourceIp':x.ip}}),ctx)['statusCode'])
+    assert codes.count(401)==20-8 and codes[-1]==429,codes
+    a.login()
+    # One address in a network of its own counts once, whatever its last part is.
+    fresh()
+    for i in range(9): g.ip=f'2001:db8:1:2::{i+1}'; g.login('wrong-password',want=401 if i<8 else 429)
+    g.ip='2001:db8:1:3::1'
+    g.login('wrong-password',want=401)
+@test
+def correct_passwords_are_never_counted():
+    fresh()
+    a=Agent('Often Here')
+    for _ in range(30): a.login()
+    a.login('wrong-password',want=401)
+@test
+def a_stranger_cannot_block_recovery():
+    fresh()
+    a,g=Agent('Recovers'),Agent()
+    for i in range(8): g('POST','/api/auth/reset',dict(email=a.email,code='WRONG',password='password-456'),want=401 if i<6 else 429)
+    # Whoever has the code gets in, also after too many wrong passwords from the same place.
+    b=Agent(); b.email=a.email
+    for i in range(9): b.login('wrong-password',want=401 if i<8 else 429)
+    b('POST','/api/auth/reset',dict(email=a.email,code=a.code,password='password-456'))
+    b.login('password-456')
+@test
+def the_sign_in_service_may_ask_to_wait():
+    """Cognito locks an account for a moment after five wrong passwords, and says so in the message only."""
+    fresh()
+    a=Agent('Waits A Moment')
+    from botocore.exceptions import ClientError
+    class Locked:
+        def __getattr__(self,name): return getattr(real,name)
+        def admin_initiate_auth(self,**x): raise ClientError({'Error':{'Code':'NotAuthorizedException','Message':'Password attempts exceeded'}},'AdminInitiateAuth')
+    real,app.auth=app.auth,Locked()
+    try:
+        for _ in range(10): assert 'minutes' in a.login(want=429)['error'],'not a wrong password, and not counted as one'
+    finally: app.auth=real
+    a.login()
+@test
+def one_address_opens_a_limited_number_of_accounts():
+    fresh()
+    def join(n,ip,want):
+        g=Agent(); g.ip=ip
+        return g('POST','/api/auth/register',dict(email=f'farm{n}@example.invalid',password='password-123',name='Farm'),want=want)
+    base='198.51.100.7'
+    for n in range(40):
+        if n%10==0: app.delete('limit#'+app.digest('/api/auth/register'+base),str(app.now()//600))
+        join(n,base,201)
+    app.delete('limit#'+app.digest('/api/auth/register'+base),str(app.now()//600))
+    assert 'tomorrow' in join(41,base,429)['error']
+    # A mistake in the form costs nothing, and other networks are not affected.
+    join(42,'198.51.100.8',201)
 @test
 def the_package_runs_on_its_own():
     """The release uploads exactly these files. A module that is imported but not packaged would stop the site."""

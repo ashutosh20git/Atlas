@@ -52,6 +52,12 @@ def visitor(e):
         except ValueError: continue
         if not edge(x): return x
     return ip
+def place(ip):
+    """Where someone is, for limits. An IPv6 home has a whole network, so only the first half counts."""
+    try: at=ipaddress.ip_address(ip)
+    except ValueError: return ip
+    if at.version==4: return ip
+    return str(at.ipv4_mapped or ipaddress.ip_address(at.packed[:8]+bytes(8)))
 def now(): return int(time.time())
 def today(): return time.strftime('%Y-%m-%d',time.gmtime(now()))
 def date(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -121,12 +127,13 @@ def text(b,k,most,least=0,what=None):
     value=str(b.get(k) or '').strip()
     check(least<=len(value)<=most,f'{what or k.capitalize()} must have {least}–{most} characters' if least else f'{what or k.capitalize()} can have up to {most} characters')
     return value
-def limit(p,n,seconds=60):
+def counter(p,seconds): return 'limit#'+digest(p),str(now()//seconds)
+def limit(p,n,seconds=60,message='Too many requests. Try again later.'):
     start=now()//seconds
     try:
-        db.update_item(Key=key('limit#'+digest(p),str(start)),UpdateExpression='SET expires=:t ADD hits :one',ConditionExpression='attribute_not_exists(hits) OR hits < :max',ExpressionAttributeValues={':one':1,':max':n,':t':(start+2)*seconds})
+        db.update_item(Key=key(*counter(p,seconds)),UpdateExpression='SET expires=:t ADD hits :one',ConditionExpression='attribute_not_exists(hits) OR hits < :max',ExpressionAttributeValues={':one':1,':max':n,':t':(start+2)*seconds})
     except db.meta.client.exceptions.ConditionalCheckFailedException:
-        raise Failure(429,'Too many requests. Try again later.')
+        raise Failure(429,message)
 def response(body,code=200,cookie=None):
     r=dict(statusCode=code,headers={'content-type':'application/json','cache-control':'no-store'},body=json.dumps(body,default=int))
     if cookie is not None:
