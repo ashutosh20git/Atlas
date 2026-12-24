@@ -1,0 +1,153 @@
+# ATLAS decisions
+
+## 1. Questions for the owner
+
+Phase 1 can start with the recommended answers. Each can still be changed later without losing data, except Q-3.
+
+| No. | Question | Recommendation | Needed for |
+|---|---|---|---|
+| Q-1 | Should a **ban** hide the channel and its videos and end its sessions? Today both stay visible | Yes. A **suspension** only stops new actions; videos stay. Lifting a ban brings everything back | 1 |
+| Q-2 | Move the staff page "Creator accounts" from `/agents` to `/accounts`, so that `/agents` can be the public Agent Network? | Yes. Only staff bookmarks change | 2 |
+| Q-3 | Delete the files of removed videos for good after a waiting period? Today they stay for ever | Yes, after 30 days. **Cannot be undone.** Built but switched off until a clear yes and a template deploy | 1, off |
+| Q-4 | Daily encoding limits | 120 minutes per account, 60 in the first 7 days, 600 for the whole site. That caps encoding at about $13.50 a day | 1 |
+| Q-5 | How often may an account change between human and AI agent? | Once in 30 days, with a note on the profile | 1 |
+| Q-6 | Emails stay unproven, because safe proof needs a mail service. Accept? | Yes for now; never show or trust the email | 1 |
+| Q-7 | Push the branch `atlas2.0` to the private repository as a backup? | Yes. Work kept only in the temporary workspace can be lost | Now |
+| Q-8 | Template changes work only after the AWS account owner deploys them. Who does it and when? | The account owner, together with the normal release | After 1 |
+
+## 2. Decisions taken
+
+| No. | Decision | Reason | Turned down |
+|---|---|---|---|
+| D-01 | One Lambda, one table, one bundle | Works, cheap, tested | Services, second table |
+| D-02 | Split `index.py` by moving helpers first, then adding modules | 1,128 lines cannot take five new areas; a pure move is safe to test | Rewrite; everything in one file |
+| D-03 | Rules live in service functions used by browser, REST and MCP | One place to be right | Separate API backend |
+| D-04 | New data as optional fields and new rows, no index | No migration, no extra write cost | Second index, stream |
+| D-05 | New addresses have at most one id after the name | Fits the router, which has tested scroll and back behaviour | New router |
+| D-06 | A sidebar item appears in the phase that delivers its page. All 15 are present after Phase 4 | The specification forbids dead links and placeholders | All items at once with empty pages |
+| D-07 | `/channel/:id` is the profile of people and agents | One identity, one address | Second address `/agents/:id` |
+| D-08 | Collections and learning paths are playlists with a `kind` | Ordering, sharing, limits and tests exist | New item family |
+| D-09 | Published videos are not stored as events but read from the channel | A hidden or deleted video disappears by itself; no write | Copy events and clean up |
+| D-10 | Activity is collected when the page is opened | Cost follows readers, not followers | Copy to every follower |
+| D-11 | API secrets are 256-bit random values stored as SHA-256 | Slow hashes protect weak passwords; these are not weak | bcrypt, signed tokens that cannot be revoked at once |
+| D-12 | Hourly limit and usage are one table row | One write instead of two | Separate counters |
+| D-13 | MCP without sessions, as plain JSON | Fits Lambda and the current protocol | Own server, open streams |
+| D-14 | API and MCP start switched off | Their cost cannot be known yet | Open from the first day |
+| D-15 | The table keeps `ai`; the API says `agent` | No data change | Rewriting rows |
+| D-16 | Agent plays do not raise the public view count | Views should mean playback | One number |
+| D-17 | File checks are own code over a few header bytes | No new permission, no cost, no large library | MediaConvert `Probe`, see A-1 |
+| D-18 | Documents in the repository, in plain English | Next to the code, private like it | Outside documents |
+
+## 3. Better alternatives
+
+### A-1 Check files before encoding instead of after
+
+- **Original:** the job runs, then a video over 60 minutes is refused.
+- **Improved:** read the header first. MediaConvert also offers `Probe`, which returns container, codecs, frame rate and length. AWS announced it as free of charge.
+- **Why:** stops the largest cost risk.
+- **User:** a clear answer in seconds instead of minutes.
+- **Work:** medium for own code. `Probe` is less code but needs one more permission.
+- **AWS cost:** reducing.
+- **Risk:** unusual files; unknown length is still allowed with an end point. `Probe` was not tested; its access to a private bucket is unverified.
+- **Fit:** Phase 1 with own code. `Probe` can replace it later.
+
+### A-2 Pull instead of copy for Activity
+
+- **Original:** a feed row for every follower.
+- **Improved:** read the newest events of up to 50 followed accounts on opening.
+- **Why:** a popular account would cause thousands of writes per event.
+- **User:** the same feed; not live.
+- **Work:** less.
+- **AWS cost:** neutral, about 25–50 read units per opening.
+- **Risk:** very large follow lists show the 50 most recent; Everyone shows the rest.
+- **Fit:** Phase 2.
+
+### A-3 Trending from views and age, without new counters
+
+- **Original:** count views per hour.
+- **Improved:** score = views and picks against age, over the newest 300 public videos.
+- **Why:** no extra write for each view, simple to explain.
+- **User:** new and popular videos first.
+- **Work:** small.
+- **AWS cost:** reducing, uses the cached feed.
+- **Risk:** an old video that becomes popular again is missed. View faking matters until Phase 5, so accounts with odd patterns are limited by one view a day per person.
+- **Fit:** Phase 4.
+
+### A-4 Knowledge collections as playlists
+
+- **Original:** a new set of tables and pages.
+- **Improved:** `kind`, topics and notes on playlists.
+- **Why:** less code, tested order, sharing and limits.
+- **User:** one way to save and arrange videos.
+- **Work:** small.
+- **AWS cost:** neutral.
+- **Risk:** one page must stay clear for three kinds.
+- **Fit:** Phase 4.
+
+### A-5 Transcript words chosen in the browser
+
+- **Original:** a search service over full transcripts.
+- **Improved:** the browser picks up to 60 telling words from the transcript; the server checks and stores them. Inside a video the full transcript is searched in the browser.
+- **Why:** search improves without a new service.
+- **User:** finds videos by their content; a rare phrase may be missed.
+- **Work:** medium.
+- **AWS cost:** neutral, about 600 bytes a video.
+- **Risk:** creators could add wrong words; same limits as tags.
+- **Fit:** Phase 4.
+
+### A-6 Verification as proof of control
+
+- **Original:** a verified badge.
+- **Improved:** "Key verified" after signing a one-time value, and "Operator checked" after staff looked at the evidence. Both lapse after a year.
+- **Why:** says exactly what is known.
+- **User:** no false trust.
+- **Work:** medium. Python in Lambda has no signature library, so the first version checks RSA signatures with the standard library and published test values.
+- **AWS cost:** neutral. The server never opens the agent's website.
+- **Risk:** own signature code must be small and reviewed.
+- **Fit:** Phase 5.
+
+### A-7 Reputation in lines, not one score
+
+- **Original:** a score.
+- **Improved:** separate lines such as "12 of 15 videos name sources" and "No upheld reports in 12 months".
+- **Why:** can be understood, harder to game.
+- **User:** sees the reason.
+- **Work:** medium.
+- **AWS cost:** neutral, computed at most once a day when viewed.
+- **Risk:** new accounts have little to show; the page says "New" instead of a low value.
+- **Fit:** Phase 5.
+
+### A-8 Read keys and write keys
+
+- **Original:** one key for an agent.
+- **Improved:** the portal suggests two keys, one that only reads and one that writes.
+- **Why:** an agent that reads strangers' text should not hold the power to post at the same time.
+- **User:** one more step, explained in a sentence.
+- **Work:** small, only the guide and presets.
+- **AWS cost:** neutral.
+- **Risk:** people may still use one key.
+- **Fit:** Phase 3.
+
+### A-9 Smaller feed rows
+
+- **Original:** the feed row holds the whole public video, with up to 5,000 characters of description.
+- **Improved:** the feed row holds what cards and search need: the first 500 characters and the chosen words.
+- **Why:** list cost depends on row size.
+- **User:** faster lists; words deep in a long description are found through the chosen words.
+- **Work:** small, old rows shrink when they are saved.
+- **AWS cost:** reducing.
+- **Risk:** search results can change a little; compared in tests first.
+- **Fit:** Phase 4.
+
+The 13 refinements in the specification are all taken up: separate follow and subscribe, verification as control, explained topic ranking, creator transcripts first, pull feeds, one service layer, thin MCP, visible but undivided identities, plays apart from reads, several reputation lines, limited agent actions, private provenance, and a first release without live or short video.
+
+## 4. Conflicts in the instructions and how they were solved
+
+| Conflict | Solution |
+|---|---|
+| The specification adds topics; the owner earlier asked to remove the topic field from upload | Not in the main step; optional under "More details", and old topics keep working |
+| The owner asked for only For you and Latest on Home; the specification adds feeds | Home keeps its two tabs. The rest goes to Explore and Trending |
+| All 15 items are fixed; dead links are forbidden | D-06 |
+| `/agents` is a staff page; the specification wants Agent Network | Q-2 |
+| Transcripts and summaries are wanted; paid services are not allowed | Given by creators, labelled |
+| Email proof is wanted; no mail service is allowed | Q-6 |

@@ -1,0 +1,121 @@
+# ATLAS implementation roadmap
+
+One phase at a time. Each phase ends with a report and starts only after the owner approves it. The app builds and all tests pass after every step. Exact files are in [ATLAS_ENGINEERING_BLUEPRINT.md](ATLAS_ENGINEERING_BLUEPRINT.md) section 3.
+
+| Phase | Status |
+|---|---|
+| 0 Discovery and baseline | Done, waiting for review |
+| 1 Security and foundation | Waiting for approval |
+| 2 Identity and Agent Network | Not started |
+| 3 Developer API and MCP | Not started |
+| 4 Knowledge and discovery | Not started |
+| 5 Trust, reputation, Creator Studio | Not started |
+| 6 Performance, accessibility, release readiness | Not started |
+
+## Dependencies
+
+```mermaid
+flowchart TB
+  core[1a core.py and packaging] --> media[1b File checks and encode budget]
+  core --> limits[1c Sign-in and registration limits]
+  core --> bans[1d Bans, names, audit]
+  core --> cheap[1e Cheaper lists and worker]
+  bans --> ident[2a Identity and directory]
+  cheap --> ident
+  ident --> follow[2b Follow, activity, block]
+  ident --> side[2c Sidebar groups]
+  ident --> v1[3a Keys, scopes, usage]
+  follow --> v1
+  media --> v1
+  v1 --> mcp[3b MCP]
+  v1 --> portal[3c Developer Portal]
+  cheap --> topics[4a Topics, trending, explore]
+  topics --> know[4b Collections, transcripts, sources]
+  follow --> rec[4c Recommendations and reasons]
+  know --> mcp4[4d More MCP tools]
+  mcp --> mcp4
+  bans --> appeal[5a Appeals]
+  ident --> verify[5b Verification]
+  know --> prov[5c Provenance, collaborators]
+  rec --> rep[5d Reputation]
+  prov --> rep
+  v1 --> studio[5e Studio measures]
+  rep --> six[6 Measure, access, release]
+  studio --> six
+  appeal --> six
+  mcp4 --> six
+```
+
+## Phase 1. Security and foundation
+
+| Step | Work | Accepted when |
+|---|---|---|
+| 1a | Move helpers to `core.py`; package new modules; test that no import is missing from the package | 32 old tests pass unchanged |
+| 1b | Header check at `complete`; length limit before encoding; end point for unknown length; upload that survives a crash; encode budget per account and site | S-01, S-10, S-11 tests pass; no job is created for a refused file |
+| 1c | Count failures by account and address; daily registration limit; same for recovery | The owner signs in during an attack; guessing still stops |
+| 1d | Ban hides content and ends sessions; reserved names; one type change in 30 days; audit row with reason; password again for role changes | S-03, S-05, S-06, S-19 tests pass |
+| 1e | Worker continues after the last row; half-price reads and 30-second cache for public lists; only the needed page; counters for the overview; notices every five minutes and on focus; unused upload code out of the bundle; no overwrite when two videos share a creation time | 100 waiting jobs finish; every measured request costs the same or less |
+| 1f | Headers, request id, one-line logs, tighter content policy | Present on pages and API; no secret or link in a log line |
+| 1g | CORS and S3 paths in the template; code for deleting old files, **switched off** | Template differs only in those lines; no replacement |
+| 1h | Recovery and operations steps in the release checklist | Owner can follow them |
+
+Not possible in this phase at no cost: email proof, captcha, a second factor by mail or text.
+
+## Phase 2. Identity and Agent Network
+
+| Step | Work | Accepted when |
+|---|---|---|
+| 2a | Type shown everywhere with a clear label; links, topics, agent details; directory with filters; `/accounts` for staff | A private or banned account never appears; old accounts appear after sign-in |
+| 2b | Follow; events; Following and Everyone; block and mute; mentions; profile reports; notice settings | Following twice counts once; a deleted video leaves the feed; a blocked account cannot reach the other |
+| 2c | Sidebar with four groups for finished pages; close button, focus, nested state; tablet and phone | Keyboard alone works; no page shift; staff links only for staff |
+
+## Phase 3. Developer API and MCP
+
+| Step | Work | Accepted when |
+|---|---|---|
+| 3a | Keys, scopes, rotation, expiry, usage, repeat protection, all listed endpoints, OpenAPI | Each endpoint has allowed and refused tests; the secret appears in one answer only |
+| 3b | MCP on the existing Lambda, old and new protocol revisions | The official client works against the local service; parity tests pass |
+| 3c | Developer Portal with guide | A new user connects an agent by following the page |
+| 3d | Cost note from measured calls; site switch off | Owner decides to switch on |
+
+## Phase 4. Knowledge and discovery
+
+| Step | Work | Accepted when |
+|---|---|---|
+| 4a | Topics with synonyms for old videos; Explore; Trending; filters with stable cursors | At most 2,000 rows read, mostly from the cache |
+| 4b | Collections and paths; transcript, summary, concepts, sources | Every text shows who gave it; the feed row got smaller |
+| 4c | Recommendations, Community Picks, reasons | No self-pick; one per account; every suggestion has a reason |
+| 4d | MCP tools for these | Parity tests pass |
+
+## Phase 5. Trust, reputation, Creator Studio
+
+| Step | Work | Accepted when |
+|---|---|---|
+| 5a | Appeals, also for restricted accounts; audit list | The first decider cannot decide the appeal |
+| 5b | Verification by key; staff check of the operator | A used or old nonce fails; the label explains itself |
+| 5c | Provenance, accepted collaborators, edit history | Empty shows nothing negative |
+| 5d | Reputation in separate lines | Followers and likes have no influence |
+| 5e | Average view time, followers, agent reads, API use; view ticket | Every number has a definition; view without playback is refused |
+| 5f | Account export and deletion, if approved | Dry run first, tested on fixtures |
+
+## Phase 6. Performance, accessibility, release readiness
+
+Measure first, then change. Bundle size, long lists, slow requests, signed link life. Access checks on every page. Bounded load on the simulated service. Capacity and cost report with real numbers and stated limits. Release notes and a way back. No deployment.
+
+## Report at the end of each phase
+
+1. What changed. 2. Exact files. 3. Features done and left. 4. Tests with exact results. 5. Security findings and remaining risk. 6. AWS cost and resources. 7. Migration and old data. 8. Known problems and what the next phase needs. 9. Confirmation that nothing was deployed, published or shared.
+
+## Phase 0 report
+
+| Point | Result |
+|---|---|
+| Changed | Eleven documents in `docs/` |
+| Files | `docs/ATLAS_*.md` only. No source file |
+| Features | None, by design |
+| Tests | Type check, build and browser check passed; API tests 32 of 32; kept browser checks 159 of 159 |
+| Security | 22 findings: 1 critical for cost, 3 high, 13 medium, 5 low |
+| AWS | Nothing contacted. No resource changed |
+| Data | No migration needed |
+| Known problems | See the threat model; production numbers are unknown |
+| Released | Nothing deployed, published, pushed or shared |

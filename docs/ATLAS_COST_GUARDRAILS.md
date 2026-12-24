@@ -1,0 +1,135 @@
+# ATLAS cost guardrails
+
+**Rule: at the same traffic, no phase may raise the AWS bill, and no new billable resource is added without the owner's written approval.** A free tier is not permission.
+
+Classes: **NEUTRAL** same resources and no more usage at equal traffic, **REDUCING**, **INCREASING** (needs approval), **UNCERTAIN** (off by default until measured and approved).
+
+## 1. What is known and not known
+
+The real bill, traffic and production durations cannot be seen from the repository. All sums below multiply **measured request sizes on simulated AWS** by **public list prices for Mumbai** (AWS price files read in December 2026). They show proportions, not the invoice. Taxes and free allowances are left out.
+
+| Service | Price |
+|---|---|
+| DynamoDB | reads $0.1425 per million units, writes $0.71 per million, storage $0.285 per GB-month, point-in-time recovery $0.228 per GB-month |
+| Lambda | $0.20 per million calls and $0.0000166667 per GB-second |
+| HTTP API | $1.05 per million calls |
+| S3 Standard | $0.025 per GB-month, writes $0.005 per 1,000, reads $0.004 per 10,000 |
+| Data to the internet | $0.1093 per GB |
+| CloudWatch Logs | $0.67 per GB written, $0.03 per GB-month |
+| Amplify Hosting | $0.15 per GB sent |
+| MediaConvert, H.264 single pass, Basic tier | 480p $0.0075 per minute, 720p $0.015 per minute up to 30 frames a second; 25% more up to 60, 50% more up to 120 |
+| Cognito Lite | $0.0055 per monthly user after the free allowance |
+
+The Basic tier is an assumption. The owner can confirm it on the invoice.
+
+## 2. What drives the bill
+
+| Driver | Cost of one unit |
+|---|---|
+| **Encoding** one source minute in both sizes | $0.0225, so $1.35 for 60 minutes |
+| **Watching** one hour | at most $0.13 in 720p, $0.05 in 480p, straight from S3 |
+| Storing one hour of video | at most about 1.7 GB of outputs plus the original, about $0.04 a month plus the original |
+| One API call of 200 ms | about $0.000003, plus its reads |
+| Watching, progress calls for one hour | $0.00065 of table use |
+| Notifications, one visible tab for one hour | $0.0003 of table reads |
+| 1,000 visible tabs for a whole day | about $7.40 of table reads |
+| Worker when idle, per month | about $0.04, if a run takes 50 ms |
+
+Encoding and data transfer decide the bill. Table and Lambda matter for loops, polling and long scans.
+
+## 3. Savings that pay for new features
+
+Phase 1 ships these **first**, so later features have room.
+
+| Change | Class | Effect at 1,000 videos (estimated, measured again in Phase 1) |
+|---|---|---|
+| Refuse long and wrong files before encoding (S-01, S-10) | REDUCING | Removes the largest abuse case, about $64 for one file |
+| Daily encode minutes per account and site | REDUCING | Fixed ceiling. 600 minutes a day is at most $13.50 a day |
+| Eventually consistent reads for public lists | REDUCING | Half price: For you 112 → 56, search 250 → 125 units |
+| Keep feed rows in the warm function for 30 s | REDUCING | Repeated Home, search and suggestion calls read 0 feed units |
+| Read only the needed page for Latest | REDUCING | 135 → about 10 units |
+| Ask for notifications every five minutes instead of every minute, and when the tab gets focus. Hidden tabs already stop. A notice can then show up to five minutes later | REDUCING | Up to 80% fewer of those calls |
+| One log line instead of a traceback for bad requests | REDUCING | Less log volume |
+| Drop the unused tus upload code from the bundle | REDUCING | 489 → 428 KB, compressed 148 → 132 KB (measured with a test build) |
+
+A cached list can be up to 30 seconds old. Opening a video always checks the master row, so a hidden or private video never plays because of the cache.
+
+## 4. Register of proposed changes
+
+| Change | Phase | Class | Extra use | Bound |
+|---|---|---|---|---|
+| File header check | 1 | NEUTRAL | 1–3 S3 range reads per upload, under $0.000002 | Once per upload |
+| Audit rows | 1 | NEUTRAL | 1 write per staff action | Staff only |
+| Failure-only sign-in limits | 1 | REDUCING | Fewer writes for correct sign-ins | — |
+| Directory rows | 2 | NEUTRAL | 1–2 writes per profile change, 1 a day per active account | Daily |
+| Directory page | 2 | NEUTRAL | About 3–6 read units for 50 rows | Page of 50, cached a minute |
+| Follow | 2 | NEUTRAL | Like a subscription, about 7 writes | 200 a day |
+| Activity events | 2 | NEUTRAL | 1–2 writes per real action | TTL 180 and 30 days |
+| Activity page | 2 | NEUTRAL | At most 50 small queries, about 25–50 units | Newest 50 follows, on opening only, no polling |
+| Unread mark for Activity | 2 | NEUTRAL | None: uses the answer already loaded | No request of its own |
+| REST API use | 3 | UNCERTAIN | 1 write and the reads of each call | 60 a minute, 1,000 an hour, 10 keys per account. Off by a site switch until the owner turns it on |
+| MCP | 3 | UNCERTAIN | Same as REST, one call per tool | Same limits, answers of 50 items or 100 KB |
+| OpenAPI file | 3 | NEUTRAL | Static file in the package | Cached by version |
+| Trending | 4 | REDUCING | Uses the cached feed; no counters per hour | Newest 300 |
+| Topic pages | 4 | NEUTRAL | Filter over the cached feed | Newest 2,000 |
+| Transcripts given by the creator | 4 | NEUTRAL | One S3 file of at most 1 MB | One per video |
+| Knowledge fields | 4 | NEUTRAL | Larger video row, about 2 KB; the feed copy is made **smaller** at the same time | Field limits |
+| Recommendations and picks | 4 | NEUTRAL | 2–4 writes each | 20 a day |
+| Provenance | 5 | NEUTRAL | 1 read on the watch page | 6 KB |
+| Reputation | 5 | NEUTRAL | At most 100 reads a day per viewed profile | Daily |
+| Deleting old files | 1, off | REDUCING | Needs `s3:DeleteObject`; **permanent** | Q-3 |
+| S3 CORS and narrower IAM | 1 | NEUTRAL | None | Owner deploys |
+| Stage throttle | 1 | NEUTRAL | None; protects the bill | Owner sets it |
+
+Growth in users raises use naturally. That is reported separately and never called neutral.
+
+## 5. Not allowed without a priced approval
+
+| Item | Why it may help | What it would add | Decide when |
+|---|---|---|---|
+| CloudFront before S3 | Faster video, may lower transfer price | Transfer and request charges, invalidations | Watching passes about 1 TB a month |
+| SQS and a dead-letter queue | Safer retries | Request charges, second trigger | The worker still falls behind after Phase 1 |
+| OpenSearch | Full text search | A fixed monthly price even when idle, not priced here | More than about 10,000 public videos |
+| Transcribe or an AI service | Automatic transcripts and summaries | Per minute or per token | Creators ask for it and pay for it |
+| 1080p, HLS, thumbnails by MediaConvert | Quality | More encode minutes and storage | After real watch data |
+| Second index or stream | Faster lists | Every write is paid again | A measured slow query |
+| Outside mail service | Email proof and notices | Per mail, new provider | Q-6 |
+| WAF or paid captcha | Less abuse | Monthly fee and per request | Abuse that limits cannot stop |
+| Independent backup, second region | Recovery | Storage twice, transfer | The owner sets recovery goals |
+| Second Lambda or reserved capacity | Isolation | Fixed or extra use | A measured conflict |
+| More log detail, metrics, alarms | Insight | Per GB, per metric, per alarm | Asked separately |
+
+## 6. Template for every AWS change
+
+```
+Resource:
+Now:
+Proposed:
+What is billed:
+Use per user or video (measured):
+Class:
+Alternative without cost:
+How to go back:
+Approval: not needed / asked on … / given on …
+```
+
+### Changes to `aws/stack.yml` planned in Phase 1
+
+| | CORS | Runtime S3 permission |
+|---|---|---|
+| Now | Any origin | Whole bucket |
+| Proposed | The Amplify address and the API Gateway address | `source/*`, `out/*` for reading, `img/*` |
+| Billed | Nothing | Nothing |
+| Class | NEUTRAL | NEUTRAL |
+| Alternative | Leave it, the links are signed | Leave it |
+| Go back | Restore the line and deploy | Same |
+| Approval | Part of Phase 1; deployed by the owner | Same |
+
+Neither replaces a resource. The table, bucket and user pool keep their retention and deletion protection.
+
+## 7. Checks in every phase
+
+1. Run the read and write measurement again and compare with [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 2. No existing request may cost more.
+2. Search the change for loops without a limit, timers, and new `print` lines.
+3. Compare `aws/stack.yml` with the version before: no new resource type.
+4. State the result in the phase report, with "unknown" where it is unknown.
