@@ -192,7 +192,7 @@ def directory(q,limit,before=None,viewer=None):
 
 def whois(target):
     """The account behind an id or an @handle. A banned one does not exist for others."""
-    if target.startswith('@'): target=get('handle',target[1:].lower()).get('uid','-')
+    if target.startswith('@'): target=get('handle',target[1:].lower() or '-').get('uid','-')
     found=get('user',target or '-')
     check(found and found['state']!='banned','Account not found',404)
     return found

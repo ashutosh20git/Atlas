@@ -171,9 +171,10 @@ def log(error=None,**x):
         x.update(error=type(error).__name__,at=f'{os.path.basename(ours[-1].filename)}:{ours[-1].lineno}' if ours else None)
         if isinstance(error,ClientError): x['code']=error.response['Error']['Code']+' '+error.operation_name
     print(json.dumps({k:v for k,v in x.items() if v is not None},default=str),flush=True)
-class Failure(Exception): pass
-def check(ok,msg='Invalid request',code=400):
-    if not ok: raise Failure(code,msg)
+class Failure(Exception):
+    """An answer that is not a success: the status, words for people, and for /api/v1 a name for programs and headers."""
+def check(ok,msg='Invalid request',code=400,name=None):
+    if not ok: raise Failure(code,msg,name)
 def text(b,k,most,least=0,what=None):
     value=str(b.get(k) or '').strip()
     check(least<=len(value)<=most,f'{what or k.capitalize()} must have {least}–{most} characters' if least else f'{what or k.capitalize()} can have up to {most} characters')

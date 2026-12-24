@@ -1,14 +1,16 @@
 import html
 import json, secrets, hashlib, time, uuid, re, datetime, gzip, base64, math, difflib, hmac, random
 from itertools import islice
+from types import SimpleNamespace
 from http.cookies import SimpleCookie
 import boto3
 from botocore.exceptions import ClientError
-import media
+import keys, mcp_server, media
 from core import *
 from trust import *
 from social import *
-from api_v1 import v1, problem
+from contract import SCOPES
+from api_v1 import v1, body_of, problem, Call
 
 def cards(videos,full=False):
     list(workers.map(person,{v['uploader_id'] for v in videos}))
@@ -173,10 +175,10 @@ def details(b,v=None):
 
 def asset(name,e):
     if name not in files:
-        body=open(name,'rb').read()
+        body=open(name if os.path.exists(name) else os.path.join(os.path.dirname(os.path.abspath(__file__)),name),'rb').read()
         files[name]=(body,gzip.compress(body,9),'"'+hashlib.sha256(body).hexdigest()[:20]+'"')
     body,small,tag=files[name]
-    kind={'js':'text/javascript','css':'text/css','html':'text/html','svg':'image/svg+xml','png':'image/png'}[name.split('.')[-1]]
+    kind={'js':'text/javascript','css':'text/css','html':'text/html','svg':'image/svg+xml','png':'image/png','json':'application/json'}[name.split('.')[-1]]
     fixed=name!='index.html' and 'v=' in e.get('rawQueryString','')
     head={'content-type':kind+'; charset=utf-8','cache-control':'public, max-age=31536000, immutable' if fixed else 'no-cache','etag':tag,'vary':'accept-encoding','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','content-security-policy':f"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src blob: {STORE}; connect-src 'self' {STORE}; img-src 'self' data: blob: {STORE}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}
     if e['headers'].get('if-none-match')==tag: return dict(statusCode=304,headers=head,body='')
@@ -236,11 +238,17 @@ def route(e):
         origin = headers.get('origin')
         check(origin is None or origin in ('https://'+headers['host'], PUBLIC_ORIGIN),'Invalid origin',403)
         check(headers.get('sec-fetch-site','same-origin') in ('same-origin','none'),'Invalid origin',403)
-    raw=e.get('body') or '{}'
-    check(len(raw)<32000)
+    if path=='/api/v1/mcp': return mcp_server.serve(e,method,lambda change:guest(e,change,ip))
+    versioned=(path+'/').startswith('/api/v1/')
+    raw=(body_of(e) if versioned else e.get('body')) or '{}'
+    check(versioned or len(raw)<32000)
     b=json.loads(raw)
     check(isinstance(b,dict))
     q=e.get('queryStringParameters') or {}
+    if path=='/api/v1/openapi.json' and method=='GET': return asset('openapi.json',e)
+    if 'authorization' in headers:
+        if versioned: return answer(v1(path.split('/')[3:],method,b,q,headers,guest(e,method!='GET',ip)))
+        check(not headers['authorization'].lower().startswith('bearer '),'Keys work for addresses that start with /api/v1/ only',401)
     cookies=SimpleCookie('; '.join(e.get('cookies',[])))
     sid=cookies.get('__Host-atlas')
     session='session#'+digest(sid.value) if sid else None
@@ -277,6 +285,7 @@ def route(e):
                 raise Failure(401,'The email or recovery code is not correct')
             auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=password,Permanent=True)
             put('account',username,changed=time.time_ns())
+            keys.revoke_all(username)
             delete(*counter('login'+username+where,900))
             remember(username,where)
             return response({'ok':True,'recovery_code':new_recovery(username)})
@@ -377,7 +386,7 @@ def route(e):
         people.pop(target,None)
         return {'state':state}
     if area=='reports': return report(uid,user,b)
-    if area=='v1': return v1(parts,method,b,q,uid,user,staff)
+    if area=='v1': return answer(v1(path.split('/')[3:],method,b,q,headers,caller(e,uid=uid,user=user,staff=staff,sess=sess)))
     if area=='channels': return channel(uid,user,target,action,method)
     if area=='notifications': return notifications(uid,user,method,b)
     if area=='images': return images(uid,user,method,b)
@@ -394,6 +403,25 @@ def route(e):
         return {'suggestions':sorted(names,key=lambda x:not x.lower().startswith(term))[:8]}
     check(area=='videos','Not found',404)
     if not target and method=='GET': return progress(uid,catalog(uid,user,q))
+    return videos(uid,user,staff,target,parts[3:6],method,b,q,ip)
+
+def caller(e,**who):
+    """What a call to /api/v1 needs: who asks, and the rules behind the pages."""
+    me=Call(SimpleNamespace(videos=videos,catalog=catalog,cards=cards,channel=channel,playlists=playlists,notifications=notifications,gather=gather,prove=prove,PROBLEMS=PROBLEMS),**who)
+    me.host=e['requestContext'].get('domainName') or e['headers']['host']
+    return me
+def answer(done): return response(done[1],done[0])
+def guest(e,change,ip):
+    """A program with a key. Nothing but the key counts: no cookie, and no rights of staff."""
+    check(e['headers'].get('authorization'),'Send a key: "Authorization: Bearer atlas_…"',401)
+    if change: calm(place(ip))
+    key,user,row=keys.enter(e['headers']['authorization'],change)
+    e['counted'],e['head']=(row,key['sk']),keys.told(row)
+    return caller(e,uid=user['id'],user=user,key=key,row=row)
+
+def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
+    """Everything about one video. program says that a key was used, so the numbers of people stay as they are."""
+    action,mod=rest[0],staff in ('owner','admin','moderator')
     if not target and method=='POST':
         check(user['upload_terms_version'] and b.get('declaration') is True,'Accept upload terms',403)
         size=int(b['bytes'])
@@ -413,7 +441,7 @@ def route(e):
         put('mine#'+uid,vid,created_at=date())
         if info.get('publish_at'): put('scheduled',info['publish_at']+'#'+vid,video=vid)
         return {'id':vid,'source_key':vid}
-    v=get('videos',target)
+    v=v or get('videos',target)
     owner=bool(uid) and v.get('uploader_id')==uid
     check(v and (watchable(v,uid) or (owner and v['status']!='removed') or mod),'Video unavailable',404)
     if not action and method=='GET':
@@ -502,7 +530,7 @@ def route(e):
         watched=max(0,min(int(b.get('watched',0)),30))
         done=length>0 and position>=length*.95
         put('history#'+uid,target,at=date(),position=position,duration=length,done=done,expires=now()+365*86400)
-        if watched and not owner: stat(v['uploader_id'],'watch_s',watched)
+        if watched and not owner: stat(v['uploader_id'],'agent_watch_s' if program else 'watch_s',watched)
         return {'done':done}
     if action=='likes':
         p='likes#'+target
@@ -524,7 +552,7 @@ def route(e):
         liked=bool(uid and get(p,uid))
         if liked and method=='GET': add_once('liked#'+uid,target,at=date())
         return dict(liked=liked,disliked=bool(uid and get(down,uid)),count=tally(p),dislikes=tally(down))
-    if action=='comments': return comments(uid,user,staff if mod else None,owner,v,parts[4],parts[5],method,b,q)
+    if action=='comments': return comments(uid,user,staff if mod else None,owner,v,rest[1],rest[2],method,b,q)
     raise Failure(404,'Unknown route')
 
 def admin(path,method,staff,b,uid,sess):
@@ -555,9 +583,14 @@ def admin(path,method,staff,b,uid,sess):
         check(len(set(ids))==len(ids) and all(v and listed(v) for v in many([('videos',i) for i in ids])),'Choose public videos only')
         percent=b.get('rollout')
         check(type(percent)==int and 0<=percent<=100)
-        site=dict(announcement=text(b,'announcement',200),featured=ids,rollout=percent)
-        audit(uid,staff,'site','site',public(get('site')) or None,site)
+        old=public(get('site'))
+        # Calls that programs may make in a day, all together. 0 switches the interface off.
+        calls=b.get('api',int(old.get('api',0)))
+        check(type(calls)==int and 0<=calls<=1000000,'Choose 0 to 1,000,000 calls a day')
+        site=dict(announcement=text(b,'announcement',200),featured=ids,rollout=percent,api=calls)
+        audit(uid,staff,'site','site',old or None,site)
         put('site',**site)
+        keys.site['until']=0
         return {'ok':True}
     check(path=='/api/admin/overview' and method=='GET')
     return overview(staff=='owner')
@@ -633,7 +666,7 @@ def images(uid,user,method,b):
     return {'url':image(kind,name,version)}
 
 def channel(uid,user,target,action,method):
-    if target.startswith('@'): target=get('handle',target[1:].lower()).get('uid','-')
+    if target.startswith('@'): target=get('handle',target[1:].lower() or '-').get('uid','-')
     found=get('user',target)
     if action=='subscription':
         check(uid and uid!=target and found and (method!='POST' or found['state']!='banned'),'Channel unavailable',404)
@@ -744,7 +777,8 @@ def playlists(uid,user,pid,vid,method,b,q):
     own=bool(uid) and x.get('owner')==uid
     check(x and (own or x['visibility']!='private') and x['owner'] not in banned(),'Playlist not found',404)
     if method=='GET':
-        found=[v for v in many([('videos',i) for i in x['items']]) if watchable(v,uid)]
+        at=q.get('start',0)
+        found=[v for v in many([('videos',i) for i in x['items'][at:at+q['limit'] if 'start' in q else None]]) if watchable(v,uid)]
         return {'playlist':playlist_card(x),**progress(uid,{'videos':cards(found)})}
     check(own,'Not permitted',403)
     if vid:
@@ -776,17 +810,19 @@ def playlists(uid,user,pid,vid,method,b,q):
     announce(user,x)
     return {'playlist':playlist_card(x)}
 
+def gather(uid,user):
+    """Uploads made before Creator Studio existed join the list of the account."""
+    if user.get('mine_synced'): return
+    for v in scan('videos',20000):
+        if v['uploader_id']==uid and v['status']!='removed': add_once('mine#'+uid,v['id'],created_at=v['created_at'])
+    update('user',uid,mine_synced=True)
 def mine(uid,user):
-    if not user.get('mine_synced'):
-        # Uploads made before Creator Studio existed.
-        for v in scan('videos',20000):
-            if v['uploader_id']==uid and v['status']!='removed': add_once('mine#'+uid,v['id'],created_at=v['created_at'])
-        update('user',uid,mine_synced=True)
+    gather(uid,user)
     own=[v for v in many([('videos',x['sk']) for x in scan('mine#'+uid,1000)]) if v and v['status']!='removed']
     own.sort(key=lambda v:v['created_at'],reverse=True)
     counts=list(workers.map(tally,[p+v['id'] for v in own for p in ('likes#','comments#')]))
     out=[{**c,'likes':counts[2*i],'comments':counts[2*i+1]} for i,c in enumerate(cards(own,True))]
-    days=[dict(day=x['sk'],views=x.get('views',0),watch_s=x.get('watch_s',0),subscribers=x.get('subscribers',0)) for x in rows('stats#'+uid,28,exact=False)]
+    days=[dict(day=x['sk'],views=x.get('views',0),watch_s=x.get('watch_s',0),subscribers=x.get('subscribers',0),agent_watch_s=x.get('agent_watch_s',0)) for x in rows('stats#'+uid,28,exact=False)]
     return {'videos':out,'days':days,'totals':{'views':sum(int(v['view_count']) for v in own),'likes':sum(x['likes'] for x in out),'subscribers':tally('fans#'+uid)},'today':dict(minutes=int(get('encode#'+uid,today(),exact=False).get('minutes',0)),limit=allowance(user))}
 
 def report(uid,user,b):
@@ -826,7 +862,7 @@ def catalog(uid,user,q):
         start=int(before) if before and before.isdigit() else 0
         return {'videos':cards(ranked[start:start+most]),'next':str(start+most) if len(ranked)>start+most else None,'personal':bool(taste or channels)}
     chan=q.get('channel')
-    if chan and chan.startswith('@'): chan=get('handle',chan[1:].lower()).get('uid','-')
+    if chan and chan.startswith('@'): chan=get('handle',chan[1:].lower() or '-').get('uid','-')
     found_channel=get('user',chan) if chan else None
     check(not chan or (found_channel and found_channel['state']!='banned'),'Channel not found',404)
     p='channel#'+chan if chan else 'feed'
@@ -1182,7 +1218,11 @@ def handler(event,context):
             except Exception as err: log(id=rid,error=err)
         return {}
     where=dict(id=rid,method=event['requestContext']['http']['method'],path=event['rawPath'][:200])
-    def refuse(code,message,name=None): return response(problem(code,message,rid,name) if event['rawPath'].startswith('/api/v1/') else {'error':message},code)
+    versioned=(event['rawPath']+'/').startswith('/api/v1/')
+    event['rid']=rid
+    def refuse(code,message,name=None,head={}):
+        event['head']={**event.get('head',{}),**head,**({'www-authenticate':'Bearer'} if versioned and code==401 else {})}
+        return response(problem(code,message,rid,name) if versioned else {'error':message},code)
     try:
         result=route(event)
         if 'statusCode' not in result: result=response(result)
@@ -1193,5 +1233,8 @@ def handler(event,context):
     except Exception as err:
         log(**where,error=err)
         result=refuse(503,'Service temporarily unavailable')
-    result['headers']={**result['headers'],'x-request-id':rid,'x-content-type-options':'nosniff','strict-transport-security':'max-age=31536000'}
+    if 'counted' in event and (result['statusCode']>=400 or event.get('error')):
+        try: keys.failed(*event['counted'])
+        except Exception as err: log(**where,error=err)
+    result['headers']={**result['headers'],**event.get('head',{}),'x-request-id':rid,'x-content-type-options':'nosniff','strict-transport-security':'max-age=31536000'}
     return result
