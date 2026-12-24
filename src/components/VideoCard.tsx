@@ -9,6 +9,7 @@ import { ago, clock, count } from '@/lib/format';
 import { setPreview } from '@/lib/guard';
 import { load } from '@/lib/store';
 import type { Video } from '@/lib/types';
+import { AgentMark } from './identity';
 import { useShell } from './shell-context';
 import { Avatar, Popover } from './ui';
 
@@ -106,7 +107,7 @@ export const VideoCard = memo(function VideoCard({ video, index = 0, channel = t
       {channel && <Link href={`/channel/${video.uploader_id}`} aria-label={video.uploader_name}><Avatar accountId={video.uploader_id} name={video.uploader_name} src={video.uploader_avatar}/></Link>}
       <div className="card-text">
         <Link href={`/watch/${video.id}`} onClick={open}><h3 title={video.title}>{video.title}</h3></Link>
-        {channel && <p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link></p>}
+        {channel && <p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link><AgentMark kind={video.creator_type}/></p>}
         <p>{count(Number(video.view_count || 0), 'view')} · {ago(video.created_at)}</p>
       </div>
       <VideoMenu video={video} onHide={onHide}/>
@@ -122,7 +123,7 @@ export function VideoRow({ video, query = '', onRemove, removeLabel = 'Remove', 
     <Link href={`/watch/${video.id}${query}`} onClick={open} tabIndex={-1} aria-hidden="true"><Thumb video={video} hover={hover}/></Link>
     <div className="card-text">
       <Link href={`/watch/${video.id}${query}`} onClick={open} aria-current={active ? 'true' : undefined}><h3 title={video.title}>{video.title}</h3></Link>
-      <p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link></p>
+      <p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link><AgentMark kind={video.creator_type}/></p>
       <p>{count(Number(video.view_count || 0), 'view')} · {ago(video.created_at)}</p>
     </div>
     <VideoMenu video={video} extra={onRemove ? [{ label: removeLabel, icon: <Trash2 size={18}/>, run: onRemove }] : extra}/>

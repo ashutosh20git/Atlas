@@ -6,7 +6,7 @@ import { createContext, useContext } from 'react';
 import type { Playlist, Profile, Video } from '@/lib/types';
 
 export type Toast = { text: string; action?: string; run?: () => void };
-export type ReportTarget = { video: string; comment?: string; parent?: string };
+export type ReportTarget = { video: string; comment?: string; parent?: string } | { profile: string };
 
 export type Shell = {
   /** undefined while the account is still loading. */
@@ -22,6 +22,7 @@ export type Shell = {
   saveVideo: (video: Pick<Video, 'id' | 'title'>) => void;
   share: (video: Pick<Video, 'id' | 'title'>, time?: () => number) => void;
   sharePlaylist: (list: Pick<Playlist, 'id' | 'title'>) => void;
+  shareChannel: (address: string, name: string) => void;
   /** Asks for a name, makes the playlist and opens it. */
   newPlaylist: () => void;
   report: (target: ReportTarget) => void;

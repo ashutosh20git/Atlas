@@ -5,19 +5,20 @@ import { BellRing } from 'lucide-react';
 import { api, reason, send } from '@/lib/client';
 import { useShell } from './shell-context';
 
-export function SubscribeButton({ channelId, name = 'this channel', onCount }: { channelId: string; name?: string; onCount?: (subscribers: number) => void }) {
+/** known: the page already has the answer, so nothing is asked. */
+export function SubscribeButton({ channelId, name = 'this channel', known, onCount }: { channelId: string; name?: string; known?: boolean; onCount?: (subscribers: number) => void }) {
   const { profile, toast, confirm, signedIn } = useShell();
   const [subscribed, setSubscribed] = useState(false);
   const [ring, setRing] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setSubscribed(false); setRing(false);
-    if (!profile || profile.id === channelId) return;
+    setSubscribed(!!known); setRing(false);
+    if (known !== undefined || !profile || profile.id === channelId) return;
     let active = true;
     api(`/api/channels/${channelId}/subscription`).then(result => { if (active) setSubscribed(result.subscribed); }).catch(() => {});
     return () => { active = false; };
-  }, [channelId, profile?.id]);
+  }, [channelId, profile?.id, known]);
 
   async function toggle() {
     if (!signedIn(`Sign in to subscribe to ${name}.`)) return;

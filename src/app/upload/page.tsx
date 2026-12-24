@@ -243,7 +243,7 @@ export default function UploadPage() {
         setStage('finalizing');
         // The video matters more than its extras, so a failed picture does not stop it.
         const extras = await Promise.allSettled([poster && steady(() => putFile('poster', poster, uploadRecord.id)), captions && steady(() => putFile('captions', captions.file, uploadRecord.id))]);
-        if (extras.some(item => item.status === 'rejected')) toast('The thumbnail or captions did not upload. Add them again from My videos.');
+        if (extras.some(item => item.status === 'rejected')) toast('The thumbnail or captions did not upload. Add them again from Creator Studio.');
         const result = await completeUpload(uploadRecord.id,3);
         if (result?.status === 'failed') {
           // Nothing to resume: this file cannot be played. The details stay for the next one.
@@ -387,7 +387,7 @@ export default function UploadPage() {
           </div>}
           {message && <p className="form-error" role="alert">{message}</p>}
           <button disabled={stage !== 'idle'} className="primary-button full" type="submit"><CheckCircle2 size={18}/>{stage !== 'idle' ? 'Uploading…' : resumeAvailable ? 'Resume upload' : details.visibility === 'public' ? 'Publish video' : details.visibility === 'scheduled' ? 'Schedule video' : 'Upload video'}</button>
-          <p className="fine-print">{details.visibility === 'public' ? 'Your video becomes visible after processing.' : 'You can change who can watch later in My videos.'}</p>
+          <p className="fine-print">{details.visibility === 'public' ? 'Your video becomes visible after processing.' : 'You can change who can watch later in Creator Studio.'}</p>
         </div>
       </form>}
   </div>;

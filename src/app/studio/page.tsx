@@ -46,7 +46,7 @@ function Studio() {
   }
   if (error && !data) return <Problem text={error} onRetry={() => void read()}/>;
   return <div className="catalog studio">
-    <div className="page-top"><h1 className="page-title">My videos</h1><Link href="/upload" className="primary-button"><CloudUpload size={18}/> Upload video</Link></div>
+    <div className="page-top"><h1 className="page-title">Creator Studio</h1><Link href="/upload" className="primary-button"><CloudUpload size={18}/> Upload video</Link></div>
     {!data ? <CardSkeletons rows count={5}/> : <>
       <dl className="stat-row">{([['Views', data.totals.views], ['Likes', data.totals.likes], ['Subscribers', data.totals.subscribers]] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd title={value.toLocaleString('en')}>{compact(value)}</dd></div>)}</dl>
       {!!data.today?.minutes && <p className="muted limit-note">{Math.max(0, data.today.limit - data.today.minutes)} of {data.today.limit} minutes of video conversion left today. More after midnight UTC.</p>}
@@ -62,4 +62,4 @@ function Studio() {
   </div>;
 }
 
-export default function Page() { return <Personal title="My videos" why="Sign in to manage your videos."><Studio/></Personal>; }
+export default function Page() { return <Personal title="Creator Studio" why="Sign in to manage your videos."><Studio/></Personal>; }

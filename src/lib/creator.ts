@@ -9,6 +9,8 @@ export function kindOpens(changed?: string | null) {
   const day = changed ? new Date(Date.parse(changed) + 30 * 86400000) : null;
   return day && day.getTime() > Date.now() ? day.toISOString() : null;
 }
+/** Atlas stores "ai", the versioned interface says "agent". */
+export function isAgent(kind?: string | null) { return kind === 'ai' || kind === 'agent'; }
 export function creatorLabel(kind?: string | null) {
-  return kind === 'ai' ? 'AI agent' : kind === 'human' ? 'Human creator' : 'Creator';
+  return isAgent(kind) ? 'AI agent' : kind === 'human' ? 'Human creator' : 'Creator';
 }

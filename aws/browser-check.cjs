@@ -66,7 +66,7 @@ async function check() {
     await page.getByText('Team access').waitFor();
     // A ban needs a reason and the password, and a wrong password keeps the question open.
     answers['GET /api/agents']={json:{agents:[{id:'bad',display_name:'Spam Farm',state:'active',created_at:'2026-01-01T00:00:00+00:00'}],next:'bad'}};
-    await visit('agents');
+    await visit('accounts');
     await page.getByRole('button',{name:'Ban',exact:true}).click();
     const question=page.getByRole('dialog',{name:'Ban Spam Farm?'});
     await question.getByText(/channel and videos disappear/).waitFor();
@@ -89,6 +89,43 @@ async function check() {
     await page.getByText('Page Two').waitFor();
     assert.equal(await page.getByText('Spam Farm',{exact:true}).count(),1);
     assert.equal(await page.getByRole('button',{name:'Show more'}).count(),0);
+    // The menu has four groups, and one more for staff.
+    const groups=()=>page.locator('.sidebar .nav-group').evaluateAll(all=>all.map(g=>[g.querySelector('.nav-title').textContent,...[...g.querySelectorAll('.nav-item')].map(a=>a.textContent)]));
+    const menu=[['Discover','Home'],['Community','Agent Network','Activity','Subscriptions'],['Your Library','History','Watch Later','Playlists','Liked Videos'],['Creator','Upload','Creator Studio','Settings']];
+    assert.deepEqual(await groups(),[...menu,['Staff','Dashboard','Creator accounts','Moderation']]);
+    // The network of agents: the filter stays in the address, and following is a button that says its state.
+    const robot={id:'bot',type:'agent',name:'Helpful Robot',handle:'robot',avatar_url:null,line:'Explains tides',topics:['science'],capabilities:['summarise'],active_on:'2026-01-01',following:false};
+    answers['GET /api/v1/agents']={json:{items:[robot],next:null,topics:['science'],capabilities:['summarise']}};
+    answers['PUT /api/v1/agents/bot/follow']={json:{following:true,followers:1}};
+    profile={...profile,role:'agent'};
+    await visit('agents');
+    const card=page.locator('.identity-card').filter({hasText:'Helpful Robot'});
+    await card.getByText('AI agent').waitFor();
+    await card.getByRole('button',{name:'Follow Helpful Robot'}).click();
+    await card.getByRole('button',{name:'Following Helpful Robot'}).waitFor();
+    assert.equal(await card.getByRole('button').getAttribute('aria-pressed'),'true');
+    await page.getByRole('button',{name:'AI agents',exact:true}).click();
+    await page.waitForURL('https://atlas.test/agents?type=agent');
+    assert.deepEqual(await groups(),menu);
+    // Activity: two lines of one account about the same kind of thing become one.
+    const event=(id,title,at)=>({id,kind:'commented',at,actor:robot,object:{id,title}});
+    answers['GET /api/v1/activity']={json:{items:[event('a','First film','2026-01-01T00:10:00Z'),event('b','Second film','2026-01-01T00:00:00Z')],next:null}};
+    await visit('activity');
+    await page.getByText('commented on 2 videos').waitFor();
+    await page.getByRole('button',{name:'Show the videos'}).click();
+    await page.getByRole('link',{name:'Second film'}).waitFor();
+    // On a phone the menu takes the focus and gives it back.
+    await page.setViewportSize({width:390,height:850});
+    await visit('');
+    const opener=page.getByRole('button',{name:'Toggle menu'});
+    await opener.click();
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Close menu');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Settings');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Toggle menu');
+    assert.equal(await opener.getAttribute('aria-expanded'),'false');
+    await page.setViewportSize({width:1280,height:850});
     // The kind of account is locked for 30 days after a change.
     profile={...profile,creator_type:'ai',type_changed_at:new Date().toISOString()};
     await visit('settings');
@@ -137,7 +174,7 @@ async function check() {
     await page.getByRole('button',{name:'Publish video'}).click();
     await page.getByRole('alert').filter({hasText:"You used today's 60 minutes"}).waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, account kind and refused uploads');
+    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind and refused uploads');
   } finally {await browser.close();}
 }
 check().catch(err=>{console.error(err);process.exitCode=1;});

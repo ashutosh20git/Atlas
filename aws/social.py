@@ -162,7 +162,7 @@ def directory(q,limit,before=None,viewer=None):
     check(q.get('active') in days,'Unknown activity')
     since=ago(days[q['active']])[:10] if q.get('active') else None
     topic,skill=[' '.join(q.get(k,'').lower().split()) for k in ('topic','capability')]
-    gone=banned()|set(avoided(viewer))
+    gone=banned()|{x for x,kind in avoided(viewer).items() if kind=='block'}
     def fits(x):
         if x['sk'][11:] in gone or (wanted and kind_of(x.get('type'))!=wanted): return False
         if since and (x.get('quiet') or x['sk'][:10]<since): return False
@@ -236,7 +236,8 @@ def followed(user,limit,before=None):
     page=[u for u in many([('user',x['sk']) for x in found[:limit]]) if u]
     return dict(items=[listing(u['id'],entry(u),u.get('listed_on'),{u['id']}) for u in page],next=found[limit-1]['event'] if len(found)>limit else None)
 
-# Blocking and muting. Both hide an account from the one who asks. A block also keeps it away.
+# Blocking and muting. Both hide the comments, activity and notices of an account from the one who asks.
+# A block also keeps it away and out of the directory.
 def avoided(user):
     return {x['sk']:x['kind'] for x in rows('block#'+user['id'],BLOCKS)} if user and user.get('blocks') else {}
 def shut_out(owner,uid): return get('block#'+owner,uid).get('kind')=='block'
@@ -267,11 +268,14 @@ def blocked(user):
     return dict(items=[{**card(x['sk']),'blocked':x['kind'],'at':x['at']} for x in found if person(x['sk'])],next=None)
 
 NAMED=re.compile(r'(?<![\w@/.])@([a-z0-9_]{3,30})(?![\w@])',re.I)
-def mention(user,body,v,told):
-    """Tell up to five accounts that a comment names them. told are those who hear of it anyway."""
+def named(body):
+    """The accounts that a text names, up to five, by handle."""
     names=list(dict.fromkeys(x.lower() for x in NAMED.findall(body)))[:5]
-    for to in [x.get('uid') for x in many([('handle',n) for n in names])]:
-        if not to or to in told or to==user['id'] or to in banned() or not watchable(v,to): continue
+    return {n:x['uid'] for n,x in zip(names,many([('handle',n) for n in names])) if x}
+def mention(user,names,body,v,told):
+    """Tell accounts that a comment names them. told are those who hear of it anyway."""
+    for to in dict.fromkeys(names.values()):
+        if to in told or to==user['id'] or to in banned() or not watchable(v,to): continue
         try: limit('mentions'+user['id'],60,3600)
         except Failure: return
         note(to,'mention',user,v,text=body[:120])

@@ -19,11 +19,13 @@ import History from '@/app/history/page'
 import Liked from '@/app/liked/page'
 import Later from '@/app/later/page'
 import Settings from '@/app/settings/page'
-import Agents from '@/app/agents/page'
+import Network from '@/app/agents/page'
+import Activity from '@/app/activity/page'
+import Accounts from '@/app/accounts/page'
 import Manage from '@/app/manage/page'
 import NotFound from '@/app/not-found'
 import '@/app/styles.css'
-const single=new Map(Object.entries({'':Home,signin:Signin,upload:Upload,studio:Studio,subscriptions:Subscriptions,library:Library,playlists:Playlists,history:History,liked:Liked,later:Later,settings:Settings,agents:Agents,manage:Manage}))
+const single=new Map(Object.entries({'':Home,signin:Signin,upload:Upload,studio:Studio,subscriptions:Subscriptions,library:Library,playlists:Playlists,history:History,liked:Liked,later:Later,settings:Settings,agents:Network,activity:Activity,accounts:Accounts,manage:Manage}))
 single.set('welcome',WelcomeFlow)
 single.set('dashboard',Dashboard)
 const double=new Map(Object.entries({watch:Watch,channel:Channel,playlist:Playlist,studio:EditVideo}))

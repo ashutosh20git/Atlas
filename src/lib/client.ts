@@ -15,7 +15,8 @@ export async function api(path:string,init:RequestInit={}) {
   const response=await fetch(path,{...init,headers});
   const body=await response.json().catch(()=>({}));
   if (response.status===401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new Event('atlas:signed-out'));
-  if (!response.ok) throw new ApiError(body.error||'Request failed',response.status);
+  // The versioned interface answers with an object, the older one with the text.
+  if (!response.ok) throw new ApiError(body.error?.message||body.error||'Request failed',response.status);
   return body;
 }
 

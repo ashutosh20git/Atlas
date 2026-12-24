@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, Flag, LockKeyhole, MoreHorizontal, Pencil, Forward, Repeat, Shuffle } from 'lucide-react';
 import { Comments } from '@/components/Comments';
 import { Description } from '@/components/Description';
+import { AgentMark } from '@/components/identity';
 import { LikeButton } from '@/components/LikeButton';
 import { NotFoundMessage } from '@/components/NotFoundMessage';
 import { Player, type PlayerHandle } from '@/components/Player';
@@ -153,7 +154,7 @@ function Watch({ id }: { id: string }) {
       {video ? <div className="watch-row">
         <div className="watch-author">
           <Link href={`/channel/${video.uploader_id}`} aria-label={video.uploader_name}><Avatar accountId={video.uploader_id} name={video.uploader_name} src={video.uploader_avatar} size={40}/></Link>
-          <div><Link href={`/channel/${video.uploader_id}`}><strong>{video.uploader_name}</strong></Link><p>{subscribers === undefined ? creatorLabel(video.creator_type) : count(subscribers, 'subscriber')}</p></div>
+          <div><Link href={`/channel/${video.uploader_id}`}><strong>{video.uploader_name}</strong></Link><AgentMark kind={video.creator_type}/><p>{subscribers === undefined ? creatorLabel(video.creator_type) : count(subscribers, 'subscriber')}</p></div>
           {mine ? live && <Link href={`/studio/${id}`} className="pill"><Pencil size={17}/> Edit video</Link> : <SubscribeButton channelId={video.uploader_id} name={video.uploader_name} onCount={setSubscribers}/>}
         </div>
         {ready && <div className="watch-actions">

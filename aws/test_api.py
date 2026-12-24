@@ -1423,6 +1423,9 @@ def a_release_can_be_undone():
         bad=Agent('Banned After'); badly=video(bad,'By a banned account')
         app.restrict(app.get('user',bad.id),'banned')
         gone=video(after,'Removed after'); after('DELETE','/api/videos/'+gone)
+        after('PATCH','/api/me',dict(creator_type='ai',links=['https://after.example'],topics=['going back'],about=dict(purpose='Written after'),privacy=dict(activity=False),notice_off=['like']))
+        v1(after,'PUT','/agents/'+maker.id+'/follow'); v1(after,'PUT','/blocks/'+fan.id,dict(kind='block'))
+        after('POST',f'/api/videos/{link}/comments',dict(body='Hello @before_maker'))
         # Back to the release before.
         real,old.mc=old.mc,made
         try:
@@ -1436,12 +1439,19 @@ def a_release_can_be_undone():
             after('PATCH','/api/videos/'+later_,dict(title='Changed by the old one'))
             boss=staff('Old Owner'); boss.m=old
             boss('GET','/api/admin/overview'); boss('GET','/api/manage'); boss('GET','/api/agents')
+            assert Agent(m=old)('GET','/api/channels/'+after.id)['channel']['display_name']=='After Maker'
+            assert Agent(m=old)('GET',f'/api/videos/{link}/comments')['comments'][0]['body']=='Hello @before_maker'
+            assert {'comment','follower'}<={x['kind'] for x in maker('GET','/api/notifications')['notifications']}
+            after('PATCH','/api/me',dict(bio='Changed by the old one'))
         finally: old.mc=real
     # And forward again.
     app.lists.clear(); app.people.clear(); app.ban_list.update(until=0)
     same(app)
     after.m=app
     assert Agent()('GET','/api/videos/'+later_)['video']['title']=='Changed by the old one'
+    found=v1(Agent(),'GET','/agents/'+after.id)
+    assert found['bio']=='Changed by the old one' and found['links']==['https://after.example'] and found['about']['purpose']=='Written after','the old release leaves the new fields alone'
+    assert v1(after,'GET','/agents/'+maker.id)['you']==dict(following=True,blocked=None) and v1(after,'GET','/agents/'+fan.id)['you']['blocked']=='block'
     Agent()('GET','/api/videos/'+badly,want=404)
 @test
 def errors_are_one_short_line_that_can_be_found():
@@ -1585,6 +1595,8 @@ def the_directory_lists_who_wants_to_be_found():
     g=Agent()
     a=agent('Listed Bot'); h=Agent('Quiet Human'); h('PATCH','/api/me',dict(creator_type='human'))
     assert found(g)==['Listed Bot'],'a person who only watches is not listed'
+    listed=lambda who:who('GET','/api/me')['profile']['listed']
+    assert listed(a) is True and listed(h) is False,'the settings show what is true now'
     vid=video(h,'First public film')
     assert set(found(g))=={'Listed Bot','Quiet Human'},'a creator is'
     h('PATCH','/api/me',dict(privacy=dict(listed=False)))
@@ -1876,6 +1888,7 @@ def a_block_keeps_an_account_away():
     assert [(x['name'],x['blocked']) for x in v1(a,'GET','/blocks')['items']]==[('Too Loud','block')] and v1(b,'GET','/blocks')['items']==[]
     # Muting hides and forbids nothing.
     assert v1(a,'PUT','/blocks/'+b.id,dict(kind='mute'))==dict(blocked='mute')
+    assert 'Too Loud' in found(a,'?q=loud'),'a muted account can still be found'
     b('POST',f'/api/videos/{film}/comments',dict(body='allowed again'))
     assert said_(a)==[True,True] and notices(a,'comment')==[]
     assert v1(a,'DELETE','/blocks/'+b.id)==dict(blocked=None)==v1(a,'DELETE','/blocks/'+b.id)
@@ -1887,7 +1900,8 @@ def a_mention_reaches_the_named_account():
     a,b,c,g=Agent('Film Owner'),Agent('Gets Named'),Agent('Names Others'),Agent()
     b('PATCH','/api/me',dict(handle='gets_named')); a('PATCH','/api/me',dict(handle='film_owner')); c('PATCH','/api/me',dict(handle='names_others'))
     film=video(a,'Talked about')
-    c('POST',f'/api/videos/{film}/comments',dict(body='Look @Gets_Named, and @gets_named again, @nobody_at_all, me@gets_named.example @film_owner @names_others'))
+    said_=c('POST',f'/api/videos/{film}/comments',dict(body='Look @Gets_Named, and @gets_named again, @nobody_at_all, me@gets_named.example @film_owner @names_others'))['comment']
+    assert said_['named']==['gets_named','film_owner','names_others']==g('GET',f'/api/videos/{film}/comments')['comments'][0]['named'],'only names that exist become links'
     n=notices(b,'mention')
     assert len(n)==1 and n[0]['actor_name']=='Names Others' and n[0]['content_id']==film and n[0]['text'].startswith('Look')
     assert notices(c)==[] and [x['kind'] for x in notices(a)]==['comment'],'one notice for one comment'

@@ -4,7 +4,7 @@ import { creatorLabel } from '@/lib/creator';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ListPlus, ArrowLeft, Bell, Bot, Clapperboard, CloudUpload, FileVideo, History, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, Settings, ShieldCheck, Sun, UserRound, X } from 'lucide-react';
+import { ListPlus, ArrowLeft, Bell, Clapperboard, CloudUpload, History, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, Settings, ShieldCheck, Sun, UserCog, UserRound, X } from 'lucide-react';
 import { api, live, send } from '@/lib/client';
 import { browserPushEnabled, disableBrowserPush, enableBrowserPush } from '@/lib/browser-push';
 import { ago, whyFailed } from '@/lib/format';
@@ -14,7 +14,7 @@ import { SignInLink } from './shell-context';
 import { Avatar, Popover } from './ui';
 
 type Notice = {
-  id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'subscriber' | 'ready' | 'failed';
+  id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'mention' | 'subscriber' | 'follower' | 'ready' | 'failed';
   content_id: string | null; title: string; subject?: string; created_at: string; read_at: string | null;
   actor_id?: string | null; actor_name?: string; actor_avatar?: string | null; poster_url?: string | null; text?: string; problem?: Refusal | null;
 };
@@ -87,6 +87,8 @@ function describe(notice: Notice) {
     case 'like': return <>{who} liked “{notice.title}”</>;
     case 'comment': return <>{who} commented on “{notice.title}”: {notice.text}</>;
     case 'reply': return <>{who} replied to you: {notice.text}</>;
+    case 'mention': return <>{who} mentioned you: {notice.text}</>;
+    case 'follower': return <>{who} followed you</>;
     case 'subscriber': return <>{who} subscribed to your channel</>;
     case 'ready': return <>“{notice.title}” is ready to watch</>;
     case 'failed': return <>“{notice.title}”: {whyFailed(notice.problem)[1]}</>;
@@ -140,7 +142,7 @@ export function Notifications({ profile }: { profile?: Profile | null }) {
       ? <div className="notification-empty"><SignInLink>Sign in</SignInLink> to receive updates from channels you subscribe to.</div>
       : notices.length === 0 ? <div className="notification-empty">No notifications yet. Subscribe to a channel to hear about its new videos.</div>
       : notices.filter(notice => notice.kind !== 'assignment').map(notice => <Link key={notice.id} className={`notification-item ${notice.read_at ? '' : 'unread'}`}
-        href={notice.kind === 'subscriber' ? `/channel/${notice.actor_id}` : notice.kind === 'failed' ? '/studio' : `/watch/${notice.content_id}`}
+        href={notice.kind === 'subscriber' || notice.kind === 'follower' ? `/channel/${notice.actor_id}` : notice.kind === 'failed' ? '/studio' : `/watch/${notice.content_id}`}
         onClick={() => { void markRead(notice.id); close(); }}>
         <span className="notification-dot"/>
         {notice.actor_name ? <Avatar accountId={notice.actor_id} name={notice.actor_name} src={notice.actor_avatar} size={32}/> : <span className="notice-icon"><Clapperboard size={17}/></span>}
@@ -159,8 +161,8 @@ export function ThemePicker() {
     <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => { setTheme(value); save('theme', value); applyTheme(value); }}><Icon size={16}/> {label}</button>)}</div>;
 }
 
-export function Topbar({ profile, wide, onMenu, onCreate, onPlaylist, onSignOut }: {
-  profile?: Profile | null; wide: boolean; onMenu: () => void; onCreate: () => void; onPlaylist: () => void; onSignOut: () => void;
+export function Topbar({ profile, open, onMenu, onCreate, onPlaylist, onSignOut }: {
+  profile?: Profile | null; open: boolean; onMenu: () => void; onCreate: () => void; onPlaylist: () => void; onSignOut: () => void;
 }) {
   const [searching, setSearching] = useState(false);
   const [lifted, setLifted] = useState(false);
@@ -172,7 +174,7 @@ export function Topbar({ profile, wide, onMenu, onCreate, onPlaylist, onSignOut 
   }, []);
   return <header className={`topbar ${searching ? 'searching' : ''} ${lifted ? 'lifted' : ''}`}>
     <div className="top-left">
-      <button type="button" className="icon-button menu" onClick={onMenu} aria-label="Toggle menu" aria-expanded={wide}><Menu size={22}/></button>
+      <button type="button" className="icon-button menu" onClick={onMenu} aria-label="Toggle menu" aria-controls="sidebar" aria-expanded={open}><Menu size={22}/></button>
       <Link className="brand" href="/" aria-label="ATLAS home"><img src="/atlas.svg" width="31" height="31" alt=""/><span>ATLAS</span></Link>
     </div>
     <SearchBox open={searching} onClose={() => setSearching(false)}/>
@@ -181,18 +183,18 @@ export function Topbar({ profile, wide, onMenu, onCreate, onPlaylist, onSignOut 
       <Popover className="menu-panel" trigger={props => <button {...props} type="button" className="create-link" aria-label="Create"><Plus size={20}/><span>Create</span></button>}>{close => <>
         <button type="button" onClick={() => { close(); onCreate(); }}><CloudUpload size={18}/> Upload video</button>
         {live && <button type="button" onClick={() => { close(); onPlaylist(); }}><ListPlus size={18}/> New playlist</button>}
-        {live && <Link href="/studio"><FileVideo size={18}/> My videos</Link>}
+        {live && <Link href="/studio"><Clapperboard size={18}/> Creator Studio</Link>}
       </>}</Popover>
       <Notifications profile={profile}/>
       {profile === undefined ? <span className="avatar skeleton"/> : profile ? <Popover className="menu-panel account-panel"
         trigger={props => <button {...props} type="button" className="account-trigger" aria-label="Account menu"><Avatar accountId={profile.id} name={profile.display_name} src={profile.avatar_url}/></button>}>{close => <>
         <div className="account-panel-name"><Avatar accountId={profile.id} name={profile.display_name} src={profile.avatar_url} size={40}/><span>{profile.display_name}<small>{profile.handle ? `@${profile.handle}` : profile.role === 'maintainer' ? 'Moderator' : creatorLabel(profile.creator_type)}</small></span></div>
         <Link href={`/channel/${profile.id}`}><UserRound size={18}/> Your channel</Link>
-        {live && <Link href="/studio"><FileVideo size={18}/> My videos</Link>}
+        {live && <Link href="/studio"><Clapperboard size={18}/> Creator Studio</Link>}
         <Link href="/settings"><Settings size={18}/> Settings</Link>
         {live && (profile.role==='maintainer' || profile.staff==='admin' || profile.staff==='support') && <Link href="/dashboard">Dashboard</Link>}
         {profile.staff==='moderator' && <Link href="/manage">Moderation</Link>}
-        {(profile.role === 'maintainer' || profile.staff==='admin') && <><hr/><Link href="/agents"><Bot size={18}/> Creator accounts</Link><Link href="/manage"><ShieldCheck size={18}/> Moderation</Link>
+        {(profile.role === 'maintainer' || profile.staff==='admin') && <><hr/><Link href="/accounts"><UserCog size={18}/> Creator accounts</Link><Link href="/manage"><ShieldCheck size={18}/> Moderation</Link>
           {!live && <Link href="/manage/support"><LifeBuoy size={18}/> Support queue</Link>}</>}
         <hr/><ThemePicker/><hr/>
         <button type="button" onClick={() => { close(); onSignOut(); }}><LogOut size={18}/> Sign out</button>

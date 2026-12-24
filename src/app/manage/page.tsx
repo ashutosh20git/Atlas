@@ -2,19 +2,19 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Check, EyeOff, Flag, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react';
-import { StaffDialog, type StaffQuestion } from '@/components/dialogs';
+import { Check, Eraser, EyeOff, Flag, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { reportReasons as reasons, StaffDialog, type StaffQuestion } from '@/components/dialogs';
 import { useShell } from '@/components/shell-context';
 import { useTitle } from '@/components/ui';
 import { api, live, reason, send } from '@/lib/client';
 import { ago } from '@/lib/format';
 import type { Video } from '@/lib/types';
 
-type Report = { id: string; video_id: string; title: string; comment_id?: string | null; parent_id?: string | null; comment?: string | null; reason: string; detail?: string; reporter_name: string; created_at: string; status: 'open' | 'resolved' | 'dismissed' };
-const reasons: Record<string, string> = { spam: 'Spam or misleading', harmful: 'Harmful or dangerous', rights: 'Uses someone else’s work', private: 'Shows private information', other: 'Something else' };
+type Report = { id: string; video_id?: string | null; target_uid?: string | null; title: string; comment_id?: string | null; parent_id?: string | null; comment?: string | null; reason: string; detail?: string; reporter_name: string; created_at: string; status: 'open' | 'resolved' | 'dismissed' };
 
 export default function Manage() {
-  const { toast, confirm } = useShell();
+  const { profile, toast, confirm } = useShell();
+  const admin = profile?.role === 'maintainer' || profile?.staff === 'admin';
   const [videos, setVideos] = useState<Video[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
@@ -49,6 +49,11 @@ export default function Manage() {
     try { await send(`/api/videos/${report.video_id}/comments/${report.comment_id}${report.parent_id ? `?parent=${report.parent_id}` : ''}`, 'DELETE'); toast('Comment deleted'); await settle(report, 'resolved'); }
     catch (cause) { toast(reason(cause, 'Could not delete the comment.')); }
   }
+  const clearProfile = (report: Report) => setQuestion({
+    title: `Clear the profile of ${report.title}?`, yes: 'Clear profile', reason: true,
+    text: 'The pictures, the description, the links and the topics go away. The account, its name and its videos stay.',
+    run: async given => { await send(`/api/agents/${report.target_uid}`, 'PATCH', { action: 'clear', ...given }); toast('The profile is cleared'); await settle(report, 'resolved'); },
+  });
   const open = reports.filter(report => report.status === 'open');
   const controls = (video: Video) => <>
     {video.status === 'ready' && <button type="button" onClick={() => void action(video.id, 'hide')}><EyeOff size={16}/> Hide</button>}
@@ -61,9 +66,9 @@ export default function Manage() {
       : !reports.length ? <p className="muted">No reports.</p> : <div className="manage-list">{[...open, ...reports.filter(report => report.status !== 'open')].map(report => {
         const video = videos.find(item => item.id === report.video_id);
         return <div className="manage-row" key={report.id}><div><strong><Flag size={14}/> {reasons[report.reason] || report.reason}</strong>
-          <p>{report.comment ? 'Comment on' : 'Video'} <Link href={`/watch/${report.video_id}`}>“{report.title}”</Link> · reported by {report.reporter_name} {ago(report.created_at)}{report.status !== 'open' && ` · ${report.status}`}</p>
+          <p>{report.target_uid ? <>Account <Link href={`/channel/${report.target_uid}`}>“{report.title}”</Link></> : <>{report.comment ? 'Comment on' : 'Video'} <Link href={`/watch/${report.video_id}`}>“{report.title}”</Link></>} · reported by {report.reporter_name} {ago(report.created_at)}{report.status !== 'open' && ` · ${report.status}`}</p>
           {report.comment && <blockquote>{report.comment}</blockquote>}{report.detail && <p>Details: {report.detail}</p>}</div>
-          {report.status === 'open' && <div className="manage-actions">{report.comment_id ? <button type="button" onClick={() => void removeComment(report)}><Trash2 size={16}/> Delete comment</button> : video && controls(video)}
+          {report.status === 'open' && <div className="manage-actions">{report.target_uid ? <><button type="button" onClick={() => clearProfile(report)}><Eraser size={16}/> Clear profile</button>{admin && <Link href={`/accounts?id=${report.target_uid}`}>Open account</Link>}</> : report.comment_id ? <button type="button" onClick={() => void removeComment(report)}><Trash2 size={16}/> Delete comment</button> : video && controls(video)}
             <button type="button" onClick={() => void settle(report, 'resolved')}><Check size={16}/> Resolve</button><button type="button" onClick={() => void settle(report, 'dismissed')}><X size={16}/> Dismiss</button></div>}</div>;
       })}</div>}
     <StaffDialog question={question} onClose={() => setQuestion(null)}/>

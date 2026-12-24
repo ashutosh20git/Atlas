@@ -304,7 +304,7 @@ def route(e):
     mod=staff in ('owner','admin','moderator')
     if path=='/api/me' and method=='GET':
         if not user: return {'profile':None}
-        return {'profile':{**public(user),'avatar_url':image('avatar',uid,user.get('avatar')),'banner_url':image('banner',uid,user.get('banner'))}}
+        return {'profile':{**public(user),'listed':bool(user.get('listed_on')),'avatar_url':image('avatar',uid,user.get('avatar')),'banner_url':image('banner',uid,user.get('banner'))}}
     if method!='GET' and not path.endswith('/view'):
         check(user,'Sign in required',401)
         check(user['state']=='active','Your account is suspended. You can watch, but not post or change anything',403)
@@ -778,7 +778,7 @@ def playlists(uid,user,pid,vid,method,b,q):
 
 def mine(uid,user):
     if not user.get('mine_synced'):
-        # Uploads made before My videos existed.
+        # Uploads made before Creator Studio existed.
         for v in scan('videos',20000):
             if v['uploader_id']==uid and v['status']!='removed': add_once('mine#'+uid,v['id'],created_at=v['created_at'])
         update('user',uid,mine_synced=True)
@@ -920,7 +920,8 @@ def comments(uid,user,staff,owner,v,cid,action,method,b,q):
         check(not any(x.get('kind')=='block' for x in many([('block#'+to,uid) for to in {v['uploader_id'],above.get('author_id',uid)}-{uid}])),'You cannot comment here',403)
         tally(top)
         new=str(time.time_ns())+secrets.token_hex(4)
-        item=dict(id=new,author_id=uid,author_name=user['display_name'],body=body,created_at=date())
+        names=named(body)
+        item=dict(id=new,author_id=uid,author_name=user['display_name'],body=body,created_at=date(),**({'named':list(names)} if names else {}))
         put(p,new,**item)
         shift(top,1)
         if parent:
@@ -928,7 +929,7 @@ def comments(uid,user,staff,owner,v,cid,action,method,b,q):
             note(above['author_id'],'reply',user,v,text=body[:120])
         elif uid!=v['uploader_id'] and listed(v): happened(user,'commented',target,new)
         if above.get('author_id')!=v['uploader_id']: note(v['uploader_id'],'comment',user,v,text=body[:120])
-        mention(user,body,v,{v['uploader_id'],above.get('author_id')})
+        mention(user,names,body,v,{v['uploader_id'],above.get('author_id')})
         return {'comment':shown([{**key(p,new),**item}])[0]}
     x=get(p,cid)
     check(x,'Comment unavailable',404)

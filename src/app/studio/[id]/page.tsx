@@ -74,7 +74,7 @@ function Edit({ id }: { id: string }) {
   }
 
   return <div className="form-page">
-    <Link href="/studio" className="back-link"><ArrowLeft size={17}/> My videos</Link>
+    <Link href="/studio" className="back-link"><ArrowLeft size={17}/> Creator Studio</Link>
     <div className="page-heading"><h1>Edit video</h1></div>
     <form className="upload-form" onSubmit={save}>
       <div className="form-main"><div className="form-section"><h2>Details</h2><TextFields value={details} onChange={setDetails}/>

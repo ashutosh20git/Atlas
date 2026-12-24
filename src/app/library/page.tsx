@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ChevronRight, Clock, FileVideo, History, ListVideo, Plus, ThumbsUp } from 'lucide-react';
+import { ChevronRight, Clapperboard, Clock, History, ListVideo, Plus, ThumbsUp } from 'lucide-react';
 import { useShell } from '@/components/shell-context';
 import { Avatar } from '@/components/ui';
 import { CardSkeletons, VideoCard } from '@/components/VideoCard';
@@ -25,7 +25,7 @@ function You() {
   useEffect(() => { api('/api/playlists').then(data => setLists(data.playlists)).catch(() => setLists([])); }, []);
   return <div className="catalog">
     <div className="you-head"><Avatar accountId={profile!.id} name={profile!.display_name} src={profile!.avatar_url} size={72}/><div><h1>{profile!.display_name}</h1><p>{profile!.handle && `@${profile!.handle} · `}<Link href={`/channel/${profile!.id}`} className="text-link">View channel</Link></p></div>
-      <Link href="/studio" className="pill"><FileVideo size={18}/> My videos</Link></div>
+      <Link href="/studio" className="pill"><Clapperboard size={18}/> Creator Studio</Link></div>
     <Shelf href="/history" title="History" icon={<History size={20}/>} url="/api/library/history" empty="Videos you watch appear here."/>
     <section className="shelf"><header><h2><ListVideo size={20}/> Playlists</h2><div className="button-row"><button type="button" className="pill" onClick={newPlaylist}><Plus size={17}/> New playlist</button>{!!lists?.length && <Link href="/playlists">See all <ChevronRight size={16}/></Link>}</div></header>{!lists ? <div className="skeleton line"/> : lists.length ? <PlaylistGrid playlists={lists.slice(0, 6)}/> : <p className="muted">Group videos that belong together, then play them one after another.</p>}</section>
     <Shelf href="/later" title="Watch later" icon={<Clock size={20}/>} url="/api/library/later" empty="Save videos to watch another time."/>

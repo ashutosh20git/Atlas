@@ -72,7 +72,7 @@ export function SaveDialog({ video, onClose, toast }: { video: Pick<Video, 'id' 
   </Modal>;
 }
 
-export type ShareTarget = { kind: 'video' | 'playlist'; path: string; title: string; time?: () => number };
+export type ShareTarget = { kind: 'video' | 'playlist' | 'channel'; path: string; title: string; time?: () => number };
 
 export function ShareDialog({ target, onClose }: { target: ShareTarget | null; onClose: () => void }) {
   const [at, setAt] = useState(0);
@@ -80,6 +80,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget | null; o
   const [copied, setCopied] = useState(false);
   useEffect(() => { if (target) { setAt(Math.floor(target.time?.() || 0)); setTimed(false); setCopied(false); } }, [target]);
   if (typeof window === 'undefined') return null;
+  const kind = target?.kind || 'video';
   const link = target ? `${location.origin}${target.path}${timed ? `?t=${at}` : ''}` : '';
   async function copy() {
     try { await navigator.clipboard.writeText(link); }
@@ -87,8 +88,8 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget | null; o
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
   }
-  return <Modal open={!!target} onClose={onClose} title={target?.kind === 'playlist' ? 'Share playlist' : 'Share video'}>
-    <div className="share-link"><input readOnly aria-label={target?.kind === 'playlist' ? 'Playlist link' : 'Video link'} value={link} onFocus={event => event.target.select()}/>
+  return <Modal open={!!target} onClose={onClose} title={`Share ${kind}`}>
+    <div className="share-link"><input readOnly aria-label={`${kind[0].toUpperCase()}${kind.slice(1)} link`} value={link} onFocus={event => event.target.select()}/>
       <button type="button" className={`primary-button ${copied ? 'done' : ''}`} onClick={() => void copy()}>{copied ? <Check size={17}/> : <Copy size={17}/>}<span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span></button></div>
     {at > 0 && <label className="check-row"><input type="checkbox" checked={timed} onChange={event => setTimed(event.target.checked)}/> Start at {clock(at)}</label>}
     {'share' in navigator && <button type="button" className="secondary-button full" onClick={() => void navigator.share({ title: target?.title, url: link }).catch(() => {})}><Share2 size={17}/> Share with an app</button>}
@@ -135,7 +136,7 @@ export function StaffDialog({ question, onClose }: { question: StaffQuestion | n
   </Modal>;
 }
 
-const reasons = { spam: 'Spam or misleading', harmful: 'Harmful or dangerous', rights: 'Uses someone else’s work', private: 'Shows private information', other: 'Something else' };
+export const reportReasons: Record<string, string> = { fake: 'Pretends to be someone else', spam: 'Spam or misleading', harmful: 'Harmful or dangerous', rights: 'Uses someone else’s work', private: 'Shows private information', other: 'Something else' };
 
 export function ReportDialog({ target, onClose, toast }: { target: ReportTarget | null; onClose: () => void; toast: Toaster }) {
   const [choice, setChoice] = useState('');
@@ -150,10 +151,11 @@ export function ReportDialog({ target, onClose, toast }: { target: ReportTarget 
     catch (cause) { setError(reason(cause, 'The report was not sent. Try again.')); }
     finally { setBusy(false); }
   }
-  return <Modal open={!!target} onClose={onClose} title={target?.comment ? 'Report comment' : 'Report video'}>
+  const account = !!target && 'profile' in target;
+  return <Modal open={!!target} onClose={onClose} title={account ? 'Report account' : target?.comment ? 'Report comment' : 'Report video'}>
     <form className="stack-form" onSubmit={submit}>
       <fieldset className="radio-list"><legend className="visually-hidden">Reason</legend>
-        {Object.entries(reasons).map(([key, text]) => <label key={key}><input type="radio" name="reason" value={key} checked={choice === key} onChange={() => setChoice(key)}/> {text}</label>)}
+        {Object.entries(reportReasons).filter(([key]) => account || key !== 'fake').map(([key, text]) => <label key={key}><input type="radio" name="reason" value={key} checked={choice === key} onChange={() => setChoice(key)}/> {text}</label>)}
       </fieldset>
       <label htmlFor="report-detail">Details (optional)</label>
       <textarea id="report-detail" rows={3} maxLength={500} value={detail} onChange={event => setDetail(event.target.value)}/>

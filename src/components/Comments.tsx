@@ -2,16 +2,17 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Flag, MoreVertical, Pencil, Pin, PinOff, ThumbsUp, Trash2 } from 'lucide-react';
+import { Ban, ChevronDown, Flag, MoreVertical, Pencil, Pin, PinOff, ThumbsUp, Trash2, VolumeX } from 'lucide-react';
 import { api, live, reason, send } from '@/lib/client';
 import { ago, compact, count as amount, fullDate } from '@/lib/format';
 import { Clamp, RichText } from './Description';
+import { useBarrier, type Barrier } from './identity';
 import { SignInLink, useShell } from './shell-context';
 import { Avatar, Popover } from './ui';
 
 type Comment = {
   id: string; author_id: string; author_name: string; body: string; created_at: string;
-  author_avatar?: string | null; author_gone?: boolean; likes?: number; liked?: boolean; replies?: number; pinned?: boolean; edited_at?: string; fresh?: boolean;
+  author_avatar?: string | null; author_gone?: boolean; likes?: number; liked?: boolean; replies?: number; pinned?: boolean; edited_at?: string; fresh?: boolean; named?: string[]; muted?: boolean;
 };
 
 function Writer({ placeholder, action, initial = '', autoFocus, avatar, onSend, onCancel }: {
@@ -59,6 +60,8 @@ export function Comments({ videoId, creatorId, onTime }: { videoId: string; crea
   const [replying, setReplying] = useState('');
   const [editing, setEditing] = useState('');
   const [leaving, setLeaving] = useState<string[]>([]);
+  const [shown, setShown] = useState<string[]>([]);
+  const barrier = useBarrier();
   const path = `/api/videos/${videoId}/comments`;
   // Removed comments wait here until Undo is no longer offered.
   const pending = useRef(new Map<string, { timer: number; run: (keepalive?: boolean) => void }>());
@@ -141,7 +144,14 @@ export function Comments({ videoId, creatorId, onTime }: { videoId: string; crea
     finally { setLoadingMore(false); }
   }
 
+  function bar(comment: Comment, kind: Barrier) {
+    void barrier(comment.author_id, comment.author_name, kind, now => {
+      const mark = (all?: Comment[] | null) => all?.map(item => item.author_id === comment.author_id ? { ...item, muted: !!now } : item);
+      setShown([]); setList(all => mark(all) ?? null); setThreads(all => Object.fromEntries(Object.entries(all).map(([id, replies]) => [id, mark(replies)])));
+    });
+  }
   function row(comment: Comment, parent?: string) {
+    if (comment.muted && !shown.includes(comment.id)) return <article className="comment folded" key={comment.id}><p className="muted">A comment from an account you blocked or muted. <button type="button" className="text-link" onClick={() => setShown(now => [...now, comment.id])}>Show</button></p></article>;
     const own = profile?.id === comment.author_id;
     const owner = profile?.id === creatorId;
     const canDelete = own || owner || profile?.role === 'maintainer' || profile?.staff === 'moderator' || profile?.staff === 'admin';
@@ -155,7 +165,7 @@ export function Comments({ videoId, creatorId, onTime }: { videoId: string; crea
           const result = await send(`${path}/${comment.id}`, 'PATCH', { body, parent });
           change(comment.id, parent, item => ({ ...item, body: result.comment.body, edited_at: result.comment.edited_at }));
           setEditing('');
-        }}/> : <Clamp lines={4} className="comment-body"><RichText text={comment.body} onTime={onTime}/></Clamp>}
+        }}/> : <Clamp lines={4} className="comment-body"><RichText text={comment.body} onTime={onTime} named={comment.named}/></Clamp>}
         {live && <div className="comment-tools">
           <button type="button" className={`text-button ${comment.liked ? 'on' : ''}`} aria-pressed={!!comment.liked} aria-label={`Like comment, ${comment.likes || 0} likes`} onClick={() => void like(comment, parent)}><ThumbsUp size={16} fill={comment.liked ? 'currentColor' : 'none'}/>{!!comment.likes && compact(comment.likes)}</button>
           <button type="button" className="text-button" onClick={() => { if (signedIn('Sign in to reply.')) setReplying(replying === comment.id ? '' : comment.id); }}>Reply</button>
@@ -174,6 +184,8 @@ export function Comments({ videoId, creatorId, onTime }: { videoId: string; crea
           {live && owner && !parent && item(comment.pinned ? 'Unpin' : 'Pin', comment.pinned ? <PinOff size={17}/> : <Pin size={17}/>, () => void pin(comment))}
           {live && own && item('Edit', <Pencil size={17}/>, () => setEditing(comment.id))}
           {canDelete && item('Delete', <Trash2 size={17}/>, () => remove(comment, parent))}
+          {live && !own && !comment.author_gone && !comment.muted && item(`Mute ${comment.author_name}`, <VolumeX size={17}/>, () => bar(comment, 'mute'))}
+          {live && !own && !comment.author_gone && !comment.muted && item(`Block ${comment.author_name}`, <Ban size={17}/>, () => bar(comment, 'block'))}
           {live && !own && item('Report', <Flag size={17}/>, () => report({ video: videoId, comment: comment.id, parent }))}
         </>;
       }}</Popover>}

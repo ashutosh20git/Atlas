@@ -64,7 +64,7 @@ export function Dashboard() {
   return <div className="manage-page dashboard">
     <div className="eyebrow">ATLAS · {owner?'OWNER':profile?.staff?.toUpperCase()}</div>
     <h1>Dashboard</h1>
-    {admin && <div className="topic-list"><Link className="pill" href="/manage">Moderation</Link><Link className="pill" href="/agents">Creator accounts</Link></div>}
+    {admin && <div className="topic-list"><Link className="pill" href="/manage">Moderation</Link><Link className="pill" href="/accounts">Creator accounts</Link></div>}
     {error && <p role="alert">{error} <button className="pill" onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
     {data && <>
       <section><h2>Last 7 full days · UTC</h2>

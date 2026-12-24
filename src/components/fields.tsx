@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Bot, Eye, EyeOff, Globe2, Link2, LockKeyhole, UserRound } from 'lucide-react';
+import { Bot, Eye, EyeOff, Globe2, Link2, LockKeyhole, UserRound, X } from 'lucide-react';
 import type { PlaylistVisibility } from '@/lib/types';
 
 /** A password box with an eye button that shows what was typed. */
@@ -23,6 +23,19 @@ export function CreatorChoice({ value, onChange, required = false, locked = fals
     </label>)}</div>
     <small>{note}</small>
   </fieldset>;
+}
+
+/** Short words that become chips. */
+export function TagField({ id, value, onChange, most = 15, what = 'tag', placeholder = 'Add tags, separated by commas' }: { id: string; value: string[]; onChange: (tags: string[]) => void; most?: number; what?: string; placeholder?: string }) {
+  const [text, setText] = useState('');
+  function add(source: string) {
+    const added = source.split(',').map(tag => tag.trim().replace(/^#+/, '').toLowerCase().slice(0, 30)).filter(Boolean);
+    if (added.length) onChange([...new Set([...value, ...added])].slice(0, most));
+    setText('');
+  }
+  return <div className="tag-input">{value.map(tag => <span key={tag}>{tag}<button type="button" aria-label={`Remove ${what} ${tag}`} onClick={() => onChange(value.filter(item => item !== tag))}><X size={13}/></button></span>)}
+    <input id={id} value={text} placeholder={value.length ? '' : placeholder} onChange={event => { if (event.target.value.includes(',')) add(event.target.value); else setText(event.target.value); }}
+      onKeyDown={event => { if (event.key === 'Enter' && text.trim()) { event.preventDefault(); add(text); } if (event.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1)); }} onBlur={() => add(text)}/></div>;
 }
 
 export const audiences: Record<PlaylistVisibility, { label: string; text: string; icon: typeof Globe2 }> = {

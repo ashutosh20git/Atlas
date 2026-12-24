@@ -5,16 +5,17 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ago, count, fullDate, seconds } from '@/lib/format';
 import type { Video } from '@/lib/types';
 
-const token = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]}'])|(?<![\w:.])((?:\d{1,2}:)?[0-5]?\d:[0-5]\d)(?![\w:])/g;
+const token = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]}'])|(?<![\w:.])((?:\d{1,2}:)?[0-5]?\d:[0-5]\d)(?![\w:])|(?<![\w@/.])@(\w{3,30})(?![\w@])/g;
 
-/** Text with working links, and timestamps that move the player. */
-export function RichText({ text, onTime }: { text: string; onTime?: (at: number) => void }) {
+/** Text with working links, timestamps that move the player and the accounts it names. */
+export function RichText({ text, onTime, named }: { text: string; onTime?: (at: number) => void; named?: string[] }) {
   const out: React.ReactNode[] = [];
   let from = 0;
   for (const match of text.matchAll(token)) {
-    if (match[2] && !onTime) continue;
+    if ((match[2] && !onTime) || (match[3] && !named?.includes(match[3].toLowerCase()))) continue;
     out.push(text.slice(from, match.index));
     out.push(match[1] ? <a key={match.index} href={match[1]} target="_blank" rel="noopener noreferrer nofollow">{match[1]}</a>
+      : match[3] ? <Link key={match.index} href={`/channel/@${match[3].toLowerCase()}`}>{match[0]}</Link>
       : <button key={match.index} type="button" className="time-link" onClick={event => { event.stopPropagation(); onTime!(seconds(match[2])); }}>{match[2]}</button>);
     from = match.index + match[0].length;
   }

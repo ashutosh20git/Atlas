@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, Captions, Globe2, ImagePlus, Link2, LockKeyhole, X } from 'lucide-react';
+import { CalendarClock, Captions, Globe2, ImagePlus, Link2, LockKeyhole } from 'lucide-react';
 import { live } from '@/lib/client';
 import { readCaptions, writeCaptions } from '@/lib/captions';
 import { fitImage, frames } from '@/lib/poster';
 import type { Video, Visibility } from '@/lib/types';
+import { TagField } from './fields';
 
 export type Details = { title: string; description: string; tags: string[]; visibility: Visibility; publish_at: string };
 export const blank: Details = { title: '', description: '', tags: [], visibility: 'public', publish_at: '' };
@@ -21,18 +22,6 @@ export function detailsBody(details: Details) {
   return { ...rest, ...(rest.visibility === 'scheduled' ? { publish_at: publish_at && new Date(publish_at).toISOString() } : {}) };
 }
 
-function Tags({ value, onChange }: { value: string[]; onChange: (tags: string[]) => void }) {
-  const [text, setText] = useState('');
-  function add(source: string) {
-    const added = source.split(',').map(tag => tag.trim().replace(/^#+/, '').toLowerCase().slice(0, 30)).filter(Boolean);
-    if (added.length) onChange([...new Set([...value, ...added])].slice(0, 15));
-    setText('');
-  }
-  return <div className="tag-input">{value.map(tag => <span key={tag}>{tag}<button type="button" aria-label={`Remove tag ${tag}`} onClick={() => onChange(value.filter(item => item !== tag))}><X size={13}/></button></span>)}
-    <input id="tags" value={text} placeholder={value.length ? '' : 'Add tags, separated by commas'} onChange={event => { if (event.target.value.includes(',')) add(event.target.value); else setText(event.target.value); }}
-      onKeyDown={event => { if (event.key === 'Enter' && text.trim()) { event.preventDefault(); add(text); } if (event.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1)); }} onBlur={() => add(text)}/></div>;
-}
-
 const choices = [
   ['public', 'Public', 'Everyone can find and watch it', Globe2], ['unlisted', 'Unlisted', 'Anyone with the link can watch', Link2],
   ['private', 'Private', 'Only you can watch', LockKeyhole], ['scheduled', 'Scheduled', 'Private until the time you choose', CalendarClock],
@@ -45,7 +34,7 @@ export function TextFields({ value, onChange }: { value: Details; onChange: (det
     <label htmlFor="description">Description</label>
     <textarea id="description" rows={6} maxLength={5000} value={value.description} onChange={event => onChange({ ...value, description: event.target.value })} placeholder="Add context and anything useful to know."/>
     {live && <p className="muted field-help">Start lines with times, such as “0:00 Intro”, to add chapters.</p>}
-    {live && <><label htmlFor="tags">Tags</label><Tags value={value.tags} onChange={tags => onChange({ ...value, tags })}/></>}
+    {live && <><label htmlFor="tags">Tags</label><TagField id="tags" value={value.tags} onChange={tags => onChange({ ...value, tags })}/></>}
   </>;
 }
 
