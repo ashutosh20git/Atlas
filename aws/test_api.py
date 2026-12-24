@@ -704,6 +704,21 @@ def public_previews_and_pack_assets():
         app.files.clear()
         os.chdir(here_now)
 
+@test
+def the_package_runs_on_its_own():
+    """The release uploads exactly these files. A module that is imported but not packaged would stop the site."""
+    from check import package
+    import io, subprocess, tempfile, zipfile
+    names=zipfile.ZipFile(io.BytesIO(package())).namelist()
+    assert {'index.py','core.py','index.html','app.js','app.css','atlas.svg','atlas-preview.png'}<=set(names)
+    assert not [n for n in names if n.startswith(('.','test_')) or n in ('release.py','check.py','smoke.py','import_costs.py')],names
+    with tempfile.TemporaryDirectory() as d:
+        zipfile.ZipFile(io.BytesIO(package())).extractall(d)
+        r=subprocess.run([sys.executable,'-c','import index; print(callable(index.handler))'],cwd=d,capture_output=True,text=True)
+        assert r.stdout.strip()=='True',r.stderr[-300:]
+
+wanted=sys.argv[2:]  # names of single tests, to run only those
+tests=[t for t in tests if not wanted or t.__name__ in wanted]
 failed=0
 for t in tests:
     try:

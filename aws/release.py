@@ -1,6 +1,6 @@
-import boto3, zipfile, io, secrets, hashlib, datetime, pathlib, sys
+import boto3, secrets, hashlib, datetime, pathlib, sys
 if __name__=='__main__':
-    from check import check
+    from check import check, package
     check()
 s=boto3.Session(profile_name='atlas',region_name='ap-south-1')
 if s.client('sts').get_caller_identity()['Account']!='387362989463': raise RuntimeError('Unexpected AWS account')
@@ -25,11 +25,7 @@ if __name__=='__main__':
         auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=password,Permanent=True)
         table.put_item(Item=dict(pk='user',sk=uid,id=uid,display_name='Atlas Moderator',role='maintainer',state='active',upload_terms_version=1,created_at=datetime.datetime.now(datetime.timezone.utc).isoformat()))
     print('Moderator configured',flush=True)
-    data=io.BytesIO()
-    with zipfile.ZipFile(data,'w',zipfile.ZIP_DEFLATED) as z:
-        z.write('aws/index.py','index.py')
-        for name in ['index.html','app.js','app.css','atlas.svg','atlas-preview.png']: z.write('.next/atlas/'+name,name)
     fn=s.client('lambda')
-    fn.update_function_code(FunctionName=out['Function'],ZipFile=data.getvalue(),Publish=True)
+    fn.update_function_code(FunctionName=out['Function'],ZipFile=package(),Publish=True)
     fn.get_waiter('function_updated_v2').wait(FunctionName=out['Function'])
     print('Deployed',flush=True)
