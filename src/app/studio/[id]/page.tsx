@@ -8,7 +8,7 @@ import { NotFoundMessage } from '@/components/NotFoundMessage';
 import { useShell } from '@/components/shell-context';
 import { Problem } from '@/components/ui';
 import { CaptionsPicker, detailsBody, detailsOf, KnowledgeFields, TextFields, ThumbnailPicker, VisibilityFields, type Details, type Script } from '@/components/VideoFields';
-import { Collaborators, noOrigin, originDraft, OriginFields, sameOrigin, saveOrigin, type OriginDraft } from '@/components/trust';
+import { Collaborators, noOrigin, originDraft, OriginFields, sameOrigin, saveOrigin, type OriginDraft } from '@/components/origin';
 import { Personal } from '@/components/VideoLists';
 import { api, ApiError, playLinks, putFile, reason, send, tracked } from '@/lib/client';
 import { setGuard } from '@/lib/guard';

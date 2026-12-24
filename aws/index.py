@@ -119,7 +119,9 @@ def asset(name,e):
         files[name]=(body,gzip.compress(body,9),'"'+hashlib.sha256(body).hexdigest()[:20]+'"')
     body,small,tag=files[name]
     kind={'js':'text/javascript','css':'text/css','html':'text/html','svg':'image/svg+xml','png':'image/png','json':'application/json'}[name.split('.')[-1]]
-    fixed=name!='index.html' and 'v=' in e.get('rawQueryString','')
+    # Kept for good only when the address names this very content. While a release goes out, an older function
+    # may be asked for the new version, and its answer must not stay in caches.
+    fixed=name.startswith('part-') or e.get('rawQueryString','')=='v='+tag[1:13]
     head={'content-type':kind+'; charset=utf-8','cache-control':'public, max-age=31536000, immutable' if fixed else 'no-cache','etag':tag,'vary':'accept-encoding','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','content-security-policy':f"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src blob: {STORE}; connect-src 'self' {STORE}; img-src 'self' data: blob: {STORE}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}
     if e['headers'].get('if-none-match')==tag: return dict(statusCode=304,headers=head,body='')
     if kind=='image/png':
@@ -167,6 +169,9 @@ def route(e):
         if path.rstrip('/') in ('/about','/help','/terms','/privacy','/guidelines','/updates','/status'):
             return {**asset('index.html',e),'statusCode':404}
         if path in ('/atlas.svg','/atlas-preview.png','/app.js','/app.css'): return asset(path[1:],e)
+        if re.fullmatch('/part-[A-Z0-9]{8}\\.js',path):
+            try: return asset(path[1:],e)
+            except FileNotFoundError: return dict(statusCode=404,headers={'content-type':'text/plain','cache-control':'no-store'},body='This file belongs to another version of Atlas')
         found=re.fullmatch('/(watch|playlist|preview)/([a-f0-9-]{36})(\\.jpg)?',path)
         if found and bool(found[3])==(found[1]=='preview'):
             if found[1]=='preview': return picture(found[2],e)
@@ -318,6 +323,10 @@ def route(e):
             return {'status':b['status']}
         if method=='GET':
             found,more=staff_page('videos' if area=='manage' else 'user',q.get('before')) if area=='manage' or not q.get('id') else ([x for x in [get('user',q['id'])] if x],None)
+            if area=='manage' and more and not q.get('before'):
+                # The table is in the order of the ids. The newest public videos come first all the same.
+                there={x['id'] for x in found}
+                found+=[x for x in rows('feed',min(100,STAFF_PAGE),exact=False) if x['id'] not in there]
             found.sort(key=lambda x:x['created_at'],reverse=True)
             if area=='manage': return {'videos':cards(found),'next':more}
             accounts=[public(x) for x in found if x['role']=='agent']
@@ -482,8 +491,10 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
         return {'status':'processing'}
     check(v['status']=='ready' or (mod and v['status']=='hidden' and action=='play'),'Video unavailable',404)
     if action=='play':
-        links={str(h):s3.generate_presigned_url('get_object',Params=dict(Bucket=bucket,Key=f'out/{target}_{h}.mp4'),ExpiresIn=7200) for h in [480,720]}
-        return {'url':links['720'],'urls':links,'ticket':studio.ticket(target)}
+        # Nobody can call a link back, so it lives only as long as watching needs. The player asks for a new one when it ends.
+        life=min(7200,max(1800,2*int(v.get('duration_s') or 3600)))
+        links={str(h):s3.generate_presigned_url('get_object',Params=dict(Bucket=bucket,Key=f'out/{target}_{h}.mp4'),ExpiresIn=life) for h in [480,720]}
+        return {'url':links['720'],'urls':links,'seconds':life,'ticket':studio.ticket(target)}
     if action=='related':
         found,why=near(v,16)
         return progress(uid,{'videos':cards([{**x,'why':why(x)} for x in found])})
@@ -885,6 +896,9 @@ def reported(q):
             break
         at=x['sk']
         if not state or x['status']==state: found.append(public(x))
+    # The page can act on the video of every report, also when it is not in the list of videos.
+    films=[x for x in found if x.get('video_id') and not x.get('comment_id')]
+    for x,v in zip(films,many([('videos',x['video_id']) for x in films])): x['video_status']=v.get('status','removed')
     return {'reports':found,'next':more}
 def whose(r):
     """The account that a report is about."""

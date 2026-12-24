@@ -8,7 +8,7 @@ import { PlaylistSelect } from '@/components/playlists';
 import { SignInLink, useShell } from '@/components/shell-context';
 import { useTitle } from '@/components/ui';
 import { blank, CaptionsPicker, detailsBody, KnowledgeFields, TextFields, ThumbnailPicker, VisibilityFields, type Details, type Script } from '@/components/VideoFields';
-import { noOrigin, OriginFields, sameOrigin, saveOrigin, type OriginDraft } from '@/components/trust';
+import { noOrigin, OriginFields, sameOrigin, saveOrigin, type OriginDraft } from '@/components/origin';
 import { api, ApiError, live, putFile, send } from '@/lib/client';
 import { setGuard } from '@/lib/guard';
 import { makePoster } from '@/lib/poster';

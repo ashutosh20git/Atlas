@@ -940,7 +940,7 @@
         "operationId": "getPlayback",
         "tags": ["Videos"],
         "summary": "Links to the video files",
-        "description": "The links work for two hours for anyone who has them. Counted apart from the views of people.",
+        "description": "The links work for anyone who has them: for twice the length of the video, at least 30 minutes and at most two hours. Counted apart from the views of people.",
         "security": [{"key": []}],
         "parameters": [{"$ref": "#/components/parameters/video"}],
         "responses": {

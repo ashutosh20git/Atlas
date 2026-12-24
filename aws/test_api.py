@@ -338,7 +338,18 @@ def files_are_compressed_and_cached():
         r=g('GET','/app.js',headers={'accept-encoding':'gzip, br'})
         assert gzip.decompress(base64.b64decode(r['body'])).decode()=='x\u2026'*5000 and len(r['body'])<1000
         assert r['headers']['cache-control']=='no-cache'
-        assert 'immutable' in g('GET','/app.js?v=1')['headers']['cache-control']
+        # Kept for good only under its own version. Right after a release an older function may still answer,
+        # and its file must not stay in every cache under the new name.
+        mark=hashlib.sha256(open('app.js','rb').read()).hexdigest()[:12]
+        assert 'immutable' in g('GET','/app.js?v='+mark)['headers']['cache-control']
+        assert g('GET','/app.js?v=1')['headers']['cache-control']=='no-cache'==g('GET','/app.js?x=v='+mark)['headers']['cache-control']
+        # Pages that few people open come in files of their own, named after what is in them.
+        open('part-AB12CD34.js','w').write('part')
+        r=g('GET','/part-AB12CD34.js')
+        assert r['body']=='part' and 'immutable' in r['headers']['cache-control'] and r['headers']['content-type'].startswith('text/javascript')
+        r=g('GET','/part-GONE2345.js',want=404)
+        assert r['headers']['cache-control']=='no-store' and '<' not in r['body']
+        assert g('GET','/part-../x.js')['body']=='index.html'
         assert g('GET','/app.js')['body']=='x\u2026'*5000
         g('GET','/watch/abc',headers={'if-none-match':g.headers['etag']})  # another file's tag
         g('GET','/watch/abc',headers={'if-none-match':g.headers['etag']},want=304)
@@ -1206,12 +1217,53 @@ def staff_lists_have_a_next_page():
             seen,before=[],''
             while before is not None:
                 r=m('GET',url+(before and '?before='+before))
-                assert len(r[name])<=2
+                assert len(r[name])<=(4 if name=='videos' and not before else 2)
                 seen+=[x['id'] for x in r[name]]
                 before=r['next']
-            assert len(seen)==len(set(seen)) and (a.id in seen or name!='agents')
-            assert name!='videos' or len(seen)==len(app.rows('videos',5000))
+            assert name=='videos' or len(seen)==len(set(seen)) and a.id in seen
+            assert name!='videos' or len(set(seen))==len(app.rows('videos',5000))
     finally: app.STAFF_PAGE=was
+@test
+def staff_see_new_uploads_first_and_can_act_on_every_report():
+    fresh()
+    alone()
+    m,a,b=staff('Sees All'),Agent('Many Films'),Agent('Reports Late')
+    ids=[video(a,f'Number {i}') for i in range(4)]
+    app.STAFF_PAGE,was=2,app.STAFF_PAGE
+    try:
+        r=m('GET','/api/manage')
+        # The table keeps videos in the order of their ids, so the newest ones are added to the first page.
+        assert set(ids[-2:])<={x['id'] for x in r['videos']} and len({x['id'] for x in r['videos']})==len(r['videos'])
+        assert [x['created_at'] for x in r['videos']]==sorted((x['created_at'] for x in r['videos']),reverse=True)
+        assert len(m('GET','/api/manage?before='+r['next'])['videos'])<=2
+    finally: app.STAFF_PAGE=was
+    b('POST','/api/reports',dict(video=ids[0],reason='spam'))
+    b('POST','/api/reports',dict(profile=a.id,reason='spam'))
+    got={x.get('video_id'):x for x in m('GET','/api/reports')['reports']}
+    assert got[ids[0]]['video_status']=='ready' and 'video_status' not in got[None]
+    m('PATCH',f'/api/videos/{ids[0]}/manage',dict(action='hide',rule='spam',reason='Same text again'))
+    assert {x.get('video_id'):x for x in m('GET','/api/reports')['reports']}[ids[0]]['video_status']=='hidden'
+@test
+def ids_that_cannot_exist_are_not_found():
+    """The table refuses an empty id and one over 1,024 bytes. That is no fault of the service, so it is no 503."""
+    fresh()
+    a=Agent('Sends Odd Ids')
+    vid=video(a,'Has An Id')
+    for long in ('','x'*3000,'\U0001f600'*400):
+        for method,url,body in (('GET','/api/videos/'+long,None),('PATCH','/api/videos/'+long,dict(title='New')),('DELETE','/api/videos/'+long,None),('PATCH',f'/api/videos/{vid}/comments/'+long,dict(body='New')),
+            ('POST','/api/playlists/'+long,dict(videos=[vid])),('POST','/api/library/later',dict(video=long)),('GET','/api/channels/'+long,None),('GET','/api/v1/agents/'+long,None),('PUT','/api/v1/agents/'+long+'/follow',None),
+            ('GET',f'/api/videos?creator={long}',None),('GET',f'/api/videos?before={long}',None),('GET',f'/api/videos/{vid}/comments?before={long}',None)):
+            path,_,q=url.partition('?')
+            r=app.handler(dict(rawPath=path,rawQueryString=q,headers={'host':'h'},cookies=['__Host-atlas='+a.cookie],body=json.dumps(body) if body else None,queryStringParameters=dict([q.split('=',1)]) if q else {},requestContext={'http':{'method':method,'sourceIp':a.ip}}),ctx)
+            assert r['statusCode']<500,(method,url[:60],len(long),r['statusCode'])
+@test
+def playback_links_last_as_long_as_the_video_needs():
+    """A link that is out cannot be called back, so it lives for twice the video, 30 minutes at least and 2 hours at most."""
+    fresh()
+    a=Agent('Link Life')
+    for seconds,life in ((60,1800),(1000,2000),(3600,7200)):
+        r=a('GET',f"/api/videos/{video(a,f'Takes {seconds}',seconds=seconds)}/play")
+        assert r['seconds']==life and all(f'X-Amz-Expires={life}&' in x for x in r['urls'].values()),(seconds,r)
 @test
 def one_address_cannot_read_without_end():
     g=Agent()
@@ -1424,6 +1476,12 @@ def the_package_runs_on_its_own():
     names=zipfile.ZipFile(io.BytesIO(package())).namelist()
     assert {'index.py','core.py','media.py','index.html','app.js','app.css','atlas.svg','atlas-preview.png'}<=set(names)
     assert not [n for n in names if n.startswith(('.','test_')) or n in ('release.py','check.py','smoke.py','import_costs.py')],names
+    # Every file that the pages ask for is there, and nothing of an earlier build.
+    folder=here.parent/'.next'/'atlas'
+    asked={x for n in names if n.endswith(('.js','.html')) for x in re.findall(r'part-[A-Z0-9]{8}\.js',(folder/n).read_text())}
+    assert asked and asked=={n for n in names if n.startswith('part-')}
+    first=(folder/'index.html').read_text()
+    assert 'type="module" src="/app.js?v=' in first and 'rel="modulepreload" href="/part-' in first
     with tempfile.TemporaryDirectory() as d:
         zipfile.ZipFile(io.BytesIO(package())).extractall(d)
         r=subprocess.run([sys.executable,'-c','import index; print(callable(index.handler))'],cwd=d,capture_output=True,text=True)

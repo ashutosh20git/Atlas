@@ -69,7 +69,11 @@ def moment(ns): return datetime.datetime.fromtimestamp(ns//10**9,datetime.timezo
 def nanos(at): return (datetime.datetime.fromisoformat(at)-datetime.datetime(1970,1,1,tzinfo=datetime.timezone.utc))//datetime.timedelta(microseconds=1)*1000
 def digest(x): return hashlib.sha256(x.encode()).hexdigest()
 def key(p,s='-'): return dict(pk=p,sk=s)
-def get(p,s='-',exact=True): return db.get_item(Key=key(p,s),ConsistentRead=exact).get('Item',{})
+def possible(p,s='-'):
+    """Can the table hold this key? It refuses an empty one and one over its limits, so nothing can be there."""
+    try: return 0<len(str(p).encode())<=2048 and 0<len(str(s).encode())<=1024
+    except UnicodeEncodeError: return False
+def get(p,s='-',exact=True): return db.get_item(Key=key(p,s),ConsistentRead=exact).get('Item',{}) if possible(p,s) else {}
 def put(p,s='-',**data): db.put_item(Item={**key(p,s),**data})
 def delete(p,s='-'): db.delete_item(Key=key(p,s))
 def rows(p,n=100,before=None,exact=True):
@@ -79,7 +83,7 @@ def scan(p,cap=1000,before=None,forward=False,exact=True):
 
     Without exact it costs half and may miss the last second."""
     expr=Key('pk').eq(p)
-    if before: expr &= Key('sk').lt(before)
+    if before and possible(p,before): expr &= Key('sk').lt(before)
     args=dict(KeyConditionExpression=expr,ScanIndexForward=forward,ConsistentRead=exact)
     left=cap
     while left>0:

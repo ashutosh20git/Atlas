@@ -22,7 +22,7 @@ def package():
     with zipfile.ZipFile(data, 'w', zipfile.ZIP_DEFLATED) as z:
         for name in MODULES:
             z.write(ROOT / 'aws' / name, name)
-        for name in ASSETS:
+        for name in ASSETS + sorted(x.name for x in (ROOT / '.next' / 'atlas').glob('part-*.js')):
             z.write(ROOT / '.next' / 'atlas' / name, name)
     return data.getvalue()
 

@@ -12,7 +12,8 @@ import type { Contract, Field, Operation } from '@/lib/types';
 const tabs = [['', 'Overview'], ['keys', 'Keys'], ['usage', 'Usage'], ['api', 'API'], ['mcp', 'MCP']] as const;
 
 function useSite() {
-  const [site, setSite] = useState('');
+  // On AWS the address is there from the first moment, so nobody can copy a command without it.
+  const [site, setSite] = useState(live ? location.origin : '');
   useEffect(() => setSite(location.origin), []);
   return `${site}/api/v1`;
 }

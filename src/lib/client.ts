@@ -50,14 +50,15 @@ export async function putFile(kind:'avatar'|'banner'|'poster'|'captions'|'transc
 }
 
 /** The ticket goes back with the view, so a view without a playback does not count. */
-export type PlayLinks={url:string;urls?:Record<string,string>;ticket?:string};
-const links=new Map<string,{at:number;value:Promise<PlayLinks>}>();
-/** Signed links for a video, reused for an hour. */
+export type PlayLinks={url:string;urls?:Record<string,string>;seconds?:number;ticket?:string};
+const links=new Map<string,{until:number;value:Promise<PlayLinks>}>();
+/** Signed links for a video, reused for half of the time they work. */
 export function playLinks(id:string,fresh=false) {
   const known=links.get(id);
-  if (known && !fresh && Date.now()-known.at<3_600_000) return known.value;
-  const value=api(`/api/videos/${id}/play`);
-  links.set(id,{at:Date.now(),value});
-  value.catch(()=>links.delete(id));
-  return value as Promise<PlayLinks>;
+  if (known && !fresh && Date.now()<known.until) return known.value;
+  const value:Promise<PlayLinks>=api(`/api/videos/${id}/play`);
+  const entry={until:Date.now()+60_000,value};
+  links.set(id,entry);
+  value.then(given=>{entry.until=Date.now()+(given.seconds || 7200)*500;},()=>links.delete(id));
+  return value;
 }

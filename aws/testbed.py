@@ -1,5 +1,5 @@
 """Simulated AWS and helpers for the tests in test_api.py and test_v1.py. Nothing here reaches a real account."""
-import os, sys, json, types, importlib.util, pathlib, datetime, re, gzip, base64, itertools
+import hashlib, os, sys, json, types, importlib.util, pathlib, datetime, re, gzip, base64, itertools
 os.environ.update(AWS_ACCESS_KEY_ID='x',AWS_SECRET_ACCESS_KEY='x',AWS_REGION='ap-south-1',AWS_DEFAULT_REGION='ap-south-1',TABLE='t',MEDIA='media',ENCODER='arn:x')
 here=pathlib.Path(__file__).parent
 from moto import mock_aws

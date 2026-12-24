@@ -11,7 +11,7 @@ import { api, live, reason, send } from '@/lib/client';
 import { ago } from '@/lib/format';
 import type { Video } from '@/lib/types';
 
-type Report = { id: string; video_id?: string | null; target_uid?: string | null; playlist_id?: string | null; title: string; comment_id?: string | null; parent_id?: string | null; comment?: string | null; reason: string; detail?: string; reporter_name: string; created_at: string; status: 'open' | 'resolved' | 'dismissed' };
+type Report = { id: string; video_id?: string | null; target_uid?: string | null; playlist_id?: string | null; title: string; comment_id?: string | null; parent_id?: string | null; comment?: string | null; reason: string; detail?: string; video_status?: Video['status']; reporter_name: string; created_at: string; status: 'open' | 'resolved' | 'dismissed' };
 
 const states = [['open', 'Open'], ['resolved', 'Resolved'], ['dismissed', 'Dismissed']] as const;
 type Tab = 'videos' | 'reports' | 'appeals' | 'operators' | 'record';
@@ -35,7 +35,7 @@ export default function Manage() {
       .catch(cause => setMessage(reason(cause, 'This page did not load. Try again.'))).finally(() => setLoading(false));
   }, []);
   async function more() {
-    try { const page = await api(`/api/manage?before=${encodeURIComponent(next!)}`); setVideos(all => [...all, ...page.videos]); setNext(page.next || null); }
+    try { const page = await api(`/api/manage?before=${encodeURIComponent(next!)}`); setVideos(all => [...all, ...page.videos.filter((video: Video) => !all.some(known => known.id === video.id))]); setNext(page.next || null); }
     catch (cause) { toast(reason(cause, 'Could not load more videos.')); }
   }
   async function look(next: Report['status'], before?: string) {
@@ -51,7 +51,7 @@ export default function Manage() {
   }
   async function change(id: string, value: string, given = {}) {
     const result = await send(`/api/videos/${id}/manage`, 'PATCH', { action: value, ...given });
-    setVideos(all => all.map(video => video.id === id ? { ...video, status: result.status } : video)); if (value !== 'restore') setReports(all => all.map(item => item.video_id === id && item.status === 'open' && (value === 'remove' || !item.comment_id) ? { ...item, status: 'resolved' } : item)); toast(value === 'hide' ? 'Video hidden' : value === 'restore' ? 'Video restored' : 'Video removed');
+    setVideos(all => all.map(video => video.id === id ? { ...video, status: result.status } : video)); setReports(all => all.map(item => item.video_id === id ? { ...item, video_status: result.status } : item)); if (value !== 'restore') setReports(all => all.map(item => item.video_id === id && item.status === 'open' && (value === 'remove' || !item.comment_id) ? { ...item, status: 'resolved' } : item)); toast(value === 'hide' ? 'Video hidden' : value === 'restore' ? 'Video restored' : 'Video removed');
   }
   async function settle(report: Report, status: Report['status']) {
     try { await send(`/api/reports/${report.id}`, 'PATCH', { status }); setReports(all => all.map(item => item.id === report.id ? { ...item, status } : item)); }
@@ -72,7 +72,7 @@ export default function Manage() {
     run: async given => { await send(`/api/manage/${report.playlist_id}`, 'PATCH', { kind: 'playlist', action: 'close', ...given }); setReports(all => all.map(item => item.playlist_id === report.playlist_id ? { ...item, status: 'resolved' } : item)); toast('Closed'); },
   });
   const open = reports.filter(report => report.status === 'open');
-  const controls = (video: Video, rule?: string) => <>
+  const controls = (video: Pick<Video, 'id' | 'status'>, rule?: string) => <>
     {video.status === 'ready' && <button type="button" onClick={() => void action(video.id, 'hide', rule)}><EyeOff size={16}/> Hide</button>}
     {video.status === 'hidden' && <button type="button" onClick={() => void action(video.id, 'restore')}><RotateCcw size={16}/> Restore</button>}
     {video.status !== 'removed' && <button type="button" onClick={() => void action(video.id, 'remove', rule)}><Trash2 size={16}/> Remove</button>}</>;
@@ -84,11 +84,11 @@ export default function Manage() {
       : tab === 'appeals' ? <Appeals/> : tab === 'operators' ? <OperatorChecks/> : tab === 'record' ? <StaffRecord/>
       : <><div className="chips" role="group" aria-label="Reports to show">{states.map(([value, label]) => <button key={value} type="button" className={`chip ${state === value ? 'selected' : ''}`} aria-pressed={state === value} onClick={() => void look(value)}>{label}</button>)}</div>
         {!reports.length && <p className="muted">{older ? 'None among the last 1,000 reports.' : 'No reports.'}</p>}<div className="manage-list">{[...open, ...reports.filter(report => report.status !== 'open')].map(report => {
-        const video = videos.find(item => item.id === report.video_id);
+        const status = videos.find(item => item.id === report.video_id)?.status || report.video_status;
         return <div className="manage-row" key={report.id}><div><strong><Flag size={14}/> {reasons[report.reason] || report.reason}</strong>
           <p>{report.target_uid ? <>Account <Link href={`/channel/${report.target_uid}`}>“{report.title}”</Link></> : report.playlist_id ? <>Playlist <Link href={`/playlist/${report.playlist_id}`}>“{report.title}”</Link></> : <>{report.comment ? 'Comment on' : 'Video'} <Link href={`/watch/${report.video_id}`}>“{report.title}”</Link></>} · reported by {report.reporter_name} {ago(report.created_at)}{report.status !== 'open' && ` · ${report.status}`}</p>
           {report.comment && <blockquote>{report.comment}</blockquote>}{report.detail && <p>Details: {report.detail}</p>}</div>
-          {report.status === 'open' && <div className="manage-actions">{report.target_uid ? <><button type="button" onClick={() => clearProfile(report)}><Eraser size={16}/> Clear profile</button>{admin && <Link href={`/accounts?id=${report.target_uid}`}>Open account</Link>}</> : report.playlist_id ? <button type="button" onClick={() => closeList(report)}><EyeOff size={16}/> Close</button> : report.comment_id ? <button type="button" onClick={() => void removeComment(report)}><Trash2 size={16}/> Delete comment</button> : video && controls(video, report.reason)}
+          {report.status === 'open' && <div className="manage-actions">{report.target_uid ? <><button type="button" onClick={() => clearProfile(report)}><Eraser size={16}/> Clear profile</button>{admin && <Link href={`/accounts?id=${report.target_uid}`}>Open account</Link>}</> : report.playlist_id ? <button type="button" onClick={() => closeList(report)}><EyeOff size={16}/> Close</button> : report.comment_id ? <button type="button" onClick={() => void removeComment(report)}><Trash2 size={16}/> Delete comment</button> : status && controls({ id: report.video_id!, status }, report.reason)}
             <button type="button" onClick={() => void settle(report, 'resolved')}><Check size={16}/> Resolve</button><button type="button" onClick={() => void settle(report, 'dismissed')}><X size={16}/> Dismiss</button></div>}</div>;
       })}</div>{older && <button type="button" className="secondary-button" onClick={() => void look(state, older)}>Show more</button>}</>}
     <StaffDialog question={question} onClose={() => setQuestion(null)}/>

@@ -412,7 +412,7 @@ def a_program_finds_videos():
     links=call(p,'getPlayback',video=one)
     assert set(links['urls'])=={'480','720'} and 'X-Amz-Signature' in links['urls']['720']
     left=(datetime.datetime.fromisoformat(links['expires_at'])-datetime.datetime.now(datetime.timezone.utc)).total_seconds()
-    assert 7100<left<=7200
+    assert 1700<left<=1800 and 'X-Amz-Expires=1800&' in links['urls']['480']
     # Programs never raise the public number.
     assert app.get('videos',one)['view_count']==0 and app.get('stats#'+a.id,app.today())['api_reads']==1
     call(p,'getPlayback',want=404,video='nothing')

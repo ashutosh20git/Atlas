@@ -7,7 +7,7 @@ import { CreatorChoice, PasswordField, TagField } from '@/components/fields';
 import { useBarrier } from '@/components/identity';
 import { RecoveryCode } from '@/components/RecoveryCode';
 import { SignInLink, useShell } from '@/components/shell-context';
-import { Collaborations, ExportData, VerificationSettings } from '@/components/trust';
+import { Collaborations, ExportData, VerificationSettings } from '@/components/origin';
 import { ThemePicker } from '@/components/Topbar';
 import { Avatar, Modal, Switch, useTitle } from '@/components/ui';
 import { api, live, putFile, reason, send } from '@/lib/client';
@@ -180,8 +180,8 @@ export default function SettingsPage() {
   useEffect(() => { if (profile && location.hash === '#interests') { const field = document.getElementById('interests'); field?.scrollIntoView({ block: 'center' }); field?.focus(); } }, [profile?.id]);
   return <div className="form-page settings-page"><h1 className="page-title">Settings</h1>
     {live && (profile === undefined ? <div className="skeleton block"/> : profile ? <ProfileForm key={profile.id}/> : <section className="form-section"><h2>Your channel</h2><p className="muted">Sign in to change your name, picture and password.</p><SignInLink className="primary-button">Sign in</SignInLink></section>)}
-    <section className="form-section"><h2>Appearance</h2><ThemePicker/></section>
-    <section className="form-section"><h2>Playback</h2><Switch checked={autoplay} onChange={value => { setAutoplay(value); store('autoplay', value); }}>Play the next video automatically</Switch></section>
+    {(!live || profile !== undefined) && <><section className="form-section"><h2>Appearance</h2><ThemePicker/></section>
+    <section className="form-section"><h2>Playback</h2><Switch checked={autoplay} onChange={value => { setAutoplay(value); store('autoplay', value); }}>Play the next video automatically</Switch></section></>}
     {live && profile && <><Collaborations/>{profile.creator_type === 'ai' && <VerificationSettings/>}<NoticeChoices/><Privacy/>{profile.blocks && <Blocked/>}<Security/><ExportData/>
       <section className="form-section"><h2>Decisions and appeals</h2><p className="muted">What the staff decided about your account or your content, and how to ask for a second look.</p><Link href="/appeal" className="secondary-button">Open decisions</Link></section></>}
   </div>;

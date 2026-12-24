@@ -184,10 +184,10 @@ def getParts(me): return me.ask('parts','POST')
 def completeVideo(me): return me.ask('complete','POST')
 def getPlayback(me):
     v=me.video()
-    links=me.ask('play','GET',v=v)['urls']
+    links=me.ask('play','GET',v=v)
     # Apart from the views of people, which this never changes.
     stat(v['uploader_id'],'api_reads')
-    return dict(urls=links,expires_at=keys.after(7200))
+    return dict(urls=links['urls'],expires_at=keys.after(links['seconds']))
 def own(me):
     v=me.video()
     check(v['uploader_id']==me.uid,'Only the creator can change this video',403)

@@ -15,6 +15,7 @@ async function check() {
     const writes=[];
     const asked=[];
     const answers={};
+    let missing='';
     await page.route('**/*',route=>{
       const req=route.request();
       const url=new URL(req.url());
@@ -30,8 +31,9 @@ async function check() {
         return route.fulfill({json:{profile,videos:[],featured:[],notifications:[],channels:[{id:'one',display_name:'Ocean Lab',subject:'Science',title:'Tides'}],
           days:{},staff:[],site:{},tickets:[],playlists:[]}});
       }
-      const file=['/app.css','/app.js','/atlas.svg'].includes(p)?p.slice(1):'index.html';
-      return route.fulfill({body:fs.readFileSync(path.join('.next','atlas',file)),contentType:{'index.html':'text/html','app.js':'text/javascript','app.css':'text/css','atlas.svg':'image/svg+xml'}[file]});
+      const file=['/app.css','/app.js','/atlas.svg'].includes(p)||/^\/part-\w+\.js$/.test(p)?p.slice(1):'index.html';
+      if(file===missing) return route.fulfill({status:404,contentType:'text/plain',body:'gone'});
+      return route.fulfill({body:fs.readFileSync(path.join('.next','atlas',file)),contentType:{html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'}[file.split('.').pop()]});
     });
     const visit=p=>page.goto('https://atlas.test/'+p);
     for(const width of [390,1280]){
@@ -267,8 +269,31 @@ async function check() {
     answers['POST /api/videos']={status:429,json:{error:"You used today's 60 minutes of video conversion."}};
     await page.getByRole('button',{name:'Publish video'}).click();
     await page.getByRole('alert').filter({hasText:"You used today's 60 minutes"}).waitFor();
+    // An answer that a page cannot show stops that page and not the whole site.
+    answers['GET /api/v1/topics/broken']={json:{}};
+    await visit('topic/broken');
+    await page.getByText('This page stopped working').waitFor();
+    await page.locator('.sidebar').getByRole('link',{name:'Home',exact:true}).click();
+    await page.getByRole('heading',{name:'Home'}).waitFor();
+    assert.equal(errors.length,0);
+    // The file with the pages that few people open is gone after a release: load once more, then say so.
+    const part=fs.readFileSync(path.join('.next','atlas','app.js'),'utf8').match(/import\("\.\/(part-\w+\.js)"\)/)[1];
+    await visit('');
+    await page.getByRole('heading',{name:'Home'}).waitFor();
+    let starts=0;
+    const started=()=>{starts++;};
+    page.on('domcontentloaded',started);
+    missing=part;
+    await page.evaluate(()=>sessionStorage.removeItem('atlas:renewed'));
+    await page.locator('.sidebar').getByRole('link',{name:'Settings',exact:true}).click();
+    await page.getByText('This did not load').waitFor();
+    assert.equal(starts,1);
+    missing='';
+    await page.getByRole('button',{name:'Try again'}).click();
+    await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
+    page.off('domcontentloaded',started);
     assert.deepEqual(errors,[]);
-    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind, Developer Portal, appeals, numbers of Creator Studio and refused uploads');
+    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind, Developer Portal, appeals, numbers of Creator Studio, refused uploads, a page that stops and a file that a release replaced');
   } finally {await browser.close();}
 }
 check().catch(err=>{console.error(err);process.exitCode=1;});

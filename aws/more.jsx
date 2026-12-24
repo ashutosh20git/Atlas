@@ -1,0 +1,11 @@
+// Pages that most visitors never open. The browser loads them together, the first time one of them is needed.
+export {default as upload} from '@/app/upload/page'
+export {default as studio} from '@/app/studio/page'
+export {default as edit} from '@/app/studio/[id]/page'
+export {default as settings} from '@/app/settings/page'
+export {default as developers} from '@/app/developers/page'
+export {default as accounts} from '@/app/accounts/page'
+export {default as appeal} from '@/app/appeal/page'
+export {default as manage} from '@/app/manage/page'
+export {WelcomeFlow as welcome} from '@/components/WelcomeFlow'
+export {Dashboard as dashboard} from '@/components/Dashboard'
