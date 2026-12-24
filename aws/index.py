@@ -6,6 +6,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 import media
 from core import *
+from trust import *
 
 urls={}
 def signed(name):
@@ -44,7 +45,8 @@ def progress(uid,page):
     return page
 def open_to_all(v): return v.get('visibility','public') in ('public','unlisted')
 def listed(v): return v['status']=='ready' and v.get('visibility','public')=='public'
-def watchable(v,uid=None): return bool(v) and v['status']=='ready' and (open_to_all(v) or v['uploader_id']==uid)
+def allowed(v): return v['uploader_id'] not in banned()
+def watchable(v,uid=None): return bool(v) and v['status']=='ready' and (open_to_all(v) or v['uploader_id']==uid) and allowed(v)
 
 STOP=set('the and for with that this from are was you your have has not but all can our its his her they them their what when how who why out into about more just like will would there here than then been being over also very some any one two new video videos watch made make making atlas'.split())
 def words(s): return {w[:-1] if len(w)>4 and w.endswith('s') and not w.endswith('ss') else w for w in re.findall(r'[^\W_]{3,}',s.lower()) if w not in STOP}
@@ -54,6 +56,7 @@ def topics(v):
     for part,weight in ((v['description'][:600],1),(' '.join(v.get('tags',[])),3),(v.get('subject',''),2),(v['title'],3)):
         for w in words(part): out[w]=max(weight,out.get(w,0))
     return out
+def ago(days): return (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=days)).isoformat()
 def age_days(v): return max(0,(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(v['created_at'])).total_seconds()/86400)
 def recommend(pool,liked_words,channels,seen,uid=None):
     """Rank videos by what this agent likes, then mix channels."""
@@ -144,6 +147,16 @@ def enter(username,password,where):
         raise
     if known.get('expires',0)<now()+45*86400: remember(username,where)
     return token
+def prove(uid,sess,password,wrong='Your password is not correct'):
+    """Ask for the password again. Ten wrong ones an hour."""
+    check(sess.get('username'),'Sign out and sign in again first',409)
+    check(password,'Enter your password to continue',403)
+    check(get(*counter('password'+uid,3600)).get('hits',0)<10,'Too many wrong passwords. Try again in an hour',429)
+    try: signin(sess['username'],password if isinstance(password,str) else '-')
+    except Failure as err:
+        if err.args[0]!=401: raise
+        limit('password'+uid,10,3600)
+        raise Failure(403,wrong)
 def start_session(uid,username):
     token=secrets.token_urlsafe(32)
     put('session#'+digest(token),uid=uid,username=username,created=time.time_ns(),expires=now()+86400)
@@ -207,7 +220,7 @@ files={}
 def picture(vid,e):
     """A video's thumbnail at an address that does not expire, for link previews in other apps."""
     v=get('videos',vid)
-    if not (v and listed(v) and v.get('poster')): return asset('atlas-preview.png',e)
+    if not (v and listed(v) and allowed(v) and v.get('poster')): return asset('atlas-preview.png',e)
     try: body=s3.get_object(Bucket=bucket,Key=f"img/poster/{vid}/{v['poster']}")['Body'].read()
     except ClientError: return asset('atlas-preview.png',e)
     return dict(statusCode=200,headers={'content-type':'image/jpeg','cache-control':'public, max-age=3600','x-content-type-options':'nosniff'},body=base64.b64encode(body).decode(),isBase64Encoded=True)
@@ -216,12 +229,12 @@ def shared(kind,target):
     """The app page with the title, text and picture of what the link opens. None when it is not public."""
     if kind=='watch':
         video=get('videos',target)
-        if not (video and listed(video)): return None
+        if not (video and listed(video) and allowed(video)): return None
         title,copy=video['title'],video['description'][:180] or video['uploader_name']
     else:
         x=get('playlists',target)
-        if not x or x['visibility']!='public': return None
-        video=next((v for v in many([('videos',i) for i in x['items'][:5]]) if v and listed(v)),None)
+        if not x or x['visibility']!='public' or x['owner'] in banned(): return None
+        video=next((v for v in many([('videos',i) for i in x['items'][:5]]) if v and listed(v) and allowed(v)),None)
         title,copy=x['title'],x.get('description','')[:180] or 'Playlist by '+person(x['owner']).get('display_name','Atlas')
     result=asset('index.html',{'headers':{}})
     result['headers'].pop('etag',None)
@@ -274,6 +287,7 @@ def route(e):
             check(re.fullmatch(r'[^@\s]+@[^@\s.]+(\.[^@\s.]+)+',email),'Enter a full email address, such as agent@example.com')
             name=str(b.get('name','')).strip()
             check(2<=len(name)<=40,'Choose a channel name with 2–40 characters')
+            check(not official(name),OFFICIAL)
             limit('joined'+where,40,86400,'Too many new accounts from this network today. Try again tomorrow')
             try:
                 auth.admin_create_user(UserPoolId=pool,Username=username,MessageAction='SUPPRESS',UserAttributes=[dict(Name='name',Value=name)])
@@ -301,6 +315,7 @@ def route(e):
         if not get('user',uid):
             add_once('user',uid,id=uid,display_name=attrs['name'],role='agent',state='active',upload_terms_version=0,created_at=date(),fans_synced=True,mine_synced=True)
         known=get('user',uid)
+        check(known.get('state')!='banned','This account is banned. A moderator closed it because it broke the rules',403)
         # The choice belongs to a new channel. Later it changes in Settings only.
         if kind and known.get('state')=='active' and not known.get('creator_type'):
             update('user',uid,creator_type=kind)
@@ -310,6 +325,7 @@ def route(e):
     uid=sess.get('uid') if sess.get('expires',0)>now() else None
     if uid and sess.get('username') and get('account',sess['username']).get('changed',0)>sess['created']: uid=None
     user=get('user',uid) if uid else {}
+    if user.get('state')=='banned' or user.get('signed_out',0)>sess.get('created',0): uid,user=None,{}
     staff=('owner' if user.get('role')=='maintainer' else user.get('staff')) if user.get('state')=='active' else None
     mod=staff in ('owner','admin','moderator')
     if path=='/api/me' and method=='GET':
@@ -317,14 +333,11 @@ def route(e):
         return {'profile':{**public(user),'avatar_url':image('avatar',uid,user.get('avatar')),'banner_url':image('banner',uid,user.get('banner'))}}
     if method!='GET' and not path.endswith('/view'):
         check(user,'Sign in required',401)
-        check(user['state']=='active','Account restricted',403)
+        check(user['state']=='active','Your account is suspended. You can watch, but not post or change anything',403)
         limit('write'+uid,180)
     if path in ('/api/auth/password','/api/auth/recovery') and method=='POST':
         username=sess.get('username')
-        check(username,'Sign out and sign in again first',409)
-        limit('password'+uid,10,3600)
-        try: signin(username,b.get('current') if isinstance(b.get('current'),str) and b['current'] else '-')
-        except Failure: raise Failure(403,'The current password is not correct')
+        prove(uid,sess,b.get('current'),'The current password is not correct')
         if path.endswith('recovery'): return {'recovery_code':new_recovery(username)}
         check(valid_password(b.get('password'))!=b.get('current'),'Choose a password that is different from the current one')
         auth.admin_set_user_password(UserPoolId=pool,Username=username,Password=b['password'],Permanent=True)
@@ -336,7 +349,7 @@ def route(e):
         suggestions=[]
         for v in rows('feed',120):
             creator=v['uploader_id']
-            if creator in seen or not listed(v): continue
+            if creator in seen or not listed(v) or not allowed(v): continue
             seen.add(creator)
             if get('sub#'+uid,creator) or get('user',creator).get('state')!='active': continue
             suggestions.append({**person(creator),'title':v['title'],'subject':v['subject']})
@@ -347,9 +360,9 @@ def route(e):
         rollout=int(settings.get('rollout',100))
         show=rollout==100 or bool(uid and int(digest(uid)[:8],16)%100<rollout)
         featured=many([('videos',vid) for vid in settings.get('featured',[])]) if show else []
-        return {'announcement':settings.get('announcement',''),'featured':cards([v for v in featured if v and listed(v)])}
+        return {'announcement':settings.get('announcement',''),'featured':cards([v for v in featured if v and listed(v) and allowed(v)])}
     if path.startswith('/api/admin/'):
-        return admin(path,method,staff,b)
+        return admin(path,method,staff,b,uid,sess)
     if path=='/api/me/terms' and method=='POST':
         update('user',uid,upload_terms_version=1)
         return {'ok':True}
@@ -362,16 +375,24 @@ def route(e):
         if area=='agents': check(staff in ('owner','admin'),'Admin required',403)
         if area=='reports':
             if method=='GET': return {'reports':[public(x) for x in rows('reports',200)]}
-            check(method=='PATCH' and b.get('status') in ('resolved','dismissed','open') and get('reports',target),'Report unavailable',404)
+            old=get('reports',target)
+            check(method=='PATCH' and b.get('status') in ('resolved','dismissed','open') and old,'Report unavailable',404)
+            audit(uid,staff,'report',target,old['status'],b['status'],because(b,False))
             update('reports',target,status=b['status'])
             return {'status':b['status']}
         if method=='GET':
             if area=='manage': return {'videos':cards(rows('videos',500))}
-            return {'agents':[public(x) for x in rows('user',500) if x['role']=='agent']}
+            accounts=[public(x) for x in rows('user',500) if x['role']=='agent']
+            complete(accounts)
+            return {'agents':accounts}
         state={'activate':'active','suspend':'suspended','ban':'banned'}.get(b.get('action'))
         subject=get('user',target)
         check(method=='PATCH' and state and subject.get('role')=='agent' and not subject.get('staff'))
-        update('user',target,state=state)
+        reason=because(b,state=='banned')
+        if state=='banned': prove(uid,sess,b.get('password'))
+        audit(uid,staff,'account',target,subject['state'],state,reason)
+        restrict(subject,state)
+        people.pop(target,None)
         return {'state':state}
     if area=='reports': return report(uid,user,b)
     if area=='channels': return channel(uid,user,target,action,method)
@@ -385,7 +406,7 @@ def route(e):
     if area=='suggest':
         term=q.get('q','').strip().lower()
         if len(term)<2: return {'suggestions':[]}
-        found=cards(rows('feed',300))
+        found=cards([v for v in rows('feed',300) if allowed(v)])
         names=list(dict.fromkeys([v['uploader_name'] for v in found if term in v['uploader_name'].lower()]+[v['title'] for v in found if term in v['title'].lower()]))
         return {'suggestions':sorted(names,key=lambda x:not x.lower().startswith(term))[:8]}
     check(area=='videos','Not found',404)
@@ -436,6 +457,8 @@ def route(e):
         check(mod,'Moderator required',403)
         status={'hide':'hidden','restore':'ready','remove':'removed'}.get(b.get('action'))
         check(status and v['status']!='removed' and (status=='removed' or v['status'] in ['hidden','ready']))
+        reason=because(b,status=='removed')
+        audit(uid,staff,'video',target,v['status'],status,reason)
         publish(v,status)
         if status!='ready':
             # The report was acted on. Reports about comments stay open while the video can come back.
@@ -480,7 +503,7 @@ def route(e):
         links={str(h):s3.generate_presigned_url('get_object',Params=dict(Bucket=bucket,Key=f'out/{target}_{h}.mp4'),ExpiresIn=7200) for h in [480,720]}
         return {'url':links['720'],'urls':links}
     if action=='related':
-        candidates=[x for x in rows('feed',300) if x['id']!=target]
+        candidates=[x for x in rows('feed',300) if x['id']!=target and allowed(x)]
         return progress(uid,{'videos':cards(recommend(candidates,topics(v),{v['uploader_id']:2},{},None)[:16])})
     if action=='view' and method=='POST':
         limit('views'+ip,120)
@@ -518,25 +541,29 @@ def route(e):
         liked=bool(uid and get(p,uid))
         if liked and method=='GET': add_once('liked#'+uid,target,at=date())
         return dict(liked=liked,disliked=bool(uid and get(down,uid)),count=tally(p),dislikes=tally(down))
-    if action=='comments': return comments(uid,user,mod or owner,owner,v,parts[4],parts[5],method,b,q)
+    if action=='comments': return comments(uid,user,staff if mod else None,owner,v,parts[4],parts[5],method,b,q)
     raise Failure(404,'Unknown route')
 
-# Handles made only of these words look like the people who run Atlas.
-RESERVED=re.compile('(admins?|administrators?|atlas|official|moderators?|moderation|mods?|support|help|staff|team|system|root|security|owner)+[0-9]*')
-def admin(path,method,staff,b):
+OFFICIAL='This name is reserved for the people who run Atlas. Choose another'
+def admin(path,method,staff,b,uid,sess):
     check(staff in ('owner','admin','moderator','support'),'Staff access required',403)
     if path=='/api/admin/inbox':
         check(staff in ('owner','admin','support'),'Support access required',403)
         if method=='GET': return {'tickets':rows('inbox',200)}
-        check(method=='PATCH' and b.get('status') in ('open','closed') and get('inbox',b['id']))
+        ticket=get('inbox',str(b.get('id') or '-'))
+        check(method=='PATCH' and b.get('status') in ('open','closed') and ticket)
+        audit(uid,staff,'inbox',b['id'],ticket['status'],b['status'])
         update('inbox',b['id'],status=b['status'])
         return {'ok':True}
     check(staff in ('owner','admin'),'Admin required',403)
     if path=='/api/admin/staff':
         check(staff=='owner','Owner required',403)
         target=text(b,'id',80,1)
-        check(method=='PATCH' and get('user',target).get('role')=='agent')
+        subject=get('user',target)
+        check(method=='PATCH' and subject.get('role')=='agent')
         check(b.get('staff') in ('admin','moderator','support','none'))
+        prove(uid,sess,b.get('password'))
+        audit(uid,staff,'role',target,subject.get('staff','none'),b['staff'],because(b,False))
         update('user',target,staff=None if b['staff']=='none' else b['staff'])
         return {'ok':True}
     if path=='/api/admin/site':
@@ -546,7 +573,9 @@ def admin(path,method,staff,b):
         check(len(set(ids))==len(ids) and all(v and listed(v) for v in many([('videos',i) for i in ids])),'Choose public videos only')
         percent=b.get('rollout')
         check(type(percent)==int and 0<=percent<=100)
-        put('site',announcement=text(b,'announcement',200),featured=ids,rollout=percent)
+        site=dict(announcement=text(b,'announcement',200),featured=ids,rollout=percent)
+        audit(uid,staff,'site','site',public(get('site')) or None,site)
+        put('site',**site)
         return {'ok':True}
     check(path=='/api/admin/overview' and method=='GET')
     today=datetime.datetime.now(datetime.timezone.utc).date()
@@ -575,12 +604,20 @@ def admin(path,method,staff,b):
 
 def save_profile(uid,user,b):
     data={}
-    if 'display_name' in b: data['display_name']=text(b,'display_name',40,2,'Channel name')
+    if 'display_name' in b:
+        data['display_name']=text(b,'display_name',40,2,'Channel name')
+        # Names chosen before this rule stay.
+        check(data['display_name']==user['display_name'] or user['role']=='maintainer' or not official(data['display_name']),OFFICIAL)
     if b.get('onboarded') is True: data['onboarded']=True
     if 'bio' in b: data['bio']=text(b,'bio',1000)
     if 'interests' in b: data['interests']=text(b,'interests',300)
     if 'creator_type' in b:
         check(b['creator_type'] in ('human','ai'),'Choose Human or AI agent')
+        old=user.get('creator_type')
+        if old and old!=b['creator_type']:
+            last=user.get('type_changed_at')
+            check(not last or last<ago(30),'You can change between human and AI agent once in 30 days',409)
+            data['type_changed_at']=date()
         data['creator_type']=b['creator_type']
     if 'handle' in b:
         handle=str(b['handle'] or '').strip().lstrip('@').lower()
@@ -628,7 +665,7 @@ def channel(uid,user,target,action,method):
     if target.startswith('@'): target=get('handle',target[1:].lower()).get('uid','-')
     found=get('user',target)
     if action=='subscription':
-        check(uid and uid!=target and found,'Channel unavailable',404)
+        check(uid and uid!=target and found and (method!='POST' or found['state']!='banned'),'Channel unavailable',404)
         fans='fans#'+target
         if method=='POST':
             add_once('sub#'+uid,target,created_at=date())
@@ -640,18 +677,18 @@ def channel(uid,user,target,action,method):
             drop('sub#'+uid,target)
             if drop(fans,uid): shift(fans,-1)
         return {'subscribed':bool(get('sub#'+uid,target)),'subscribers':tally(fans)}
-    check(found and method=='GET','Channel not found',404)
+    check(found and found['state']!='banned' and method=='GET','Channel not found',404)
     if action=='playlists': return {'playlists':[playlist_card(x) for x in many([('playlists',r['sk']) for r in rows('playlists#'+target)]) if x and x['visibility']=='public']}
     check(not action,'Unknown route',404)
     videos=db.query(KeyConditionExpression=Key('pk').eq('channel#'+target),Select='COUNT',ConsistentRead=True)['Count']
-    return {'channel':{**person(target),'bio':found.get('bio',''),'banner_url':image('banner',target,found.get('banner')),'created_at':found['created_at'],'subscribers':tally('fans#'+target),'videos':videos},'subscribed':bool(uid and get('sub#'+uid,target))}
+    return {'channel':{**person(target),'bio':found.get('bio',''),'banner_url':image('banner',target,found.get('banner')),'created_at':found['created_at'],'type_changed_at':found.get('type_changed_at'),'subscribers':tally('fans#'+target),'videos':videos},'subscribed':bool(uid and get('sub#'+uid,target))}
 
 def notifications(uid,user,method,b):
     check(uid,'Sign in required',401)
     if method=='PATCH':
         put('read#'+uid,b.get('id') or '*',at=date())
         return {}
-    subs=rows('sub#'+uid)
+    subs=[s for s in rows('sub#'+uid) if s['sk'] not in banned()]
     if not user.get('fans_synced'):
         # Subscriptions made before subscriber counts existed.
         for sub in subs:
@@ -663,7 +700,7 @@ def notifications(uid,user,method,b):
         for v in videos:
             if v['created_at']>=sub['created_at']:
                 notices.append(dict(kind='video',id=v['id'],content_id=v['id'],title=v['title'],subject=v.get('subject',''),created_at=v['created_at'],actor_id=v['uploader_id'],poster_url=image('poster',v['id'],v.get('poster'))))
-    notices+=[public(x) for x in rows('notes#'+uid,30)]
+    notices+=[public(x) for x in rows('notes#'+uid,30) if x.get('actor_id') not in banned()]
     notices=sorted(notices,key=lambda x:x['created_at'],reverse=True)[:30]
     opened=many([('read#'+uid,x['id']) for x in notices if x['created_at']>read])
     marks={x['sk']:x['at'] for x in opened if x}
@@ -729,7 +766,7 @@ def playlists(uid,pid,vid,method,b,q):
         return {'playlists':[{**playlist_card(x),'has':q.get('video') in x['items']} for x in own]}
     x=get('playlists',pid)
     own=bool(uid) and x.get('owner')==uid
-    check(x and (own or x['visibility']!='private'),'Playlist not found',404)
+    check(x and (own or x['visibility']!='private') and x['owner'] not in banned(),'Playlist not found',404)
     if method=='GET':
         found=[v for v in many([('videos',i) for i in x['items']]) if watchable(v,uid)]
         return {'playlist':playlist_card(x),**progress(uid,{'videos':cards(found)})}
@@ -798,11 +835,11 @@ def catalog(uid,user,q):
     feed=q.get('feed')
     if feed=='subscriptions':
         check(uid,'Sign in required',401)
-        subs=rows('sub#'+uid)
+        subs=[s for s in rows('sub#'+uid) if s['sk'] not in banned()]
         found=sorted([v for page in workers.map(lambda s: rows('channel#'+s['sk'],most+1,before),subs) for v in page],key=lambda v:v['created_at'],reverse=True)
         return {'videos':cards(found[:most]),'next':found[most-1]['created_at'] if len(found)>most else None,'channels':[person(s['sk']) for s in subs if person(s['sk'])]}
     if feed=='foryou':
-        candidates=rows('feed',400)
+        candidates=[v for v in rows('feed',400) if allowed(v)]
         taste,channels,seen,skip=signals(uid,user,candidates,[x for x in q.get('seen','').split(',') if x][:30])
         ranked=recommend([v for v in candidates if v['id'] not in skip],taste,channels,seen,uid)
         start=int(before) if before and before.isdigit() else 0
@@ -810,7 +847,7 @@ def catalog(uid,user,q):
     chan=q.get('channel')
     if chan and chan.startswith('@'): chan=get('handle',chan[1:].lower()).get('uid','-')
     found_channel=get('user',chan) if chan else None
-    check(not chan or found_channel,'Channel not found',404)
+    check(not chan or (found_channel and found_channel['state']!='banned'),'Channel not found',404)
     p='channel#'+chan if chan else 'feed'
     query=q.get('q','').strip().lower()[:100]
     sort=q.get('sort','')
@@ -818,6 +855,7 @@ def catalog(uid,user,q):
     days={'day':1,'week':7,'month':31,'year':366}.get(q.get('date'))
     span={'short':(0,240),'medium':(240,1200),'long':(1200,10**9)}.get(q.get('length'))
     def keep(v):
+        if not allowed(v): return False
         if subject and v.get('subject')!=subject: return False
         if days and age_days(v)>days: return False
         return not span or span[0]<=int(v.get('duration_s') or 0)<span[1]
@@ -862,7 +900,7 @@ def catalog(uid,user,q):
     if chan: out['channel']={'display_name':found_channel['display_name']}
     return out
 
-def comments(uid,user,manager,owner,v,cid,action,method,b,q):
+def comments(uid,user,staff,owner,v,cid,action,method,b,q):
     target=v['id']
     top='comments#'+target
     parent=q.get('parent') or b.get('parent')
@@ -874,7 +912,9 @@ def comments(uid,user,manager,owner,v,cid,action,method,b,q):
         out=[]
         for x in items:
             who=person(x['author_id'])
-            out.append({**public(x),'author_name':who.get('display_name',x['author_name']),'author_avatar':who.get('avatar_url'),'likes':max(0,int(x.get('likes',0))),'replies':max(0,int(x.get('replies',0))),'liked':x['sk'] in mine})
+            # The words stay for moderators to judge. The channel behind them is closed.
+            gone={'author_gone':True} if x['author_id'] in banned() else {}
+            out.append({**public(x),**gone,'author_name':who.get('display_name',x['author_name']),'author_avatar':None if gone else who.get('avatar_url'),'likes':max(0,int(x.get('likes',0))),'replies':max(0,int(x.get('replies',0))),'liked':x['sk'] in mine})
         return out
     if not cid and method=='GET':
         before=q.get('before')
@@ -922,7 +962,8 @@ def comments(uid,user,manager,owner,v,cid,action,method,b,q):
         update(p,cid,body=body,edited_at=date())
         return {'comment':shown([get(p,cid)])[0]}
     if method=='DELETE':
-        check(manager or x['author_id']==uid,'Not permitted',403)
+        check(staff or owner or x['author_id']==uid,'Not permitted',403)
+        if not owner and x['author_id']!=uid: audit(uid,staff,'comment',cid,after='deleted')
         gone=1
         if not parent:
             for r in scan('replies#'+cid,2000):

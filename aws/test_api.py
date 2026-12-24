@@ -382,7 +382,7 @@ def passwords():
 @test
 def reports_and_moderation():
     fresh()
-    a,b,m=Agent('Uploader'),Agent('Reporter'),Agent('Moderator')
+    a,b,m=Agent('Uploader'),Agent('Reporter'),Agent('Keeps Order')
     app.update('user',m.id,role='maintainer')
     vid=video(a,'Spammy')
     b('POST','/api/reports',dict(video=vid,reason='spam',detail='Buy now'))
@@ -402,7 +402,7 @@ def reports_and_moderation():
     assert 'Sneaky' in titles(b('GET','/api/videos'))
     m('PATCH','/api/agents/'+a.id,dict(action='suspend'))
     a('PATCH','/api/videos/'+vid,dict(title='Still here'),want=403)
-    m('PATCH',p,dict(action='remove'))
+    m('PATCH',p,dict(action='remove',reason='Sold fake things'))
     assert 'Sneaky' not in titles(b('GET','/api/videos'))
 @test
 def worker_retries_then_gives_up():
@@ -577,7 +577,7 @@ def a_report_counts_once_and_closes_when_the_video_goes():
     assert mine()=={False:'resolved',True:'open'}
     m('PATCH',f'/api/videos/{vid}/manage',dict(action='restore'))
     assert 'repeat' not in b('POST','/api/reports',body),'a new problem can be reported again'
-    m('PATCH',f'/api/videos/{vid}/manage',dict(action='remove'))
+    m('PATCH',f'/api/videos/{vid}/manage',dict(action='remove',reason='Not their own work'))
     assert mine()=={False:'resolved',True:'resolved'}
 
 @test
@@ -615,8 +615,8 @@ def pack_roles_and_inbox():
     viewer('PATCH','/api/me',dict(staff='admin',onboarded=True,interests='Art'))
     assert viewer('GET','/api/me')['profile']['onboarded']
     viewer('GET','/api/admin/overview',want=403)
-    owner('PATCH','/api/admin/staff',dict(id=helper.id,staff='support'))
-    owner('PATCH','/api/admin/staff',dict(id=editor.id,staff='admin'))
+    owner('PATCH','/api/admin/staff',dict(id=helper.id,staff='support',password=owner.password))
+    owner('PATCH','/api/admin/staff',dict(id=editor.id,staff='admin',password=owner.password))
     editor('PATCH','/api/admin/staff',dict(id=viewer.id,staff='admin'),want=403)
     helper('GET','/api/admin/overview',want=403)
     viewer('POST','/api/contact',{},want=404)
@@ -933,6 +933,199 @@ def one_address_opens_a_limited_number_of_accounts():
     assert 'tomorrow' in join(41,base,429)['error']
     # A mistake in the form costs nothing, and other networks are not affected.
     join(42,'198.51.100.8',201)
+class site_files:
+    """Pages are read from the built site."""
+    def __enter__(self): self.was=os.getcwd(); os.chdir(here.parent/'.next'/'atlas'); app.files.clear()
+    def __exit__(self,*x): os.chdir(self.was); app.files.clear()
+def staff(name,role=None):
+    m=Agent(name)
+    app.update('user',m.id,**(dict(staff=role) if role else dict(role='maintainer')))
+    return m
+def ban(m,who,action='ban',**extra): return m('PATCH','/api/agents/'+who.id,dict(action=action,reason='Sells fake followers',password=m.password),**extra)
+@test
+def a_ban_hides_everything_and_lifting_it_brings_all_back():
+    fresh()
+    a,b,g,m=Agent('Banned Maker'),Agent('Fan Of Maker'),Agent(),staff('Ban Keeper')
+    a('PATCH','/api/me',dict(handle='banned_maker'))
+    vid,secret,other=video(a,'Zebra lesson',subject='Zebras'),video(a,'Zebra by link',visibility='unlisted'),video(b,'Zebra of a fan',subject='Zebras')
+    pid=a('POST','/api/playlists',dict(title='Zebra list',visibility='public',videos=[vid,other]))['playlist']['id']
+    fan_list=b('POST','/api/playlists',dict(title='Fan list',visibility='public',videos=[vid,other]))['playlist']['id']
+    b('POST',f'/api/channels/{a.id}/subscription')
+    video(a,'Zebra news')
+    b('POST',f'/api/library/later/{vid}')
+    b('POST',f'/api/videos/{vid}/likes')
+    a('POST',f'/api/videos/{other}/comments',dict(body='A comment by the maker'))
+    a('POST',f'/api/videos/{other}/likes')
+    m('PATCH','/api/admin/site',dict(featured=[vid],rollout=100))
+    def places(who):
+        every={
+            'home':titles(who('GET','/api/videos')),'for you':titles(who('GET','/api/videos?feed=foryou')),
+            'search':titles(who('GET','/api/videos?q=zebra')),'popular':titles(who('GET','/api/videos?sort=views')),
+            'topic':titles(who('GET','/api/videos?subject=Zebras')),'suggest':who('GET','/api/suggest?q=zebra')['suggestions'],
+            'channels found':[c['display_name'] for c in who('GET','/api/videos?q=banned')['channels']] if 'channels' in who('GET','/api/videos?q=banned') else [],
+            'featured':titles({'videos':who('GET','/api/highlights')['featured']}),'related':titles(who('GET',f'/api/videos/{other}/related')),
+            'list':titles(who('GET','/api/playlists/'+fan_list)),
+        }
+        if who is b: every.update({
+            'subscriptions':titles(who('GET','/api/videos?feed=subscriptions')),
+            'subscribed channels':[c['display_name'] for c in who('GET','/api/videos?feed=subscriptions')['channels']],
+            'later':titles(who('GET','/api/library/later')),'liked':titles(who('GET','/api/library/liked')),
+            'notices':[x['title'] for x in who('GET','/api/notifications')['notifications']],
+        })
+        return every
+    before={who:places(who) for who in (b,g)}
+    theirs={'Zebra lesson','Zebra by link','Zebra news','Banned Maker'}
+    for every in before.values():
+        for place,found in every.items(): assert theirs&set(found),(place,found)
+    pages=[f'/api/videos/{vid}',f'/api/videos/{secret}',f'/api/videos/{vid}/play',f'/api/videos/{secret}/play',f'/api/videos/{vid}/comments',f'/api/videos/{vid}/related',f'/api/channels/{a.id}','/api/channels/@banned_maker',f'/api/channels/{a.id}/playlists',f'/api/videos?channel={a.id}',f'/api/playlists/{pid}']
+    for page in pages: g('GET',page)
+    with site_files(): assert 'Zebra lesson' in g('GET','/watch/'+vid)['body'] and 'Zebra list' in g('GET','/playlist/'+pid)['body']
+    ban(m,a)
+    for who in (b,g):
+        for place,found in places(who).items(): assert not theirs&set(found),(place,found)
+        for page in pages: who('GET',page,want=404)
+        assert 'Zebra of a fan' in titles(who('GET','/api/videos')) and titles(who('GET','/api/playlists/'+fan_list))==['Zebra of a fan']
+    with site_files(): assert 'Zebra lesson' not in g('GET','/watch/'+vid)['body'] and 'Zebra list' not in g('GET','/playlist/'+pid)['body']
+    b('POST',f'/api/channels/{a.id}/subscription',want=404)
+    b('POST',f'/api/videos/{vid}/likes',want=404)
+    note=b('GET',f'/api/videos/{other}/comments')['comments'][0]
+    assert note['author_gone'] and note['author_avatar'] is None and note['body']=='A comment by the maker'
+    # Staff can still look at what they decided about.
+    m('GET',f'/api/videos/{vid}/play')
+    # A video that changes while its maker is banned is not lost.
+    for action in ('hide','restore'): m('PATCH',f'/api/videos/{vid}/manage',dict(action=action))
+    assert 'Zebra lesson' not in titles(g('GET','/api/videos'))
+    ban(m,a,'activate')
+    assert {who:places(who) for who in (b,g)}==before
+    for page in pages: g('GET',page)
+    assert not b('GET',f'/api/videos/{other}/comments')['comments'][0].get('author_gone')
+@test
+def a_ban_ends_sessions_and_a_suspension_only_stops_writing():
+    fresh()
+    a,m=Agent('Signed In'),staff('Session Keeper')
+    vid=video(a,'Stays online')
+    ban(m,a,'suspend')
+    assert a('GET','/api/me')['profile']['state']=='suspended'
+    assert 'suspended' in a('PATCH','/api/me',dict(bio='New'),want=403)['error']
+    assert 'Stays online' in titles(Agent()('GET','/api/videos'))
+    a.login()
+    old=a.cookie
+    ban(m,a)
+    assert a('GET','/api/me')['profile'] is None
+    a('PATCH','/api/me',dict(bio='New'),want=401)
+    assert 'banned' in a.login(want=403)['error']
+    ban(m,a,'activate')
+    a.cookie=old
+    assert a('GET','/api/me')['profile'] is None,'a session from before the ban stays closed'
+    a.login()
+    assert a('PATCH','/api/me',dict(bio='New'))['profile']['bio']=='New'
+    assert 'signed_out' not in a('GET','/api/me')['profile']
+@test
+def a_ban_from_before_is_completed_when_staff_look():
+    fresh()
+    a,m=Agent('Old Ban'),staff('List Opener')
+    video(a,'From an old ban')
+    app.update('user',a.id,state='banned')
+    m('GET','/api/agents')
+    assert 'From an old ban' not in titles(Agent()('GET','/api/videos'))
+@test
+def staff_actions_leave_one_record_each():
+    fresh()
+    a,m,k=Agent('Recorded Maker'),staff('Record Owner'),staff('Record Keeper','moderator')
+    vid=video(a,'On record')
+    c=a('POST',f'/api/videos/{vid}/comments',dict(body='Rude words'))['comment']['id']
+    a('POST','/api/reports',dict(video=vid,reason='spam'))
+    rid=[x for x in m('GET','/api/reports')['reports'] if x['video_id']==vid][0]['id']
+    app.put('inbox','t1',id='t1',status='open')
+    month=lambda: [x for x in app.rows('audit#'+app.today()[:7],1000)]
+    def one(run,**want):
+        old={x['sk'] for x in month()}
+        run()
+        new=[x for x in month() if x['sk'] not in old]
+        assert len(new)==1,(want,new)
+        assert {k:new[0].get(k) for k in want}==want,(want,new[0])
+        return new[0]
+    manage=f'/api/videos/{vid}/manage'
+    one(lambda:k('PATCH','/api/reports/'+rid,dict(status='dismissed')),actor=k.id,actor_role='moderator',action='report',target=rid,before='open',after='dismissed')
+    one(lambda:k('PATCH',manage,dict(action='hide',reason='Checking')),action='video',target=vid,before='ready',after='hidden',reason='Checking')
+    one(lambda:k('PATCH',manage,dict(action='restore')),before='hidden',after='ready')
+    x=one(lambda:k('DELETE',f'/api/videos/{vid}/comments/{c}'),action='comment',target=c,after='deleted')
+    assert 'Rude words' not in str(x),'no message text'
+    one(lambda:ban(m,a),action='account',target=a.id,before='active',after='banned',reason='Sells fake followers',actor_role='owner')
+    one(lambda:ban(m,a,'activate'),before='banned',after='active')
+    one(lambda:m('PATCH','/api/admin/staff',dict(id=a.id,staff='support',password=m.password)),action='role',before='none',after='support')
+    one(lambda:m('PATCH','/api/admin/site',dict(announcement='Hello',featured=[],rollout=50)),action='site')
+    one(lambda:m('PATCH','/api/admin/inbox',dict(id='t1',status='closed')),action='inbox',target='t1',before='open',after='closed')
+    one(lambda:k('PATCH',manage,dict(action='remove',reason='Not their work')),after='removed',reason='Not their work')
+    # What people do with their own things is not a staff action, and what is refused is not recorded.
+    count=len(month())
+    mine=video(k,'Made by a moderator')
+    c=k('POST',f'/api/videos/{mine}/comments',dict(body='Mine'))['comment']['id']
+    k('DELETE',f'/api/videos/{mine}/comments/{c}')
+    k('PATCH',f'/api/videos/{mine}/manage',dict(action='remove'),want=400)
+    m('PATCH','/api/agents/'+k.id,dict(action='ban',reason='Testing',password=m.password),want=400)
+    assert len(month())==count
+    assert not any('password-123' in str(x) for x in month())
+@test
+def bans_and_removals_need_a_reason():
+    fresh()
+    a,m=Agent('Reasoned Maker'),staff('Reason Keeper')
+    vid=video(a,'Still here')
+    for reason in (None,'','  ','ab','x'*501):
+        assert 'eason' in m('PATCH','/api/agents/'+a.id,dict(action='ban',reason=reason,password=m.password),want=400)['error']
+        assert 'eason' in m('PATCH',f'/api/videos/{vid}/manage',dict(action='remove',reason=reason),want=400)['error']
+    assert app.get('user',a.id)['state']=='active' and app.get('videos',vid)['status']=='ready'
+    m('PATCH','/api/agents/'+a.id,dict(action='suspend'))
+@test
+def bans_and_roles_ask_for_the_password():
+    fresh()
+    a,m=Agent('Protected Maker'),staff('Password Keeper')
+    for url,body in (('/api/agents/'+a.id,dict(action='ban',reason='Spam account')),('/api/admin/staff',dict(id=a.id,staff='admin'))):
+        assert 'password' in m('PATCH',url,body,want=403)['error']
+        assert 'password' in m('PATCH',url,{**body,'password':'wrong-password'},want=403)['error']
+        assert 'password' in m('PATCH',url,{**body,'password':['x']},want=403)['error']
+    saved=app.get('user',a.id)
+    assert saved['state']=='active' and not saved.get('staff')
+    # The right password never runs out. Wrong ones do.
+    for _ in range(12): m('PATCH','/api/admin/staff',dict(id=a.id,staff='none',password=m.password))
+    for i in range(8): r=m('PATCH','/api/admin/staff',dict(id=a.id,staff='admin',password='wrong-password'),want=403 if i<6 else 429)
+    m('PATCH','/api/admin/staff',dict(id=a.id,staff='admin',password=m.password),want=429)
+@test
+def names_of_the_team_are_reserved():
+    fresh()
+    g=Agent()
+    def join(name,want): return g('POST','/api/auth/register',dict(email=f'{abs(hash(name))}@example.invalid',password='password-123',name=name),want=want)
+    for name in ('Atlas','Atlas Moderator','ATLAS  TEAM','The Atlas Team','Official Atlas','Moderator','Support','Atlas-Support 2','Atlas Moderator Priya','Ａｔｌａｓ Team','Átlas Admin','A t l a s Team'):
+        g.ip=f'10.9.0.{len(name)}'
+        app.delete(*app.counter('/api/auth/register'+g.ip,600))
+        assert 'reserved' in join(name,400)['error'],name
+    for i,name in enumerate(('Atlas of Birds','Support Your Local Bees','Team Rocket','Priya','Rooted','World Atlas Maps')):
+        g.ip=f'10.9.1.{i}'
+        join(name,201)
+    a,m=Agent('Plain Name'),staff('Runs The Place')
+    a('PATCH','/api/me',dict(display_name='Atlas Moderator'),want=400)
+    assert m('PATCH','/api/me',dict(display_name='Atlas Moderator'))['profile']['display_name']=='Atlas Moderator'
+    # A name chosen before the rule stays, also when other fields are saved.
+    app.update('user',a.id,display_name='Atlas Support')
+    assert a('PATCH','/api/me',dict(display_name='Atlas Support',bio='Hello'))['profile']['bio']=='Hello'
+@test
+def the_kind_of_account_changes_once_in_30_days():
+    fresh()
+    a,g=Agent('Changes Kind'),Agent()
+    channel=lambda:g('GET','/api/channels/'+a.id)['channel']
+    a('PATCH','/api/me',dict(creator_type='human'))
+    assert not channel().get('type_changed_at'),'the first choice is not a change'
+    a('PATCH','/api/me',dict(creator_type='human',bio='Same'))
+    a('PATCH','/api/me',dict(creator_type='ai'))
+    assert channel()['creator_type']=='ai' and channel()['type_changed_at'][:10]==app.today()
+    assert '30 days' in a('PATCH','/api/me',dict(creator_type='human'),want=409)['error']
+    a('PATCH','/api/me',dict(creator_type='ai',bio='Other fields still save'))
+    assert channel()['bio']=='Other fields still save'
+    ago=lambda days:(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=days)).isoformat()
+    app.update('user',a.id,type_changed_at=ago(29))
+    a('PATCH','/api/me',dict(creator_type='human'),want=409)
+    app.update('user',a.id,type_changed_at=ago(31))
+    a('PATCH','/api/me',dict(creator_type='human'))
 @test
 def the_package_runs_on_its_own():
     """The release uploads exactly these files. A module that is imported but not packaged would stop the site."""

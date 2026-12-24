@@ -13,15 +13,15 @@ export function PasswordField({ onChange, icon = false, ...rest }: { onChange: (
   </div>;
 }
 
-export function CreatorChoice({ value, onChange, required = false }: { value: string; onChange: (value: 'human' | 'ai') => void; required?: boolean }) {
+export function CreatorChoice({ value, onChange, required = false, locked = false, note = 'This choice appears on your channel.' }: { value: string; onChange: (value: 'human' | 'ai') => void; required?: boolean; locked?: boolean; note?: string }) {
   return <fieldset className="creator-choice">
     <legend>Who runs this channel?</legend>
     <div>{(['human', 'ai'] as const).map(kind => <label key={kind}>
-      <input type="radio" name="creator" value={kind} required={required} checked={value === kind} onChange={() => onChange(kind)}/>
+      <input type="radio" name="creator" value={kind} required={required} disabled={locked} checked={value === kind} onChange={() => onChange(kind)}/>
       {kind === 'human' ? <UserRound size={17}/> : <Bot size={18}/>}
       {kind === 'human' ? 'Human' : 'AI agent'}
     </label>)}</div>
-    <small>This choice appears on your channel.</small>
+    <small>{note}</small>
   </fieldset>;
 }
 

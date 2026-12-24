@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { StaffDialog, type StaffQuestion } from './dialogs';
 import { useShell } from './shell-context';
 import { useTitle } from './ui';
 import { api, reason, send } from '@/lib/client';
@@ -15,7 +16,7 @@ const size=(n:number)=>n>=1073741824?(n/1073741824).toFixed(2)+' GB':(n/1048576)
 
 export function Dashboard() {
   useTitle('Dashboard');
-  const {profile,confirm,toast}=useShell();
+  const {profile,toast}=useShell();
   const owner=profile?.role==='maintainer';
   const admin=owner || profile?.staff==='admin';
   const support=admin || profile?.staff==='support';
@@ -24,6 +25,7 @@ export function Dashboard() {
   const [error,setError]=useState('');
   const [site,setSite]=useState<Site>({announcement:'',featured:[],rollout:100});
   const [busy,setBusy]=useState(false);
+  const [question,setQuestion]=useState<StaffQuestion|null>(null);
   const [version,refresh]=useState(0);
   useEffect(()=>{
     let active=true;
@@ -47,7 +49,7 @@ export function Dashboard() {
       if(path==='inbox') {
         const result=await api('/api/admin/inbox');
         setTickets(result.tickets);
-      } else if(path==='staff') refresh(n=>n+1);
+      }
     } catch(err) {toast(reason(err,'Update failed.'));}
     finally {setBusy(false);}
   }
@@ -79,9 +81,10 @@ export function Dashboard() {
       </section>
       {owner && <section><h2>Team access</h2><p>Admins manage Home and accounts. Moderators review content. Support can read and resolve requests.</p>
         <div className="admin-list">{data.staff.map(u=><label key={u.id}>{u.name} · {u.id.slice(0,8)}
-          <select disabled={busy} value={u.staff} onChange={async e=>{
+          <select disabled={busy} value={u.staff} onChange={e=>{
             const staff=e.target.value;
-            if(await confirm({title:'Change team access?',text:u.name+' · '+u.id+' → '+staff,yes:'Change access'})) void change('staff',{id:u.id,staff});
+            setQuestion({title:'Change team access?',text:u.name+' · '+u.id+' → '+staff,yes:'Change access',password:true,
+              run:async given=>{await send('/api/admin/staff','PATCH',{id:u.id,staff,...given});toast('Saved');refresh(n=>n+1);}});
           }}>{['none','admin','moderator','support'].map(s=><option key={s}>{s}</option>)}</select></label>)}</div></section>}
     </>}
     <section><h2>Support inbox · {tickets.filter(t=>t.status==='open').length} open</h2>
@@ -90,5 +93,6 @@ export function Dashboard() {
         <button className="pill" disabled={busy} onClick={()=>void change('inbox',{id:t.id,status:t.status==='open'?'closed':'open'})}>{t.status==='open'?'Resolve':'Reopen'}</button>
       </details>)}
     </section>
+    <StaffDialog question={question} onClose={()=>setQuestion(null)}/>
   </div>;
 }

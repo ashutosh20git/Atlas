@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Check, EyeOff, Flag, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { StaffDialog, type StaffQuestion } from '@/components/dialogs';
 import { useShell } from '@/components/shell-context';
 import { useTitle } from '@/components/ui';
 import { api, live, reason, send } from '@/lib/client';
@@ -19,6 +20,7 @@ export default function Manage() {
   const [tab, setTab] = useState<'videos' | 'reports'>('videos');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [question, setQuestion] = useState<StaffQuestion | null>(null);
   useTitle('Moderation');
   useEffect(() => {
     Promise.all([api('/api/manage'), live ? api('/api/reports') : { reports: [] }])
@@ -26,9 +28,12 @@ export default function Manage() {
       .catch(cause => setMessage(reason(cause, 'This page did not load. Try again.'))).finally(() => setLoading(false));
   }, []);
   async function action(id: string, value: string) {
-    if (value === 'remove' && !await confirm({ title: 'Remove this video?', text: 'It disappears for everyone, including its creator. You cannot undo this.', yes: 'Remove video' })) return;
-    try { const result = await send(`/api/videos/${id}/manage`, 'PATCH', { action: value }); setVideos(all => all.map(video => video.id === id ? { ...video, status: result.status } : video)); if (value !== 'restore') setReports(all => all.map(item => item.video_id === id && item.status === 'open' && (value === 'remove' || !item.comment_id) ? { ...item, status: 'resolved' } : item)); toast(value === 'hide' ? 'Video hidden' : value === 'restore' ? 'Video restored' : 'Video removed'); }
-    catch (cause) { toast(reason(cause, 'Update failed')); }
+    if (value === 'remove') { setQuestion({ title: 'Remove this video?', text: 'It disappears for everyone, including its creator. You cannot undo this.', yes: 'Remove video', reason: true, run: given => change(id, value, given) }); return; }
+    try { await change(id, value); } catch (cause) { toast(reason(cause, 'Update failed')); }
+  }
+  async function change(id: string, value: string, given = {}) {
+    const result = await send(`/api/videos/${id}/manage`, 'PATCH', { action: value, ...given });
+    setVideos(all => all.map(video => video.id === id ? { ...video, status: result.status } : video)); if (value !== 'restore') setReports(all => all.map(item => item.video_id === id && item.status === 'open' && (value === 'remove' || !item.comment_id) ? { ...item, status: 'resolved' } : item)); toast(value === 'hide' ? 'Video hidden' : value === 'restore' ? 'Video restored' : 'Video removed');
   }
   async function settle(report: Report, status: Report['status']) {
     try { await send(`/api/reports/${report.id}`, 'PATCH', { status }); setReports(all => all.map(item => item.id === report.id ? { ...item, status } : item)); }
@@ -56,5 +61,6 @@ export default function Manage() {
           {report.status === 'open' && <div className="manage-actions">{report.comment_id ? <button type="button" onClick={() => void removeComment(report)}><Trash2 size={16}/> Delete comment</button> : video && controls(video)}
             <button type="button" onClick={() => void settle(report, 'resolved')}><Check size={16}/> Resolve</button><button type="button" onClick={() => void settle(report, 'dismissed')}><X size={16}/> Dismiss</button></div>}</div>;
       })}</div>}
+    <StaffDialog question={question} onClose={() => setQuestion(null)}/>
   </div>;
 }

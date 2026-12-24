@@ -68,11 +68,13 @@ def put(p,s='-',**data): db.put_item(Item={**key(p,s),**data})
 def delete(p,s='-'): db.delete_item(Key=key(p,s))
 def rows(p,n=100,before=None):
     return list(scan(p,n,before))
-def scan(p,cap=1000,before=None,forward=False):
-    """Read a partition across DynamoDB pages, newest first unless forward."""
+def scan(p,cap=1000,before=None,forward=False,exact=True):
+    """Read a partition across DynamoDB pages, newest first unless forward.
+
+    Without exact it costs half and may miss the last second."""
     expr=Key('pk').eq(p)
     if before: expr &= Key('sk').lt(before)
-    args=dict(KeyConditionExpression=expr,ScanIndexForward=forward,ConsistentRead=True)
+    args=dict(KeyConditionExpression=expr,ScanIndexForward=forward,ConsistentRead=exact)
     left=cap
     while left>0:
         page=db.query(Limit=min(left,500),**args)
@@ -119,7 +121,7 @@ def tally(p):
     add_once('count',p,n=n)
     return n
 def shift(p,n): plus('count',p,'n',n)
-def public(d): return {k:v for k,v in d.items() if k not in ('pk','sk','upload','source','email','fans_synced','mine_synced','rev','was_private','chunk')}
+def public(d): return {k:v for k,v in d.items() if k not in ('pk','sk','upload','source','email','fans_synced','mine_synced','rev','was_private','chunk','signed_out')}
 class Failure(Exception): pass
 def check(ok,msg='Invalid request',code=400):
     if not ok: raise Failure(code,msg)

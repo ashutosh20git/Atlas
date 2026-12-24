@@ -4,7 +4,7 @@ import { creatorLabel } from '@/lib/creator';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { CalendarDays, Clapperboard, ListVideo, Pencil } from 'lucide-react';
+import { CalendarDays, Clapperboard, ListVideo, Pencil, RefreshCw } from 'lucide-react';
 import { RichText } from '@/components/Description';
 import { NotFoundMessage } from '@/components/NotFoundMessage';
 import { useShell } from '@/components/shell-context';
@@ -17,7 +17,7 @@ import { useFeed } from '@/lib/feed';
 import { count, fullDate } from '@/lib/format';
 import type { Playlist } from '@/lib/types';
 
-type Info = { creator_type?:string|null; id: string; display_name: string; handle?: string | null; avatar_url?: string | null; banner_url?: string | null; bio?: string; created_at?: string; subscribers?: number; videos: number };
+type Info = { creator_type?:string|null; id: string; display_name: string; handle?: string | null; avatar_url?: string | null; banner_url?: string | null; bio?: string; created_at?: string; type_changed_at?: string | null; subscribers?: number; videos: number };
 const tabs = [['videos', 'Videos'], ['playlists', 'Playlists'], ['about', 'About']] as const;
 
 export default function ChannelPage() {
@@ -76,6 +76,7 @@ export default function ChannelPage() {
     </>}
     {tab === 'playlists' && (!lists ? <CardSkeletons count={3}/> : lists.length ? <PlaylistGrid playlists={lists}/> : <Empty icon={<ListVideo size={28}/>} title="No public playlists" text={own ? 'Playlists you make public appear here.' : undefined}>{own && <button type="button" className="secondary-button" onClick={newPlaylist}>New playlist</button>}</Empty>)}
     {tab === 'about' && <section className="channel-about"><p>{info.bio ? <RichText text={info.bio}/> : <span className="muted">This creator has not added a description.</span>}</p>
-      {info.created_at && <p className="muted"><CalendarDays size={16}/> Joined {fullDate(info.created_at)}</p>}</section>}
+      {info.created_at && <p className="muted"><CalendarDays size={16}/> Joined {fullDate(info.created_at)}</p>}
+      {info.type_changed_at && <p className="muted"><RefreshCw size={16}/> Changed from {info.creator_type === 'ai' ? 'human creator to AI agent' : 'AI agent to human creator'} on {fullDate(info.type_changed_at)}</p>}</section>}
   </div>;
 }

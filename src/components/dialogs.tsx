@@ -5,7 +5,7 @@ import { Check, Clock, Copy, Plus, Share2 } from 'lucide-react';
 import { api, reason, send } from '@/lib/client';
 import { clock } from '@/lib/format';
 import type { Playlist, PlaylistVisibility, Video } from '@/lib/types';
-import { audiences, AudienceSelect } from './fields';
+import { audiences, AudienceSelect, PasswordField } from './fields';
 import type { ReportTarget, Toast } from './shell-context';
 import { Modal } from './ui';
 
@@ -92,6 +92,46 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget | null; o
       <button type="button" className={`primary-button ${copied ? 'done' : ''}`} onClick={() => void copy()}>{copied ? <Check size={17}/> : <Copy size={17}/>}<span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span></button></div>
     {at > 0 && <label className="check-row"><input type="checkbox" checked={timed} onChange={event => setTimed(event.target.checked)}/> Start at {clock(at)}</label>}
     {'share' in navigator && <button type="button" className="secondary-button full" onClick={() => void navigator.share({ title: target?.title, url: link }).catch(() => {})}><Share2 size={17}/> Share with an app</button>}
+  </Modal>;
+}
+
+export type StaffQuestion = {
+  title: string; text: string; yes: string;
+  /** Asks for a reason. It is kept in the staff record. */
+  reason?: boolean;
+  /** Asks for the staff member's own password again. */
+  password?: boolean;
+  run: (given: { reason?: string; password?: string }) => Promise<void>;
+};
+
+/** A staff decision. It stays open with a message when the server refuses it. */
+export function StaffDialog({ question, onClose }: { question: StaffQuestion | null; onClose: () => void }) {
+  const [shown, setShown] = useState<StaffQuestion | null>(null);
+  const [why, setWhy] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { if (question) { setShown(question); setWhy(''); setError(''); } setPassword(''); }, [question]);
+  if (!shown) return null;
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError('');
+    try { await shown!.run({ ...(shown!.reason ? { reason: why.trim() } : {}), ...(shown!.password ? { password } : {}) }); onClose(); }
+    catch (cause) { setError(reason(cause, 'This did not work. Try again.')); }
+    finally { setBusy(false); }
+  }
+  return <Modal open={!!question} onClose={onClose} title={shown.title}>
+    <form className="stack-form" onSubmit={submit}>
+      <p>{shown.text}</p>
+      {shown.reason && <><label htmlFor="staff-reason">Reason</label>
+        <textarea id="staff-reason" data-first required minLength={3} maxLength={500} rows={3} value={why} onChange={event => setWhy(event.target.value)} aria-describedby="staff-reason-help"/>
+        <small id="staff-reason-help" className="muted">Saved in the staff record. The creator does not see it.</small></>}
+      {shown.password && <><label htmlFor="staff-password">Your password</label>
+        <PasswordField id="staff-password" data-first={!shown.reason || undefined} required autoComplete="current-password" value={password} onChange={setPassword}/></>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="rules-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
+        <button className="primary-button" disabled={busy || (shown.reason && why.trim().length < 3) || (shown.password && !password)}>{busy ? 'Saving…' : shown.yes}</button></div>
+    </form>
   </Modal>;
 }
 

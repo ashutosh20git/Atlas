@@ -35,6 +35,8 @@ export function Modal({ open, onClose, title, children, className = '' }: {
     if (!mounted) return;
     const element = dialog.current!;
     element.showModal();
+    // The browser would start at the close button.
+    element.querySelector<HTMLElement>('[data-first]')?.focus();
     return () => element.close();
   }, [mounted]);
   if (!mounted) return null;

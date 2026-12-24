@@ -576,7 +576,7 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; flex: none;
 .comment-main { min-width: 0; flex: 1; }
 .pinned { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; color: var(--muted); font-size: 12px; }
 .comment-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
-.comment-head a { font-size: 13px; font-weight: 500; }
+.comment-head a, .comment-head strong { font-size: 13px; font-weight: 500; }
 .creator-badge { padding: 1px 8px; border-radius: 10px; background: var(--bg3); }
 .comment-head small { color: var(--muted); }
 .comment-body { margin-top: 3px; line-height: 20px; }

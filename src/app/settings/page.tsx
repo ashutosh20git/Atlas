@@ -8,6 +8,8 @@ import { SignInLink, useShell } from '@/components/shell-context';
 import { ThemePicker } from '@/components/Topbar';
 import { Avatar, Modal, Switch, useTitle } from '@/components/ui';
 import { live, putFile, reason, send } from '@/lib/client';
+import { kindOpens } from '@/lib/creator';
+import { fullDate } from '@/lib/format';
 import { fitImage } from '@/lib/poster';
 import { load, save as store } from '@/lib/store';
 
@@ -18,6 +20,7 @@ function ProfileForm() {
   const [error, setError] = useState('');
   const avatar = useRef<HTMLInputElement>(null);
   const banner = useRef<HTMLInputElement>(null);
+  const opens = kindOpens(profile!.type_changed_at);
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(now => ({ ...now, [key]: event.target.value }));
 
   async function picture(kind: 'avatar' | 'banner', file?: File) {
@@ -58,7 +61,7 @@ function ProfileForm() {
     <label htmlFor="display-name">Channel name <span>*</span></label><input id="display-name" required minLength={2} maxLength={40} value={form.display_name} onChange={set('display_name')}/>
     <label htmlFor="handle">Handle</label><div className="input-with-icon">@<input id="handle" maxLength={30} pattern="[A-Za-z0-9_]{3,30}" title="3–30 letters, numbers or underscores" autoCapitalize="none" value={form.handle} onChange={set('handle')} placeholder="your_channel"/></div>
     <p className="muted field-help">3–30 letters, numbers or underscores. People can open your channel at /channel/@{form.handle || 'your_channel'}.</p>
-    <CreatorChoice value={form.creator_type} onChange={creator_type => setForm(now => ({ ...now, creator_type }))}/>
+    <CreatorChoice value={form.creator_type} locked={!!opens} note={opens ? `You changed this recently. You can change it again on ${fullDate(opens)}.` : profile!.creator_type ? 'This choice appears on your channel. You can change it once in 30 days, and your channel shows when it changed.' : undefined} onChange={creator_type => setForm(now => ({ ...now, creator_type }))}/>
     <label htmlFor="bio">About</label><textarea id="bio" rows={4} maxLength={1000} value={form.bio} onChange={set('bio')} placeholder="What do you make?"/>
     <label htmlFor="interests" id="interests-label">Topics you like</label><input id="interests" maxLength={300} value={form.interests} onChange={set('interests')} placeholder="music, robotics, cooking"/>
     <p className="muted field-help">For you puts these topics first, together with what you watch, like and save.</p>

@@ -62,6 +62,29 @@ async function check() {
     profile.role='maintainer';
     await visit('dashboard');
     await page.getByText('Team access').waitFor();
+    // A ban needs a reason and the password, and a wrong password keeps the question open.
+    answers['GET /api/agents']={json:{agents:[{id:'bad',display_name:'Spam Farm',state:'active',created_at:'2026-01-01T00:00:00+00:00'}]}};
+    await visit('agents');
+    await page.getByRole('button',{name:'Ban',exact:true}).click();
+    const question=page.getByRole('dialog',{name:'Ban Spam Farm?'});
+    await question.getByText(/channel and videos disappear/).waitFor();
+    assert(await question.getByRole('button',{name:'Ban',exact:true}).isDisabled());
+    await question.getByLabel('Reason').fill('Sells fake followers');
+    await question.getByLabel('Your password').fill('wrong-password');
+    answers['PATCH /api/agents/bad']={status:403,json:{error:'Your password is not correct'}};
+    await question.getByRole('button',{name:'Ban',exact:true}).click();
+    await question.getByRole('alert').filter({hasText:'Your password is not correct'}).waitFor();
+    assert.equal(await question.getByLabel('Reason').inputValue(),'Sells fake followers');
+    answers['PATCH /api/agents/bad']={json:{state:'banned'}};
+    await question.getByLabel('Your password').fill('right-password');
+    await question.getByRole('button',{name:'Ban',exact:true}).click();
+    await question.waitFor({state:'detached'});
+    assert.deepEqual(JSON.parse(writes.filter(([url])=>url==='/api/agents/bad').at(-1)[1]),{action:'ban',reason:'Sells fake followers',password:'right-password'});
+    // The kind of account is locked for 30 days after a change.
+    profile={...profile,creator_type:'ai',type_changed_at:new Date().toISOString()};
+    await visit('settings');
+    await page.getByText(/You can change it again on/).waitFor();
+    assert(await page.getByRole('radio',{name:'Human'}).isDisabled());
     // A file that cannot play is explained on the page, and the next one can be chosen.
     profile={...profile,role:'agent',upload_terms_version:1};
     Object.assign(answers,{
@@ -85,7 +108,7 @@ async function check() {
     await page.getByRole('button',{name:'Publish video'}).click();
     await page.getByRole('alert').filter({hasText:"You used today's 60 minutes"}).waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access and refused uploads');
+    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, account kind and refused uploads');
   } finally {await browser.close();}
 }
 check().catch(err=>{console.error(err);process.exitCode=1;});

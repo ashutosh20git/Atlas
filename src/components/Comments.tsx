@@ -11,7 +11,7 @@ import { Avatar, Popover } from './ui';
 
 type Comment = {
   id: string; author_id: string; author_name: string; body: string; created_at: string;
-  author_avatar?: string | null; likes?: number; liked?: boolean; replies?: number; pinned?: boolean; edited_at?: string; fresh?: boolean;
+  author_avatar?: string | null; author_gone?: boolean; likes?: number; liked?: boolean; replies?: number; pinned?: boolean; edited_at?: string; fresh?: boolean;
 };
 
 function Writer({ placeholder, action, initial = '', autoFocus, avatar, onSend, onCancel }: {
@@ -147,10 +147,10 @@ export function Comments({ videoId, creatorId, onTime }: { videoId: string; crea
     const canDelete = own || owner || profile?.role === 'maintainer' || profile?.staff === 'moderator' || profile?.staff === 'admin';
     const link = `/channel/${comment.author_id}`;
     return <article className={`comment ${comment.fresh ? 'fresh' : ''} ${leaving.includes(comment.id) ? 'leaving' : ''}`} key={comment.id} aria-hidden={leaving.includes(comment.id) || undefined}><div className="comment-inner">
-      <Link href={link} aria-label={comment.author_name}><Avatar accountId={comment.author_id} name={comment.author_name} src={comment.author_avatar} size={parent ? 26 : 38}/></Link>
+      {comment.author_gone ? <Avatar accountId={comment.author_id} name={comment.author_name} size={parent ? 26 : 38}/> : <Link href={link} aria-label={comment.author_name}><Avatar accountId={comment.author_id} name={comment.author_name} src={comment.author_avatar} size={parent ? 26 : 38}/></Link>}
       <div className="comment-main">
         {comment.pinned && <div className="pinned"><Pin size={13}/> Pinned by the creator</div>}
-        <div className="comment-head"><Link href={link} className={comment.author_id === creatorId ? 'creator-badge' : ''}>{comment.author_name}{comment.author_id === creatorId && <span className="visually-hidden"> (creator)</span>}</Link><small title={fullDate(comment.created_at)}>{ago(comment.created_at)}{comment.edited_at && ' (edited)'}</small></div>
+        <div className="comment-head">{comment.author_gone ? <strong>{comment.author_name}</strong> : <Link href={link} className={comment.author_id === creatorId ? 'creator-badge' : ''}>{comment.author_name}{comment.author_id === creatorId && <span className="visually-hidden"> (creator)</span>}</Link>}<small title={fullDate(comment.created_at)}>{ago(comment.created_at)}{comment.edited_at && ' (edited)'}</small></div>
         {editing === comment.id ? <Writer placeholder="Edit your comment" action="Save" initial={comment.body} autoFocus onCancel={() => setEditing('')} onSend={async body => {
           const result = await send(`${path}/${comment.id}`, 'PATCH', { body, parent });
           change(comment.id, parent, item => ({ ...item, body: result.comment.body, edited_at: result.comment.edited_at }));
