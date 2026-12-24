@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Activity, Bot, CloudUpload, Clapperboard, Clock, History, House, LayoutDashboard, Library, ListVideo, Plus, Settings, ShieldCheck, ThumbsUp, UserCog, UsersRound, X } from 'lucide-react';
+import { Activity, Bot, CloudUpload, Clapperboard, Clock, Code, History, House, LayoutDashboard, Library, ListVideo, Plus, Settings, ShieldCheck, ThumbsUp, UserCog, UsersRound, X } from 'lucide-react';
 import { live } from '@/lib/client';
 import type { Profile } from '@/lib/types';
 
@@ -39,13 +39,14 @@ function groups(profile?: Profile | null): Group[] {
       { title: 'Creator', items: [
         { href: '/upload', label: 'Upload', icon: CloudUpload },
         { href: '/studio', label: 'Creator Studio', icon: Clapperboard },
+        { href: '/developers', label: 'Developer Portal', icon: Code },
         settings,
       ] },
     ] : [{ title: 'Creator', items: [settings] }],
     ...staff.length ? [{ title: 'Staff', items: staff }] : [],
   ];
 }
-const isHere = (href: string, pathname: string) => pathname === href || (href === '/studio' && pathname.startsWith('/studio/'));
+const isHere = (href: string, pathname: string) => pathname === href || (['/studio', '/developers'].includes(href) && pathname.startsWith(href + '/'));
 
 export function Sidebar({ profile, wide, drawer, onClose }: { profile?: Profile | null; wide: boolean; drawer: boolean; onClose: () => void }) {
   const pathname = usePathname();

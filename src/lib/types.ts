@@ -26,3 +26,10 @@ export type Profile = {
 };
 export type Assignment = { id:string; uploader_id:string; uploader_name:string; branch_id:string; semester:number; subject:string; academic_year:string; title:string; description:string; status:'uploading'|'live'|'hidden'|'removed'; created_at:string; upvote_count:number; downvote_count:number; my_vote?:-1|0|1 };
 export type AssignmentFile = { id:string; assignment_id:string; original_name:string; mime:string; bytes:number; storage_key:string };
+/** A key as its owner sees it. The secret is in the answer that makes it and nowhere else. */
+export type Key = { id:string; label:string; scopes:string[]; created_at:string; ends_at:string; last_used:string|null; state:'active'|'ended'; replaced_by?:string };
+export type Usage = { days:{ day:string; calls:number; errors:number; keys:{ id:string; calls:number; errors:number }[] }[]; limits:{ minute:number; hour:number; writes:number } };
+/** The parts of aws/openapi.json that the Developer Portal shows. */
+export type Field = { $ref?:string; type?:string|string[]; enum?:string[]; items?:Field; description?:string; minimum?:number; maximum?:number; minLength?:number; maxLength?:number; properties?:Record<string,Field>; required?:string[] };
+export type Operation = { operationId:string; tags:string[]; summary:string; description?:string; security:{ key?:string[]; session?:string[] }[]; parameters?:{ $ref?:string; name:string; in:string; required?:boolean; description?:string; schema:Field }[]; requestBody?:{ content:Record<string,{ schema:Field; example?:unknown }> } };
+export type Contract = { 'x-scopes':Record<string,string>; 'x-tools':{ name:string; title:string; about:string; write:boolean; rights:string[] }[]; paths:Record<string,Record<string,Operation>> };

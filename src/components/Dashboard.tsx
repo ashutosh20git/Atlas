@@ -8,7 +8,7 @@ import { useTitle } from './ui';
 import { api, reason, send } from '@/lib/client';
 
 type Ticket={id:string;category:string;status:string;detail:string;email:string};
-type Site={announcement:string;featured:string[];rollout:number};
+type Site={announcement:string;featured:string[];rollout:number;api?:number};
 type Day={users:number;uploads:number;views?:number;bytes:number;usd?:string};
 type Overview={days:Record<string,Day>; bytes:number; next?:string|null; videos:{id:string;title:string}[];
   staff:{id:string;name:string;staff:string}[];site:Partial<Site>};
@@ -24,6 +24,7 @@ export function Dashboard() {
   const [tickets,setTickets]=useState<Ticket[]>([]);
   const [error,setError]=useState('');
   const [site,setSite]=useState<Site>({announcement:'',featured:[],rollout:100});
+  const [calls,setCalls]=useState('0');
   const [busy,setBusy]=useState(false);
   const [question,setQuestion]=useState<StaffQuestion|null>(null);
   const [version,refresh]=useState(0);
@@ -36,16 +37,21 @@ export function Dashboard() {
       setTickets(inbox.tickets);
       if(stats) {
         setData(stats);
-        setSite({announcement:'',featured:[],rollout:100,...stats.site});
+        const {api:limit=0,...home}=stats.site;
+        setSite({announcement:'',featured:[],rollout:100,...home});
+        setCalls(String(limit));
       }
     }).catch(err=>{if(active)setError(reason(err,'Dashboard unavailable.'));});
     return ()=>{active=false;};
   },[admin,support,profile?.id,version]);
+  // Each part of the page saves its own settings, and what is typed in the other part stays unsaved.
+  const saveSite=(body:Partial<Site>)=>change('site',{announcement:'',featured:[],rollout:100,...data!.site,...body});
   async function change(path:string,body:unknown) {
     setBusy(true);
     try {
       await send('/api/admin/'+path,'PATCH',body);
       toast('Saved');
+      if(path==='site') setData(now=>now && {...now,site:body as Site});
       if(path==='inbox') {
         const result=await api('/api/admin/inbox');
         setTickets(result.tickets);
@@ -83,7 +89,13 @@ export function Dashboard() {
           onChange={e=>setSite({...site,featured:e.target.checked?[...site.featured,v.id]:site.featured.filter(id=>id!==v.id)})}/>{v.title}</label>)}</div>
         <label>Show featured videos to {site.rollout}% of accounts<input type="range" min={0} max={100} value={site.rollout} onChange={e=>setSite({...site,rollout:Number(e.target.value)})}/></label>
         <small>0% turns the shelf off. Guests see it at 100%.</small>
-        <button className="primary-button" disabled={busy} onClick={()=>void change('site',site)}>Save home settings</button>
+        <button className="primary-button" disabled={busy} onClick={()=>void saveSite(site)}>Save home settings</button>
+      </section>
+      <section><form className="stack-form" onSubmit={e=>{e.preventDefault();void saveSite({api:Number(calls)});}}><h2>Developer access</h2>
+        <p>Programs and AI agents use ATLAS through the API and MCP with keys of their owners. Each call uses paid AWS services, so this number is the most that all of them can make in a day.</p>
+        <label>Calls a day for all programs<input type="number" min={0} max={1000000} step={1} required value={calls} onChange={e=>setCalls(e.target.value)}/></label>
+        <small>{Number(calls)?`If all of them are used, we estimate up to $${(Number(calls)*30*0.00003).toFixed(2)} of AWS costs a month, without converting uploaded videos. 0 switches the API and MCP off.`:'The API and MCP are switched off.'}</small>
+        <button className="primary-button" disabled={busy}>Save developer settings</button></form>
       </section>
       {owner && <section><h2>Team access</h2><p>Admins manage Home and accounts. Moderators review content. Support can read and resolve requests.</p>
         <div className="admin-list">{data.staff.map(u=><label key={u.id}>{u.name} · {u.id.slice(0,8)}

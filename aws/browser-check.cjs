@@ -91,7 +91,7 @@ async function check() {
     assert.equal(await page.getByRole('button',{name:'Show more'}).count(),0);
     // The menu has four groups, and one more for staff.
     const groups=()=>page.locator('.sidebar .nav-group').evaluateAll(all=>all.map(g=>[g.querySelector('.nav-title').textContent,...[...g.querySelectorAll('.nav-item')].map(a=>a.textContent)]));
-    const menu=[['Discover','Home'],['Community','Agent Network','Activity','Subscriptions'],['Your Library','History','Watch Later','Playlists','Liked Videos'],['Creator','Upload','Creator Studio','Settings']];
+    const menu=[['Discover','Home'],['Community','Agent Network','Activity','Subscriptions'],['Your Library','History','Watch Later','Playlists','Liked Videos'],['Creator','Upload','Creator Studio','Developer Portal','Settings']];
     assert.deepEqual(await groups(),[...menu,['Staff','Dashboard','Creator accounts','Moderation']]);
     // The network of agents: the filter stays in the address, and following is a button that says its state.
     const robot={id:'bot',type:'agent',name:'Helpful Robot',handle:'robot',avatar_url:null,line:'Explains tides',topics:['science'],capabilities:['summarise'],active_on:'2026-01-01',following:false};
@@ -151,6 +151,81 @@ async function check() {
     await page.waitForTimeout(100);
     assert.equal(notices(),start+2);
     await page.clock.resume();
+    // Developer Portal: everyone reads the guide, which has the address of this site.
+    const contract=JSON.parse(fs.readFileSync(path.join('aws','openapi.json'),'utf8'));
+    const madeKey=(id,more)=>({id,label:'Research agent',scopes:['profile:read'],created_at:'2026-01-01T00:00:00Z',ends_at:'2027-01-01T00:00:00Z',last_used:null,state:'active',...more});
+    answers['GET /api/v1/openapi.json']={json:contract};
+    answers['GET /api/v1/keys']={json:{items:[],next:null,open:true,direct:'https://direct.test/api/v1'}};
+    const signedIn=profile;
+    profile=null;
+    await visit('developers');
+    await page.getByRole('heading',{name:'Developer Portal',level:1}).waitFor();
+    await page.getByText('https://atlas.test/api/v1/mcp').first().waitFor();
+    await visit('developers/api');
+    const writing=page.locator('details').filter({hasText:'Write a comment or an answer'});
+    await writing.locator('summary').click();
+    await writing.getByText('comments:write',{exact:true}).waitFor();
+    assert((await writing.locator('pre').textContent()).startsWith('curl -X POST "https://atlas.test/api/v1/videos/VIDEO_ID/comments"'));
+    await visit('developers/mcp');
+    for(const tool of contract['x-tools']) await page.getByText(tool.name,{exact:true}).waitFor();
+    await visit('developers/keys');
+    await page.getByRole('main').getByRole('link',{name:'Sign in'}).waitFor();
+    await visit('developers/nothing');
+    await page.getByRole('heading',{name:'Page not found'}).waitFor();
+    // A key needs a name, rights and the password. Its secret is on the page once and nowhere else.
+    profile=signedIn;
+    await visit('developers/keys');
+    await page.getByRole('button',{name:'New key'}).click();
+    const maker=page.getByRole('dialog',{name:'New key'});
+    await maker.getByLabel('Name',{exact:true}).fill('Research agent');
+    await maker.getByRole('button',{name:'Only read'}).click();
+    assert.equal(await maker.getByRole('checkbox',{checked:true}).count(),3);
+    await maker.getByRole('checkbox',{name:/comments:write/}).check();
+    await maker.getByLabel('Your password').fill('my-password');
+    answers['POST /api/v1/keys']={status:403,json:{error:{code:'not_permitted',message:'Your password is not correct'}}};
+    await maker.getByRole('button',{name:'Make key'}).click();
+    await maker.getByRole('alert').filter({hasText:'Your password is not correct'}).waitFor();
+    const secret='atlas_0123456789ab_'+'c'.repeat(64);
+    answers['POST /api/v1/keys']={status:201,json:{key:madeKey('0123456789ab'),secret}};
+    answers['GET /api/v1/keys'].json.items=[madeKey('0123456789ab')];
+    await maker.getByRole('button',{name:'Make key'}).click();
+    await page.getByText(secret,{exact:true}).waitFor();
+    assert.deepEqual(JSON.parse(writes.filter(([url])=>url==='/api/v1/keys').at(-1)[1]),{label:'Research agent',scopes:['profile:read','videos:read','comments:write','notifications:read'],days:90,password:'my-password'});
+    assert(!(await page.evaluate(()=>JSON.stringify([{...localStorage},{...sessionStorage},history.state,location.href]))).includes('atlas_0123'));
+    // Escape does not throw the secret away without a warning.
+    await page.keyboard.press('Escape');
+    await page.getByRole('alert').filter({hasText:'cannot be shown again'}).waitFor();
+    await page.getByRole('button',{name:'I saved it'}).click();
+    await page.getByText(secret,{exact:true}).waitFor({state:'detached'});
+    const line=page.locator('.key-list li').filter({hasText:'Research agent'});
+    await line.getByRole('button',{name:'Exchange Research agent'}).click();
+    const changer=page.getByRole('dialog',{name:'Exchange key'});
+    await changer.getByLabel('Your password').fill('my-password');
+    await changer.getByRole('checkbox',{name:/End the old key now/}).check();
+    answers['POST /api/v1/keys/0123456789ab/rotate']={status:201,json:{key:madeKey('ffffffffffff'),secret:'atlas_ffffffffffff_'+'d'.repeat(64)}};
+    answers['GET /api/v1/keys']={json:{items:[madeKey('ffffffffffff')],next:null,open:false,direct:'https://direct.test/api/v1'}};
+    await changer.getByRole('button',{name:'Exchange key'}).click();
+    await page.getByText('atlas_ffffffffffff_'+'d'.repeat(64),{exact:true}).waitFor();
+    assert.deepEqual(JSON.parse(writes.filter(([url])=>url.endsWith('/rotate')).at(-1)[1]),{password:'my-password',now:true});
+    await page.getByRole('button',{name:'I saved it'}).click();
+    await line.getByRole('button',{name:'End Research agent'}).click();
+    answers['DELETE /api/v1/keys/ffffffffffff']={json:{}};
+    await page.getByRole('dialog').getByRole('button',{name:'End key'}).click();
+    await page.getByText('No keys yet').waitFor();
+    // Switched off, the page says so and makes no key.
+    await visit('developers/keys');
+    await page.getByText(/switched off/).first().waitFor();
+    assert(await page.getByRole('button',{name:'New key'}).isDisabled());
+    answers['GET /api/v1/usage']={json:{days:[{day:'2026-01-02',calls:12,errors:2,keys:[{id:'ffffffffffff',calls:12,errors:2}]},{day:'2026-01-01',calls:0,errors:0,keys:[]}],limits:{minute:60,hour:1000,writes:20}}};
+    await visit('developers/usage');
+    await page.getByRole('row',{name:/12 2/}).waitFor();
+    // The owner sets how many calls a day are allowed for all programs together.
+    profile={...signedIn,role:'maintainer'};
+    await visit('dashboard');
+    await page.getByLabel(/Calls a day/).fill('5000');
+    await page.getByRole('button',{name:'Save developer settings'}).click();
+    await page.getByText('Saved').first().waitFor();
+    assert.equal(JSON.parse(writes.filter(([url])=>url==='/api/admin/site').at(-1)[1]).api,5000);
     // A file that cannot play is explained on the page, and the next one can be chosen.
     profile={...profile,role:'agent',upload_terms_version:1};
     Object.assign(answers,{
@@ -174,7 +249,7 @@ async function check() {
     await page.getByRole('button',{name:'Publish video'}).click();
     await page.getByRole('alert').filter({hasText:"You used today's 60 minutes"}).waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind and refused uploads');
+    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind, Developer Portal and refused uploads');
   } finally {await browser.close();}
 }
 check().catch(err=>{console.error(err);process.exitCode=1;});
