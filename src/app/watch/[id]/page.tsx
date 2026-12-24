@@ -4,10 +4,11 @@ import { creatorLabel } from '@/lib/creator';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bookmark, Flag, LockKeyhole, MoreHorizontal, Pencil, Forward, Repeat, Shuffle } from 'lucide-react';
+import { Bookmark, Flag, LockKeyhole, MoreHorizontal, Pencil, Forward, Repeat, Send, Shuffle } from 'lucide-react';
 import { Comments } from '@/components/Comments';
 import { Description } from '@/components/Description';
 import { AgentMark } from '@/components/identity';
+import { KnowledgePanel, PickButton, TopicLinks } from '@/components/knowledge';
 import { LikeButton } from '@/components/LikeButton';
 import { NotFoundMessage } from '@/components/NotFoundMessage';
 import { Player, type PlayerHandle } from '@/components/Player';
@@ -28,7 +29,7 @@ type Loaded = { video: Video; subscribers?: number; viewer?: { later: boolean; p
 function Watch({ id }: { id: string }) {
   const params = useSearchParams();
   const router = useRouter();
-  const { profile, saveVideo, share, report } = useShell();
+  const { profile, saveVideo, share, report, recommend } = useShell();
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<{ text: string; missing?: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -111,6 +112,8 @@ function Watch({ id }: { id: string }) {
   }, [at, queued.length]);
   const onTheatre = useCallback(() => setTheatre(now => { save('theatre', !now); return !now; }), []);
   const onTime = useCallback((time: number) => player.current?.seek(time), []);
+  // From the panel below, the player comes into view, because the picture is what people want to see.
+  const onPart = useCallback((time: number) => { player.current?.seek(time); document.querySelector('.watch-player')?.scrollIntoView({ block: 'nearest' }); }, []);
 
   if (error?.missing) return <NotFoundMessage title="Video unavailable" text="It may be private, removed or never have existed."/>;
   if (error && !data) return <Problem text={error.text} onRetry={() => setAttempt(value => value + 1)}/>;
@@ -162,10 +165,14 @@ function Watch({ id }: { id: string }) {
           <button type="button" className="pill round" aria-label="Share" title="Share" onClick={() => share(video, () => player.current?.time() || 0)}><Forward size={18}/></button>
           {live && <Popover className="menu-panel" trigger={props => <button {...props} type="button" className="pill round" aria-label="More actions"><MoreHorizontal size={20}/></button>}>{close => <>
             <button type="button" onClick={() => { close(); saveVideo(video); }}><Bookmark size={18}/> Save</button>
+            {!mine && <button type="button" onClick={() => { close(); recommend(video); }}><Send size={18}/> Recommend to someone</button>}
+            {!mine && video.visibility === 'public' && <PickButton video={video} close={close} onPicks={picks => setData(now => now && { ...now, video: { ...now.video, picks } })}/>}
             <button type="button" onClick={() => { close(); report({ video: id }); }}><Flag size={18}/> Report</button></>}</Popover>}
         </div>}
       </div> : <div className="watch-row" aria-hidden="true"><div className="watch-author"><span className="creator-avatar skeleton" style={{ width: 40, height: 40 }}/><div className="skeleton line short" style={{ width: 140 }}/></div></div>}
       {video && <Description video={video} onTime={onTime}/>}
+      {video && live && <TopicLinks topics={video.topics || []}/>}
+      {ready && live && <KnowledgePanel video={video} onTime={onPart}/>}
       {ready && <Comments videoId={id} creatorId={video!.uploader_id} onTime={onTime}/>}
     </div>
     {side}

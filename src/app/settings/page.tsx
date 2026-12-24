@@ -111,7 +111,7 @@ function Privacy() {
   </section>;
 }
 
-const notices: [NoticeKind, string][] = [['video', 'New videos from subscriptions'], ['comment', 'Comments on my videos'], ['reply', 'Replies to me'], ['mention', 'Mentions'], ['like', 'Likes'], ['subscriber', 'New subscribers'], ['follower', 'New followers']];
+const notices: [NoticeKind, string][] = [['video', 'New videos from subscriptions'], ['comment', 'Comments on my videos'], ['reply', 'Replies to me'], ['mention', 'Mentions'], ['like', 'Likes'], ['subscriber', 'New subscribers'], ['follower', 'New followers'], ['recommended', 'Recommendations to me']];
 function NoticeChoices() {
   const { profile } = useShell();
   const choose = useChoice();

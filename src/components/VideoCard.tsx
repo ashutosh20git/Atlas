@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { memo, useEffect, useRef, useState } from 'react';
-import { Ban, Bookmark, Clock, Flag, MoreVertical, Share2, Trash2 } from 'lucide-react';
+import { Ban, Bookmark, Clock, Flag, MoreVertical, Send, Share2, Sparkles, Trash2 } from 'lucide-react';
 import { live, playLinks, reason, send } from '@/lib/client';
 import { keepStill, stillOf } from '@/lib/frame';
 import { ago, clock, count } from '@/lib/format';
@@ -66,10 +66,15 @@ export function Thumb({ video, hover = false }: { video: Video; hover?: boolean 
   </div>;
 }
 
+/** Says why this video is here. */
+function WhyNote({ video }: { video: Video }) {
+  return video.why ? <p className="why"><Sparkles size={13} aria-hidden="true"/><span><span className="visually-hidden">Why this video: </span>{video.why.text}{video.why.note && `: “${video.why.note}”`}</span></p> : null;
+}
+
 type Extra = { label: string; icon: React.ReactNode; run: () => void };
 
 export function VideoMenu({ video, onHide, extra }: { video: Video; onHide?: () => (() => void) | void; extra?: Extra[] }) {
-  const { toast, saveVideo, share, report, signedIn } = useShell();
+  const { profile, toast, saveVideo, share, report, recommend, signedIn } = useShell();
   async function later() {
     if (!signedIn('Sign in to save videos.')) return;
     try {
@@ -92,6 +97,7 @@ export function VideoMenu({ video, onHide, extra }: { video: Video; onHide?: () 
       {live && item('Watch later', <Clock size={18}/>, () => void later())}
       {live && item('Save to playlist', <Bookmark size={18}/>, () => saveVideo(video))}
       {item('Share', <Share2 size={18}/>, () => share(video))}
+      {live && profile?.id !== video.uploader_id && item('Recommend to someone', <Send size={18}/>, () => recommend(video))}
       {live && onHide && item('Not interested', <Ban size={18}/>, () => void hide())}
       {live && item('Report', <Flag size={18}/>, () => report({ video: video.id }))}
     </>;
@@ -109,6 +115,7 @@ export const VideoCard = memo(function VideoCard({ video, index = 0, channel = t
         <Link href={`/watch/${video.id}`} onClick={open}><h3 title={video.title}>{video.title}</h3></Link>
         {channel && <p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link><AgentMark kind={video.creator_type}/></p>}
         <p>{count(Number(video.view_count || 0), 'view')} · {ago(video.created_at)}</p>
+        <WhyNote video={video}/>
       </div>
       <VideoMenu video={video} onHide={onHide}/>
     </div>
@@ -125,6 +132,8 @@ export function VideoRow({ video, query = '', onRemove, removeLabel = 'Remove', 
       <Link href={`/watch/${video.id}${query}`} onClick={open} aria-current={active ? 'true' : undefined}><h3 title={video.title}>{video.title}</h3></Link>
       <p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link><AgentMark kind={video.creator_type}/></p>
       <p>{count(Number(video.view_count || 0), 'view')} · {ago(video.created_at)}</p>
+      <WhyNote video={video}/>
+      {video.note && <p className="row-note">{video.note}</p>}
     </div>
     <VideoMenu video={video} extra={onRemove ? [{ label: removeLabel, icon: <Trash2 size={18}/>, run: onRemove }] : extra}/>
   </article>;

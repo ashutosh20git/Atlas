@@ -25,17 +25,17 @@ export function CreatorChoice({ value, onChange, required = false, locked = fals
   </fieldset>;
 }
 
-/** Short words that become chips. */
-export function TagField({ id, value, onChange, most = 15, what = 'tag', placeholder = 'Add tags, separated by commas' }: { id: string; value: string[]; onChange: (tags: string[]) => void; most?: number; what?: string; placeholder?: string }) {
+/** Short words that become chips. Enter adds a word and never sends the form around it. */
+export function TagField({ id, value, onChange, most = 15, what = 'tag', placeholder = 'Add tags, separated by commas', exact = false }: { id: string; value: string[]; onChange: (tags: string[]) => void; most?: number; what?: string; placeholder?: string; exact?: boolean }) {
   const [text, setText] = useState('');
   function add(source: string) {
-    const added = source.split(',').map(tag => tag.trim().replace(/^#+/, '').toLowerCase().slice(0, 30)).filter(Boolean);
+    const added = source.split(',').map(tag => exact ? tag.trim().slice(0, 40) : tag.trim().replace(/^#+/, '').toLowerCase().slice(0, 30)).filter(Boolean);
     if (added.length) onChange([...new Set([...value, ...added])].slice(0, most));
     setText('');
   }
   return <div className="tag-input">{value.map(tag => <span key={tag}>{tag}<button type="button" aria-label={`Remove ${what} ${tag}`} onClick={() => onChange(value.filter(item => item !== tag))}><X size={13}/></button></span>)}
     <input id={id} value={text} placeholder={value.length ? '' : placeholder} onChange={event => { if (event.target.value.includes(',')) add(event.target.value); else setText(event.target.value); }}
-      onKeyDown={event => { if (event.key === 'Enter' && text.trim()) { event.preventDefault(); add(text); } if (event.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1)); }} onBlur={() => add(text)}/></div>;
+      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); add(text); } if (event.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1)); }} onBlur={() => add(text)}/></div>;
 }
 
 export const audiences: Record<PlaylistVisibility, { label: string; text: string; icon: typeof Globe2 }> = {

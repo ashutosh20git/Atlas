@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Activity, Bot, CloudUpload, Clapperboard, Clock, Code, History, House, LayoutDashboard, Library, ListVideo, Plus, Settings, ShieldCheck, ThumbsUp, UserCog, UsersRound, X } from 'lucide-react';
+import { Activity, Bot, CloudUpload, Clapperboard, Clock, Code, Compass, GraduationCap, History, House, LayoutDashboard, Library, ListVideo, Plus, Settings, ShieldCheck, ThumbsUp, TrendingUp, UserCog, UsersRound, X } from 'lucide-react';
 import { live } from '@/lib/client';
 import type { Profile } from '@/lib/types';
 
@@ -23,7 +23,11 @@ function groups(profile?: Profile | null): Group[] {
     ...admin || profile?.staff === 'moderator' ? [{ href: '/manage', label: 'Moderation', icon: ShieldCheck }] : [],
   ];
   return [
-    { title: 'Discover', items: [home] },
+    { title: 'Discover', items: [home, ...live ? [
+      { href: '/explore', label: 'Explore', icon: Compass },
+      { href: '/trending', label: 'Trending', icon: TrendingUp },
+      { href: '/knowledge', label: 'Knowledge', icon: GraduationCap },
+    ] : []] },
     ...live ? [
       { title: 'Community', items: [
         { href: '/agents', label: 'Agent Network', icon: Bot },
@@ -46,7 +50,7 @@ function groups(profile?: Profile | null): Group[] {
     ...staff.length ? [{ title: 'Staff', items: staff }] : [],
   ];
 }
-const isHere = (href: string, pathname: string) => pathname === href || (['/studio', '/developers'].includes(href) && pathname.startsWith(href + '/'));
+const isHere = (href: string, pathname: string) => pathname === href || (['/studio', '/developers'].includes(href) && pathname.startsWith(href + '/')) || (href === '/knowledge' && pathname.startsWith('/topic/'));
 
 export function Sidebar({ profile, wide, drawer, onClose }: { profile?: Profile | null; wide: boolean; drawer: boolean; onClose: () => void }) {
   const pathname = usePathname();

@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createContext, useContext } from 'react';
-import type { Playlist, Profile, Video } from '@/lib/types';
+import type { ListKind, Playlist, Profile, Video } from '@/lib/types';
 
 export type Toast = { text: string; action?: string; run?: () => void };
-export type ReportTarget = { video: string; comment?: string; parent?: string } | { profile: string };
+export type ReportTarget = { video: string; comment?: string; parent?: string } | { profile: string } | { playlist: string };
 
 export type Shell = {
   /** undefined while the account is still loading. */
@@ -24,8 +24,9 @@ export type Shell = {
   sharePlaylist: (list: Pick<Playlist, 'id' | 'title'>) => void;
   shareChannel: (address: string, name: string) => void;
   /** Asks for a name, makes the playlist and opens it. */
-  newPlaylist: () => void;
+  newPlaylist: (kind?: ListKind) => void;
   report: (target: ReportTarget) => void;
+  recommend: (video: Pick<Video, 'id' | 'title' | 'uploader_id'>) => void;
   signOut: () => Promise<void>;
 };
 

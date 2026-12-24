@@ -1,3 +1,5 @@
+import type { Piece } from './knowledge';
+
 export type Cue = { start: number; end: number; text: string };
 
 const time = String.raw`(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})`;
@@ -16,6 +18,13 @@ export function readCaptions(source: string): Cue[] {
     if (text && value(5) > value(1)) cues.push({ start: value(1), end: value(5), text });
   }
   return cues;
+}
+
+/** A transcript in pieces: with times from WebVTT or SubRip, or paragraphs of plain text. */
+export function readTranscript(source: string): Piece[] {
+  const cues = readCaptions(source);
+  if (cues.length) return cues.map(({ start, text }) => ({ start, text }));
+  return source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n{2,}/).map(text => ({ start: null, text: text.trim() })).filter(piece => piece.text);
 }
 
 function stamp(value: number) {

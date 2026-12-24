@@ -7,7 +7,7 @@ import * as tus from 'tus-js-client';
 import { PlaylistSelect } from '@/components/playlists';
 import { SignInLink, useShell } from '@/components/shell-context';
 import { useTitle } from '@/components/ui';
-import { blank, CaptionsPicker, detailsBody, TextFields, ThumbnailPicker, VisibilityFields, type Details } from '@/components/VideoFields';
+import { blank, CaptionsPicker, detailsBody, KnowledgeFields, TextFields, ThumbnailPicker, VisibilityFields, type Details, type Script } from '@/components/VideoFields';
 import { api, ApiError, live, putFile, send } from '@/lib/client';
 import { setGuard } from '@/lib/guard';
 import { makePoster } from '@/lib/poster';
@@ -42,6 +42,9 @@ async function readDuration(file: File): Promise<{ duration_s?: number }> {
       video.src = url;
     });
   } finally {
+    video.onloadedmetadata = video.onerror = null;
+    video.removeAttribute('src');
+    video.load();
     URL.revokeObjectURL(url);
   }
 }
@@ -97,6 +100,8 @@ export default function UploadPage() {
   const [declaration, setDeclaration] = useState(false);
   const [poster, setPoster] = useState<Blob | null>(null);
   const [captions, setCaptions] = useState<{ name: string; file: Blob } | null>(null);
+  const [script, setScript] = useState<Script | null>(null);
+  const preview = useRef<HTMLVideoElement | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [previewFails, setPreviewFails] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -126,7 +131,12 @@ export default function UploadPage() {
     if (!file) { setPreviewUrl(''); return; }
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
+    return () => {
+      // The player lets go of the file first. Otherwise it goes on asking for a link that has ended.
+      preview.current?.removeAttribute('src');
+      preview.current?.load();
+      URL.revokeObjectURL(url);
+    };
   }, [file]);
 
   function showProgress(bytes: number, total: number) {
@@ -242,8 +252,9 @@ export default function UploadPage() {
         activeUpload.current = null;
         setStage('finalizing');
         // The video matters more than its extras, so a failed picture does not stop it.
-        const extras = await Promise.allSettled([poster && steady(() => putFile('poster', poster, uploadRecord.id)), captions && steady(() => putFile('captions', captions.file, uploadRecord.id))]);
-        if (extras.some(item => item.status === 'rejected')) toast('The thumbnail or captions did not upload. Add them again from Creator Studio.');
+        const extras = await Promise.allSettled([poster && steady(() => putFile('poster', poster, uploadRecord.id)), captions && steady(() => putFile('captions', captions.file, uploadRecord.id)),
+          script && steady(() => putFile('transcript', script.file, uploadRecord.id, false, script.by))]);
+        if (extras.some(item => item.status === 'rejected')) toast('The thumbnail, captions or transcript did not upload. Add them again from Creator Studio.');
         const result = await completeUpload(uploadRecord.id,3);
         if (result?.status === 'failed') {
           // Nothing to resume: this file cannot be played. The details stay for the next one.
@@ -358,7 +369,7 @@ export default function UploadPage() {
             <input ref={fileInput} className="visually-hidden" type="file" aria-label="Video file" accept=".mp4,.webm,video/mp4,video/webm" onChange={event => { selectFile(event.target.files?.[0]); event.target.value = ''; }}/>
             <div className={`dropzone ${dragging ? 'dragging' : ''} ${file ? 'chosen' : ''}`} onDragEnter={event => { event.preventDefault(); if (stage === 'idle') setDragging(true); }} onDragOver={event => event.preventDefault()}
               onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }} onDrop={event => { event.preventDefault(); setDragging(false); selectFile(event.dataTransfer.files[0]); }}>
-              {file && previewUrl && !previewFails ? <video className="upload-preview" src={previewUrl} controls muted playsInline preload="metadata" aria-label="Preview of your video" onError={() => setPreviewFails(true)}/> : <div className="drop-icon"><UploadCloud size={28}/></div>}
+              {file && previewUrl && !previewFails ? <video ref={element => { if (element) preview.current = element; }} className="upload-preview" src={previewUrl} controls muted playsInline preload="metadata" aria-label="Preview of your video" onError={() => setPreviewFails(true)}/> : <div className="drop-icon"><UploadCloud size={28}/></div>}
               <strong>{file ? file.name : dragging ? 'Drop it here' : 'Drag your video here'}</strong>
               <p>{file ? `${sizeText(file.size)} selected` : 'or choose a file from your device'}</p>
               {file && previewFails && <p>This browser cannot show a preview. You can still try to upload the file.</p>}
@@ -372,6 +383,7 @@ export default function UploadPage() {
             <TextFields value={details} onChange={setDetails}/>
             {file && <ThumbnailPicker source={file} value={poster} onChange={setPoster} suggest/>}
             {live && <CaptionsPicker value={captions} onChange={setCaptions}/>}
+            {live && <KnowledgeFields value={details} onChange={setDetails} script={script} onScript={setScript}/>}
           </fieldset>
         </div>
         <div className="form-side">

@@ -11,6 +11,7 @@ import { CardSkeletons, VideoCard } from '@/components/VideoCard';
 import { api, live } from '@/lib/client';
 import { useFeed } from '@/lib/feed';
 import { count } from '@/lib/format';
+import { useTopics } from '@/lib/knowledge';
 import { readInterests, type Interests } from '@/lib/interests';
 import { load } from '@/lib/store';
 import type { Channel, Video } from '@/lib/types';
@@ -60,6 +61,8 @@ function Catalog() {
   const [url, setUrl] = useState<string | null>(null);
   const filterKeys = Object.keys(filters) as (keyof typeof filters)[];
   const chosen = filterKeys.map(key => params.get(key) || '').join('|');
+  const topic = params.get('topic') || '';
+  const { topics } = useTopics(live && !!query);
   useTitle(query || undefined);
 
   useEffect(() => {
@@ -67,9 +70,10 @@ function Catalog() {
     if (query) {
       const search = new URLSearchParams({ q: query, limit: '24' });
       chosen.split('|').forEach((value, i) => { if (value) search.set(filterKeys[i], value); });
+      if (topic) search.set('topic', topic);
       setUrl(`/api/videos?${search}`);
     } else setUrl(tab === 'latest' ? '/api/videos?limit=24' : `/api/videos?feed=foryou&limit=24&seen=${load<string[]>('seen', []).join(',')}`);
-  }, [query, tab, chosen]);
+  }, [query, tab, chosen, topic]);
 
   const { page, error, loadingMore, more, remove, insert, retry } = useFeed(url);
   const videos = useMemo(() => !page ? [] : live || query || tab === 'latest' ? page.videos : rankVideos(page.videos, readInterests()), [page, query, tab]);
@@ -88,13 +92,14 @@ function Catalog() {
     {query ? <div className="feed-heading"><h1>Results for “{query}”</h1>
       {page?.corrected && <p className="muted">Nothing matched exactly. Showing results for <strong>{page.corrected}</strong>.</p>}
       {live && <div className="filter-row">{filterKeys.map(key => <label key={key}><span className="visually-hidden">{filters[key].label}</span>
-        <select value={params.get(key) || ''} className={params.get(key) ? 'set' : ''} onChange={event => filter(key, event.target.value)}>{Object.entries(filters[key].options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>)}</div>}
+        <select value={params.get(key) || ''} className={params.get(key) ? 'set' : ''} onChange={event => filter(key, event.target.value)}>{Object.entries(filters[key].options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>)}
+        <label><span className="visually-hidden">Topic</span><select value={topic} className={topic ? 'set' : ''} onChange={event => filter('topic', event.target.value)}><option value="">Any topic</option>{topics?.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label></div>}
     </div> : <>
       {highlights?.announcement && <div className="atlas-announcement" role="status">{highlights.announcement}</div>}
       {tab==='foryou' && !!highlights?.featured.length && <section><h2>Featured</h2><div className="video-grid">
         {highlights.featured.map((video,index)=><VideoCard key={video.id} video={video} index={index}/>)}
       </div></section>}
-      <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">ATLAS VIDEO</div><h1>Explore videos</h1></div></div>
+      <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">ATLAS VIDEO</div><h1>Home</h1></div></div>
       <div className="feed-tabs" role="tablist" aria-label="Choose a video feed">
         {[['foryou', 'For you'], ['latest', 'Latest']].map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => choose(value)}>{label}</button>)}
         <span className="tab-line" style={{ transform: `translateX(${tab === 'latest' ? 100 : 0}%)` }}/>

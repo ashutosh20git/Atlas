@@ -14,7 +14,7 @@ import { SignInLink } from './shell-context';
 import { Avatar, Popover } from './ui';
 
 type Notice = {
-  id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'mention' | 'subscriber' | 'follower' | 'ready' | 'failed';
+  id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'mention' | 'subscriber' | 'follower' | 'recommended' | 'ready' | 'failed';
   content_id: string | null; title: string; subject?: string; created_at: string; read_at: string | null;
   actor_id?: string | null; actor_name?: string; actor_avatar?: string | null; poster_url?: string | null; text?: string; problem?: Refusal | null;
 };
@@ -88,6 +88,7 @@ function describe(notice: Notice) {
     case 'comment': return <>{who} commented on “{notice.title}”: {notice.text}</>;
     case 'reply': return <>{who} replied to you: {notice.text}</>;
     case 'mention': return <>{who} mentioned you: {notice.text}</>;
+    case 'recommended': return <>{who} recommended “{notice.title}”{notice.text && `: ${notice.text}`}</>;
     case 'follower': return <>{who} followed you</>;
     case 'subscriber': return <>{who} subscribed to your channel</>;
     case 'ready': return <>“{notice.title}” is ready to watch</>;

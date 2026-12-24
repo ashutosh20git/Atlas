@@ -7,7 +7,7 @@ import { ArrowLeft, Trash2 } from 'lucide-react';
 import { NotFoundMessage } from '@/components/NotFoundMessage';
 import { useShell } from '@/components/shell-context';
 import { Problem } from '@/components/ui';
-import { CaptionsPicker, detailsBody, detailsOf, TextFields, ThumbnailPicker, VisibilityFields, type Details } from '@/components/VideoFields';
+import { CaptionsPicker, detailsBody, detailsOf, KnowledgeFields, TextFields, ThumbnailPicker, VisibilityFields, type Details, type Script } from '@/components/VideoFields';
 import { Personal } from '@/components/VideoLists';
 import { api, ApiError, playLinks, putFile, reason, send, tracked } from '@/lib/client';
 import { setGuard } from '@/lib/guard';
@@ -21,6 +21,7 @@ function Edit({ id }: { id: string }) {
   const [source, setSource] = useState<string | null>(null);
   const [poster, setPoster] = useState<Blob | null>(null);
   const [captions, setCaptions] = useState<{ name: string; file: Blob } | null>(null);
+  const [script, setScript] = useState<Script | null>(null);
   const [problem, setProblem] = useState<{ text: string; missing: boolean } | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,7 @@ function Edit({ id }: { id: string }) {
     return () => { active = false; };
   }, [id, attempt]);
 
-  const changed = !!video && !!details && (JSON.stringify(details) !== JSON.stringify(detailsOf(video)) || !!poster || !!captions);
+  const changed = !!video && !!details && (JSON.stringify(details) !== JSON.stringify(detailsOf(video)) || !!poster || !!captions || !!script);
   useEffect(() => {
     if (!changed) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -56,7 +57,8 @@ function Edit({ id }: { id: string }) {
     try {
       if (poster) { await putFile('poster', poster, id); setPoster(null); }
       if (captions) { await putFile('captions', captions.file, id); setCaptions(null); }
-      await send(`/api/videos/${id}`, 'PATCH', detailsBody(details!));
+      if (script) { await putFile('transcript', script.file, id, false, script.by); setScript(null); }
+      await send(`/api/videos/${id}`, 'PATCH', detailsBody(details!, detailsOf(video!)));
       const { video: fresh } = await api(`/api/videos/${id}`);
       setVideo(fresh); setDetails(detailsOf(fresh));
       toast('Changes saved');
@@ -66,6 +68,11 @@ function Edit({ id }: { id: string }) {
   async function dropCaptions() {
     try { await send('/api/images', 'PATCH', { kind: 'captions', id, version: null }); setVideo(now => now && { ...now, captions_url: null }); toast('Captions removed'); }
     catch (cause) { toast(reason(cause, 'Could not remove the captions.')); }
+  }
+  async function dropScript() {
+    if (!await confirm({ title: 'Remove the transcript?', text: 'Search no longer finds what is said in this video.', yes: 'Remove transcript' })) return;
+    try { await send('/api/images', 'PATCH', { kind: 'transcript', id, version: null }); setVideo(now => now && { ...now, transcript: null }); toast('Transcript removed'); }
+    catch (cause) { toast(reason(cause, 'Could not remove the transcript.')); }
   }
   async function remove() {
     if (!await confirm({ title: `Delete “${video!.title}”?`, text: 'It disappears from Atlas for everyone. You cannot undo this.', yes: 'Delete video' })) return;
@@ -79,7 +86,8 @@ function Edit({ id }: { id: string }) {
     <form className="upload-form" onSubmit={save}>
       <div className="form-main"><div className="form-section"><h2>Details</h2><TextFields value={details} onChange={setDetails}/>
         <ThumbnailPicker source={source} current={video.poster_url} value={poster} onChange={setPoster}/>
-        <CaptionsPicker has={!!video.captions_url} value={captions} onChange={setCaptions} onRemove={() => void dropCaptions()}/></div></div>
+        <CaptionsPicker has={!!video.captions_url} value={captions} onChange={setCaptions} onRemove={() => void dropCaptions()}/>
+        <KnowledgeFields value={details} onChange={setDetails} script={script} onScript={setScript} has={video.transcript} onRemoveScript={() => void dropScript()}/></div></div>
       <div className="form-side"><div className="side-section"><VisibilityFields value={details} onChange={setDetails}/></div>
         {message && <p className="form-error" role="alert">{message}</p>}
         <button className="primary-button full" disabled={busy || !changed}>{busy ? 'Saving…' : 'Save changes'}</button>

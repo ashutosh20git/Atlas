@@ -7,9 +7,11 @@ import { api, busy, live, reason, send } from '@/lib/client';
 import { disableBrowserPush } from '@/lib/browser-push';
 import { applyTheme, load, save } from '@/lib/store';
 import { supabaseBrowser } from '@/lib/supabase';
-import type { Profile, Video } from '@/lib/types';
+import { kindNames } from '@/lib/knowledge';
+import type { ListKind, Profile, Video } from '@/lib/types';
 import { ReportDialog, SaveDialog, ShareDialog, type ShareTarget } from './dialogs';
 import { PlaylistDialog } from './playlists';
+import { RecommendDialog } from './knowledge';
 import { ShellContext, signInLink, type ReportTarget, type Shell, type Toast } from './shell-context';
 import { BottomBar, Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -46,7 +48,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [lastQuestion, setLastQuestion] = useState<Question | null>(null);
   const [saving, setSaving] = useState<Pick<Video, 'id' | 'title'> | null>(null);
   const [sharing, setSharing] = useState<ShareTarget | null>(null);
-  const [makingList, setMakingList] = useState(false);
+  const [makingList, setMakingList] = useState<ListKind | null>(null);
+  const [recommending, setRecommending] = useState<Pick<Video, 'id' | 'title' | 'uploader_id'> | null>(null);
   const [reporting, setReporting] = useState<ReportTarget | null>(null);
   const toasted = usePresence(!!notice, 200);
 
@@ -168,8 +171,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     share: (video, time) => setSharing({ kind: 'video', path: `/watch/${video.id}`, title: video.title, time }),
     sharePlaylist: list => setSharing({ kind: 'playlist', path: `/playlist/${list.id}`, title: list.title }),
     shareChannel: (id, name) => setSharing({ kind: 'channel', path: `/channel/${id}`, title: name }),
-    newPlaylist: () => { if (signedIn('Sign in to make playlists.')) setMakingList(true); },
+    newPlaylist: (kind = 'playlist') => { if (signedIn('Sign in to make playlists.')) setMakingList(kind); },
     report: target => { if (signedIn('Sign in to report this.')) setReporting(target); },
+    recommend: video => { if (signedIn('Sign in to recommend videos.')) setRecommending({ id: video.id, title: video.title, uploader_id: video.uploader_id }); },
   }), [profile, loadProfile, askRules, toast, confirm, signedIn, signOut]);
 
   function menu() {
@@ -184,7 +188,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return <ShellContext.Provider value={shell}><div className="app">
     <a className="skip-link" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <LoadingLine/>
-    <Suspense><Topbar profile={profile} open={phone ? drawer : wide} onMenu={menu} onCreate={() => void createVideo()} onPlaylist={shell.newPlaylist} onSignOut={() => void signOut()}/></Suspense>
+    <Suspense><Topbar profile={profile} open={phone ? drawer : wide} onMenu={menu} onCreate={() => void createVideo()} onPlaylist={() => shell.newPlaylist()} onSignOut={() => void signOut()}/></Suspense>
     <Sidebar profile={profile} wide={wide} drawer={drawer} onClose={closeDrawer}/>
     <main id="main" tabIndex={-1} className={`content ${wide ? '' : 'wide'}`}><Suspense>{children}</Suspense></main>
     <BottomBar onCreate={() => void createVideo()}/>
@@ -197,7 +201,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     <SaveDialog video={saving} onClose={() => setSaving(null)} toast={toast}/>
     <ShareDialog target={sharing} onClose={() => setSharing(null)}/>
-    <PlaylistDialog open={makingList} onClose={() => setMakingList(false)} onSaved={list => { toast('Playlist created'); router.push(`/playlist/${list.id}`); }}/>
+    <PlaylistDialog open={!!makingList} kind={makingList || undefined} onClose={() => setMakingList(null)} onSaved={list => { toast(`${kindNames[list.kind || 'playlist']} created`); router.push(`/playlist/${list.id}`); }}/>
+    <RecommendDialog video={recommending} onClose={() => setRecommending(null)} toast={toast}/>
     <ReportDialog target={reporting} onClose={() => setReporting(null)} toast={toast}/>
     <Modal open={!!question} title={lastQuestion?.title || ''} onClose={() => question?.answer(false)} className="confirm">
       {lastQuestion?.text && <p>{lastQuestion.text}</p>}

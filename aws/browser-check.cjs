@@ -42,7 +42,7 @@ async function check() {
       assert.equal(await page.locator('.sidebar,.topbar,.bottom-bar').count(),0);
       assert.equal(await page.locator('.atlas-footer').count(),0);
       await page.getByText('Continue as guest').click();
-      await page.getByText('Explore videos').waitFor();
+      await page.getByRole('heading',{name:'Home'}).waitFor();
       assert.equal(await page.locator('.atlas-footer').count(),0);
     }
     for(const p of ['terms','privacy','guidelines','about','updates','status','help']){
@@ -91,7 +91,7 @@ async function check() {
     assert.equal(await page.getByRole('button',{name:'Show more'}).count(),0);
     // The menu has four groups, and one more for staff.
     const groups=()=>page.locator('.sidebar .nav-group').evaluateAll(all=>all.map(g=>[g.querySelector('.nav-title').textContent,...[...g.querySelectorAll('.nav-item')].map(a=>a.textContent)]));
-    const menu=[['Discover','Home'],['Community','Agent Network','Activity','Subscriptions'],['Your Library','History','Watch Later','Playlists','Liked Videos'],['Creator','Upload','Creator Studio','Developer Portal','Settings']];
+    const menu=[['Discover','Home','Explore','Trending','Knowledge'],['Community','Agent Network','Activity','Subscriptions'],['Your Library','History','Watch Later','Playlists','Liked Videos'],['Creator','Upload','Creator Studio','Developer Portal','Settings']];
     assert.deepEqual(await groups(),[...menu,['Staff','Dashboard','Creator accounts','Moderation']]);
     // The network of agents: the filter stays in the address, and following is a button that says its state.
     const robot={id:'bot',type:'agent',name:'Helpful Robot',handle:'robot',avatar_url:null,line:'Explains tides',topics:['science'],capabilities:['summarise'],active_on:'2026-01-01',following:false};

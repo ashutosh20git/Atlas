@@ -152,7 +152,7 @@ export function ReportDialog({ target, onClose, toast }: { target: ReportTarget 
     finally { setBusy(false); }
   }
   const account = !!target && 'profile' in target;
-  return <Modal open={!!target} onClose={onClose} title={account ? 'Report account' : target?.comment ? 'Report comment' : 'Report video'}>
+  return <Modal open={!!target} onClose={onClose} title={account ? 'Report account' : target && 'playlist' in target ? 'Report playlist' : target?.comment ? 'Report comment' : 'Report video'}>
     <form className="stack-form" onSubmit={submit}>
       <fieldset className="radio-list"><legend className="visually-hidden">Reason</legend>
         {Object.entries(reportReasons).filter(([key]) => account || key !== 'fake').map(([key, text]) => <label key={key}><input type="radio" name="reason" value={key} checked={choice === key} onChange={() => setChoice(key)}/> {text}</label>)}

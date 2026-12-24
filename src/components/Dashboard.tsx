@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { StaffDialog, type StaffQuestion } from './dialogs';
 import { useShell } from './shell-context';
+import { TopicEditor } from './TopicEditor';
 import { useTitle } from './ui';
 import { api, reason, send } from '@/lib/client';
 
@@ -97,6 +98,7 @@ export function Dashboard() {
         <small>{Number(calls)?`If all of them are used, we estimate up to $${(Number(calls)*30*0.00003).toFixed(2)} of AWS costs a month, without converting uploaded videos. 0 switches the API and MCP off.`:'The API and MCP are switched off.'}</small>
         <button className="primary-button" disabled={busy}>Save developer settings</button></form>
       </section>
+      {admin && <TopicEditor/>}
       {owner && <section><h2>Team access</h2><p>Admins manage Home and accounts. Moderators review content. Support can read and resolve requests.</p>
         <div className="admin-list">{data.staff.map(u=><label key={u.id}>{u.name} · {u.id.slice(0,8)}
           <select disabled={busy} value={u.staff} onChange={e=>{

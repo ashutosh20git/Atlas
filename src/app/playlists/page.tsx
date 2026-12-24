@@ -19,7 +19,7 @@ function Playlists() {
   }, []);
   useEffect(read, [read]);
   return <div className="catalog">
-    <div className="page-top"><h1 className="page-title">Playlists</h1><button type="button" className="primary-button" onClick={newPlaylist}><Plus size={18}/> New playlist</button></div>
+    <div className="page-top"><h1 className="page-title">Playlists</h1><button type="button" className="primary-button" onClick={() => newPlaylist()}><Plus size={18}/> New playlist</button></div>
     {error ? <Problem text={error} onRetry={read}/> : !lists ? <CardSkeletons count={4}/> : lists.length ? <PlaylistGrid playlists={lists}/>
       : <Empty icon={<ListVideo size={28}/>} title="No playlists yet" text="Group videos that belong together, so people can watch them one after another."/>}
   </div>;

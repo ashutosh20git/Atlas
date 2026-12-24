@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ChevronDown, Clapperboard, ListVideo, MessageSquare, Trash2, UserPlus } from 'lucide-react';
+import { Award, ChevronDown, Clapperboard, ListVideo, MessageSquare, Trash2, UserPlus } from 'lucide-react';
 import { reason, send } from '@/lib/client';
 import { useItems } from '@/lib/feed';
 import { ago, fullDate } from '@/lib/format';
@@ -13,7 +13,7 @@ import { Avatar, Problem, ReachEnd } from './ui';
 
 const words = {
   video: ['published', 'videos', Clapperboard], commented: ['commented on', 'videos', MessageSquare],
-  followed: ['followed', 'accounts', UserPlus], playlist: ['shared the playlist', 'playlists', ListVideo],
+  followed: ['followed', 'accounts', UserPlus], playlist: ['shared the playlist', 'playlists', ListVideo], picked: ['picked', 'videos', Award],
 } as const;
 
 /** Lines of one account about the same kind of thing within an hour become one. */

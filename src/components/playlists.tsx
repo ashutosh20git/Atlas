@@ -5,21 +5,33 @@ import { createPortal } from 'react-dom';
 import { Check, Search } from 'lucide-react';
 import { api, reason, send } from '@/lib/client';
 import { count } from '@/lib/format';
-import type { Playlist, PlaylistVisibility, Video } from '@/lib/types';
+import { kindNames, levels } from '@/lib/knowledge';
+import type { Level, ListKind, Playlist, PlaylistVisibility, Video } from '@/lib/types';
 import { AudienceSelect } from './fields';
+import { TopicPicker } from './knowledge';
 import { Modal } from './ui';
 import { Thumb } from './VideoCard';
 
+const kindHelp: Record<ListKind, string> = {
+  playlist: 'Videos to watch one after another. It stays on your channel.',
+  collection: 'Good videos on one subject. When it is public, everyone finds it in Knowledge.',
+  path: 'Videos in the order in which to learn. When it is public, everyone finds it in Knowledge.',
+};
+
 /** Creates a playlist, or edits the one it is given. */
-export function PlaylistDialog({ open, list, onClose, onSaved }: { open: boolean; list?: Playlist; onClose: () => void; onSaved: (list: Playlist) => void }) {
+export function PlaylistDialog({ open, list, kind: first = 'playlist', onClose, onSaved }: { open: boolean; list?: Playlist; kind?: ListKind; onClose: () => void; onSaved: (list: Playlist) => void }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<PlaylistVisibility>('public');
+  const [kind, setKind] = useState<ListKind>('playlist');
+  const [topics, setTopics] = useState<string[]>([]);
+  const [level, setLevel] = useState<Level | ''>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     if (!open) return;
     setTitle(list?.title || ''); setDescription(list?.description || ''); setVisibility(list?.visibility || 'public'); setError('');
+    setKind(list?.kind || (list ? 'playlist' : first)); setTopics(list?.topics || []); setLevel(list?.level || '');
     // Only opening the dialog fills it, so a refresh behind it does not undo what was typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -28,18 +40,24 @@ export function PlaylistDialog({ open, list, onClose, onSaved }: { open: boolean
     // The upload form can hold this dialog, and must not be sent with it.
     event.stopPropagation();
     setBusy(true); setError('');
-    try { onSaved((await send(list ? `/api/playlists/${list.id}` : '/api/playlists', list ? 'PATCH' : 'POST', { title, description, visibility })).playlist); onClose(); }
+    try { onSaved((await send(list ? `/api/playlists/${list.id}` : '/api/playlists', list ? 'PATCH' : 'POST', { title, description, visibility, kind, topics, level: kind === 'path' && level || null })).playlist); onClose(); }
     catch (cause) { setError(reason(cause, 'The playlist was not saved. Try again.')); }
     finally { setBusy(false); }
   }
-  return <Modal open={open} onClose={onClose} title={list ? 'Edit playlist' : 'New playlist'}><form className="stack-form" onSubmit={submit}>
+  const what = kindNames[kind].toLowerCase();
+  return <Modal open={open} onClose={onClose} title={`${list ? 'Edit' : 'New'} ${what}`}><form className="stack-form" onSubmit={submit}>
+    <label htmlFor="playlist-kind">What is it?</label>
+    <select id="playlist-kind" value={kind} onChange={event => setKind(event.target.value as ListKind)} aria-describedby="playlist-kind-help"><option value="playlist">Playlist</option><option value="collection">Collection</option><option value="path">Learning path</option></select>
+    <p id="playlist-kind-help" className="muted field-help">{kindHelp[kind]}</p>
     <label htmlFor="playlist-title">Name</label>
-    <input id="playlist-title" autoFocus required maxLength={80} value={title} onChange={event => setTitle(event.target.value)} placeholder="Name your playlist"/>
+    <input id="playlist-title" autoFocus required maxLength={80} value={title} onChange={event => setTitle(event.target.value)} placeholder={`Name your ${what}`}/>
     <label htmlFor="playlist-about">Description</label>
     <textarea id="playlist-about" rows={3} maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} placeholder="What is it about?"/>
+    {kind !== 'playlist' && <TopicPicker value={topics} onChange={setTopics}/>}
+    {kind === 'path' && <><label htmlFor="playlist-level">Level</label><select id="playlist-level" value={level} onChange={event => setLevel(event.target.value as Level | '')}><option value="">Any level</option>{Object.entries(levels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></>}
     <AudienceSelect id="playlist-audience" value={visibility} onChange={setVisibility}/>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <button className="primary-button" disabled={busy || !title.trim()}>{busy ? 'Saving…' : list ? 'Save' : 'Create playlist'}</button>
+    <button className="primary-button" disabled={busy || !title.trim()}>{busy ? 'Saving…' : list ? 'Save' : `Create ${what}`}</button>
   </form></Modal>;
 }
 
@@ -115,4 +133,25 @@ export function PlaylistSelect({ value, onChange }: { value: string; onChange: (
       <option value="new">+ New playlist…</option>
     </select>
     {createPortal(<PlaylistDialog open={making} onClose={() => setMaking(false)} onSaved={list => { setLists(now => [list, ...now]); onChange(list.id); }}/>, document.body)}</>;
+}
+
+/** A few words on why a video is in the list, and what to look for. */
+export function NoteDialog({ list, video, onClose, onSaved }: { list: string; video: Video | null; onClose: () => void; onSaved: (video: string, note: string) => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { if (video) { setText(video.note || ''); setError(''); } }, [video]);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError('');
+    try { await send(`/api/playlists/${list}`, 'PATCH', { notes: [{ video: video!.id, text: text.trim() }] }); onSaved(video!.id, text.trim()); onClose(); }
+    catch (cause) { setError(reason(cause, 'The note was not saved. Try again.')); }
+    finally { setBusy(false); }
+  }
+  return <Modal open={!!video} onClose={onClose} title="Note"><form className="stack-form" onSubmit={submit}>
+    <label htmlFor="note-text">What should people learn from “{video?.title}”?</label>
+    <textarea id="note-text" autoFocus rows={3} maxLength={200} value={text} onChange={event => setText(event.target.value)}/>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save note'}</button>
+  </form></Modal>;
 }
