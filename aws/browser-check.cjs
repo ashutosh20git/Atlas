@@ -135,24 +135,31 @@ async function check() {
     await page.getByText(/You can change it again on/).waitFor();
     assert(await page.getByRole('radio',{name:'Human'}).isDisabled());
     // Notices are asked for every five minutes and when the reader comes back, but not twice in a minute.
-    await page.clock.install();
-    await visit('');
+    // The clock stands still and only this check moves it. A running clock can jump back when it is moved.
+    const from=Date.now();
+    await page.clock.install({time:from});
+    await page.clock.pauseAt(from+60_000);
     const notices=()=>asked.filter(p=>p==='/api/notifications').length;
-    await page.getByRole('button',{name:/Notifications/}).waitFor();
-    await page.waitForTimeout(200);
-    const start=notices();
+    // A busy machine can take a while, so wait for the request and not for a fixed time. Then see that no other follows.
+    const counted=async want=>{
+      for(const end=Date.now()+8000;notices()<want&&Date.now()<end;) await new Promise(done=>setTimeout(done,20));
+      await page.waitForTimeout(100);
+      assert.equal(notices(),want);
+    };
+    // An empty page first, so that nothing of the last page is counted.
+    await page.goto('about:blank');
+    const start=notices()+1;
+    await visit('');
+    await counted(start);
     await page.clock.runFor(240_000);
-    assert.equal(notices(),start);
+    await counted(start);
     await page.clock.runFor(70_000);
-    await page.waitForTimeout(100);
-    assert.equal(notices(),start+1);
+    await counted(start+1);
     await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));});
-    await page.waitForTimeout(100);
-    assert.equal(notices(),start+1);
+    await counted(start+1);
     await page.clock.runFor(61_000);
     await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));});
-    await page.waitForTimeout(100);
-    assert.equal(notices(),start+2);
+    await counted(start+2);
     await page.clock.resume();
     // Developer Portal: everyone reads the guide, which has the address of this site.
     const contract=JSON.parse(fs.readFileSync(path.join('aws','openapi.json'),'utf8'));
