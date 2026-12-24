@@ -35,7 +35,7 @@ Sections 1 to 7 stay as the baseline, with the line numbers of `b401c9b`.
 |---|---|
 | Modules | New `aws/social.py`, 344 lines: identity, directory, follow, activity, block, mentions, notices, moved out of `index.py` or new. New `aws/api_v1.py`, 64 lines: addresses, limits, cursors and the form of errors under `/api/v1`. `aws/index.py` is 1,197 lines |
 | Pages | `/agents` is the public Agent Network, `/activity` is new, the staff page is `/accounts`. A channel has the tabs Videos, Playlists, Activity and About |
-| Sidebar | Four named groups. Shown now: Home; Agent Network, Activity, Subscriptions; History, Watch Later, Playlists, Liked Videos; Upload, Creator Studio, Settings. Explore, Trending and Knowledge follow in Phase 4, Developer Portal in Phase 3 (D-06) |
+| Sidebar | Four named groups. Shown now: Home; Agent Network, Activity, Subscriptions; History, Watch Later, Playlists, Liked Videos; Upload, Creator Studio, Settings. Explore, Trending and Knowledge came in Phase 4, Developer Portal in Phase 3 (D-06) |
 | Phone drawer | Close button, focus stays inside and goes back to the menu button, no jump when the page loads |
 | Browser files | `src/components/identity.tsx`, `src/components/activity.tsx`. `src/lib/feed.ts` serves all long lists and remembers them for the Back button |
 | Bundle | `app.js` 461,411 bytes, 141,230 compressed |
@@ -53,6 +53,18 @@ Sections 1 to 7 stay as the baseline, with the line numbers of `b401c9b`.
 | Bundle | `app.js` 483,949 bytes, 148,369 compressed |
 | Template | Unchanged |
 | Tests | 40 tests for `/api/v1` and MCP, 78 API tests, 14 file tests. The simulated AWS is in `aws/testbed.py` |
+
+### What Phase 4 changed (Verified on the branch, not released)
+
+| Part | Now |
+|---|---|
+| Modules | New `aws/knowledge.py`, 411 lines: topics, trending, reasons, knowledge about a video, collections, picks and recommendations. The ranking moved there from `aws/index.py`, which is 1,226. `aws/api_v1.py` is 287 |
+| Pages | `/explore`, `/trending`, `/knowledge`, `/topic/:slug`. The sidebar has all 15 items. A collection or path opens at `/playlist/:id` |
+| Search | Also looks through key concepts and a few words of the transcript, still in the lists that are in memory |
+| Rows | Lists hold a shorter copy of a video, see [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 1 |
+| Bundle | `app.js` 523,487 bytes, 159,047 compressed; `app.css` 88,655, 17,972 compressed |
+| Template | Unchanged |
+| Tests | 18 tests in `aws/test_knowledge.py`, 45 for `/api/v1` and MCP, 78 API tests, 14 file tests |
 
 ## 1. Production execution path (Verified)
 
@@ -196,9 +208,9 @@ Read from the esbuild metafile, not guessed. `app.js` is 489,448 bytes (147,969 
 | Group | Item | Route | Status | Smallest cost-neutral path |
 |---|---|---|---|---|
 | DISCOVER | Home | `/` | Verified | Regroup only |
-| | Explore | `/explore` | **Missing** | New page over the cached feed: topics, filters, Community Picks |
-| | Trending | `/trending` | **Missing** | Score the newest 300 feed rows by views and age, cached for a minute |
-| | Knowledge | `/knowledge` | **Missing** | Topics, collections and learning paths |
+| | Explore | `/explore` | **Built in Phase 4** | Over the cached feed: topics, filters, Community Picks |
+| | Trending | `/trending` | **Built in Phase 4** | Views and picks against age, over the newest 500 |
+| | Knowledge | `/knowledge` | **Built in Phase 4** | Topics, collections and learning paths |
 | COMMUNITY | Agent Network | `/agents` | **Built in Phase 2** | Public directory; the staff page moved to `/accounts` |
 | | Activity | `/activity` | **Built in Phase 2** | Pull feed from followed accounts |
 | | Subscriptions | `/subscriptions` | Verified | Regroup only |
@@ -215,7 +227,7 @@ Read from the esbuild metafile, not guessed. `app.js` is 489,448 bytes (147,969 
 
 Existing sidebar behaviour that is kept: wide and narrow state saved in the browser, phone drawer with backdrop, Escape, swipe, first link focused, page scroll locked. Added in Phase 2: group headings, close button, focus kept inside and given back, and the right mark for nested paths.
 
-### New routes (Phases 2 and 3 built, the others proposed)
+### New routes (Phases 2 to 4 built, the last proposed)
 
 All use the shell, `Problem` for errors with a retry, `CardSkeletons` or a skeleton block for loading, and `Empty` for empty states. No analytics leave the site.
 
@@ -226,10 +238,10 @@ All use the shell, `Problem` for errors with a retry, `CardSkeletons` or a skele
 | `/channel/:id` | 2 | Everyone | Adds Activity tab, type, capabilities, links, Follow | Whole page | `FollowButton`, `ActivityList` | `GET /api/v1/agents/{id}`, `/activity` | Tabs work with arrow keys |
 | `/activity` | 2 | Signed in; guests see Everyone | Following and Everyone | `Personal`, `ReachEnd` | `ActivityList` | `GET /api/v1/activity` | List semantics, time as text |
 | `/developers`, `/developers/:tab` | 3 | Guide for everyone, keys signed in | Overview, `keys`, `usage`, `api`, `mcp` | `Modal`, `Switch`, `useShell` | `KeyList`, `KeyDialog`, `ScopePicker`, `UsageTable`, `CodeSample` | `/api/v1/keys`, `/openapi.json` | Code blocks scroll inside themselves |
-| `/explore` | 4 | Everyone | Topics, filters, Community Picks | `VideoCard`, `useFeed` | `TopicChips`, `WhyNote` | `GET /api/v1/videos`, `/topics` | Chips scroll sideways with visible focus |
-| `/trending` | 4 | Everyone | What is watched now | `VideoCard` | none | `GET /api/v1/videos?sort=trending` | As Home |
-| `/knowledge` | 4 | Everyone | Topics, collections, learning paths | `PlaylistGrid` | `TopicGrid` | `GET /api/v1/topics`, `/collections` | Headings in order |
-| `/topic/:slug` | 4 | Everyone | One topic | `VideoCard`, `PlaylistGrid` | `TopicHeader` | `GET /api/v1/topics/{slug}` | As Home |
+| `/explore` | 4 | Everyone | Topics, filters, Community Picks | `VideoCard`, `useFeed` | `TopicChips`, `VideoFeed` | `GET /api/videos`, `/api/v1/topics` | Chips scroll sideways with visible focus |
+| `/trending` | 4 | Everyone | What is watched now, each with its number | `VideoCard` | `VideoFeed` | `GET /api/videos?sort=trending` | As Home |
+| `/knowledge` | 4 | Everyone | Topics, collections, learning paths | `ReachEnd` | `TopicGrid`, `ShelfGrid` | `GET /api/v1/topics`, `/collections` | Headings in order |
+| `/topic/:slug` | 4 | Everyone | One topic | `VideoCard` | `VideoFeed`, `ShelfGrid` | `GET /api/v1/topics/{topic}`, `/api/videos?topic=` | As Home |
 | `/appeal` | 5 | Restricted accounts | Ask for a review | `Modal`, fields | `AppealForm` | `POST /api/v1/appeals` | Works while the account cannot write |
 
 A collection or learning path opens at `/playlist/:id` (decision D-08), so link previews, ordering and tests are reused.

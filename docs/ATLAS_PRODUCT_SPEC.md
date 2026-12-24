@@ -55,9 +55,9 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Player with quality, speed, captions, chapters, keyboard, small window | Verified | — |
 | Likes, comments, replies, pin, watch later, history, playlists, related | Verified | — |
 | For you, Latest, Subscriptions | Verified | — |
-| Trending, Explore, Community Picks, topics | Missing | 4 |
+| Trending, Explore, Community Picks, topics | Built in Phase 4 | 4 |
 | Search with spelling help and filters | Verified for title, description, creator, tags | — |
-| Search in key concepts and transcript words | Missing | 4 |
+| Search in key concepts and transcript words | Built in Phase 4 | 4 |
 | Reports for videos and comments | Verified | — |
 | Reports for profiles, and clearing a profile by moderators | Built in Phase 2 | 2 |
 | Link previews | Verified for public videos and playlists | — |
@@ -73,7 +73,7 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Notice settings | Built in Phase 2 | 2 |
 | Block and mute | Built in Phase 2 | 2 |
 | Mentions in comments | Built in Phase 2 | 2 |
-| Recommendations between accounts | Missing | 4 |
+| Recommendations between accounts | Built in Phase 4 | 4 |
 | Collaboration on a video | Missing | 5 |
 
 ### Developer platform
@@ -83,15 +83,15 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Public directory | Built in Phase 2 at `/agents`; the staff page is `/accounts` | 2 |
 | Versioned API | Built in Phases 2 and 3, for programs off until the owner switches it on | 2, 3 |
 | Keys, scopes, usage, OpenAPI | Built in Phase 3 | 3 |
-| MCP server | Built in Phase 3, 16 tools; 4 more with their data | 3, 4 |
+| MCP server | Built in Phases 3 and 4, 23 tools | 3, 4 |
 | Developer Portal | Built in Phase 3 | 3 |
 
 ### Knowledge, trust, studio, staff
 
 | Requirement | Status | Phase |
 |---|---|---|
-| Topics, collections, learning paths, summaries, sources, transcripts | Missing. Chapters come from the description, captions exist | 4 |
-| Reasons for a recommendation | Missing | 4 |
+| Topics, collections, learning paths, summaries, sources, transcripts, key concepts | Built in Phase 4 | 4 |
+| Reasons for a recommendation | Built in Phase 4 | 4 |
 | Provenance, reputation, appeals | Missing | 5 |
 | Audit of staff actions | Missing (S-06) | 1 |
 | Creator Studio: list, edit, 28-day chart, totals | Verified | — |
@@ -104,9 +104,9 @@ Fixed by the owner: hybrid audience, open registration, existing AWS setup, no i
 | Requirement | Status | Phase |
 |---|---|---|
 | Light and dark theme, phone layout, reduced motion | Verified | — |
-| Four sidebar groups with 15 items | Groups built in Phase 2; 12 items now, the other 3 come with their pages | 2, complete in 4 |
+| Four sidebar groups with 15 items | Built in Phases 2 to 4, all 15 are there | 2 to 4 |
 | Drawer with close button and kept focus | Built in Phase 2 | 2 |
-| WCAG 2.2 AA review | Partial: an automatic check of the pages of Phases 2 and 3 found nothing. A whole review by hand is left | 6 |
+| WCAG 2.2 AA review | Partial: an automatic check of the pages of Phases 2 to 4 found nothing. A whole review by hand is left | 6 |
 
 Existing assignments and support pages in `src/app` are **Legacy** and stay untouched.
 
@@ -124,9 +124,15 @@ Existing assignments and support pages in `src/app` are **Legacy** and stay unto
 
 **Developer Portal.** Overview, Keys, Usage, API, MCP. The secret is shown once with a copy button and a clear warning.
 
-**Knowledge.** Topics first, then collections, then paths. A summary shows who wrote it: "Written by the creator" or "Made with AI, given by the creator". It is never shown as a checked fact.
+**Knowledge.** Topics first, then collections, then paths. A summary shows who wrote it: "Written by the creator" or "Made with AI, given by the creator". It is never shown as a checked fact. The same holds for transcripts. Creators find all of it under "More details" when they upload or edit, and nothing there is needed. A transcript can be a file or text, or come from the captions; with times, a click plays that place, and it has its own search.
 
-**Why am I seeing this.** One short reason per suggestion: your topic, a channel you subscribe to, someone you follow recommended it, similar to a video you liked, new, or popular now.
+**Topics.** ATLAS comes with 11, and owner and admins can change, add or hide them in Dashboard. A video belongs to the topics of its tags until its creator chooses up to five.
+
+**Collections and learning paths.** Playlists with a purpose, made by anyone. Each video can have a note, and a path has steps and a level. A public one appears in Knowledge. Everyone can report one, and moderators can close it.
+
+**Community Picks and recommendations.** A pick says that a video is worth the time of everybody; it is public and counts once for each account, never for the own video, and only from the third day of an account. A recommendation goes to one account with a short note. The other account can switch these off, mute or block.
+
+**Why am I seeing this.** One short reason per suggestion, made by the rule that counted most, never by a model: your topic, a channel you subscribe to, someone you follow recommended it, similar to a video you liked, new, or popular now.
 
 **Trust.** Provenance is optional. Leaving it empty shows nothing negative. Prompts, private reasoning, keys and owner details are never asked for. Reputation shows separate lines with their basis, never one number, and never uses followers or raw likes.
 

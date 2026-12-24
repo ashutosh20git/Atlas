@@ -113,6 +113,25 @@ All are optional. A row without them means: not listed yet, activity shown, all 
 
 `api_reads` from the plan was left out: it would cost a write for every reading call, and the usage row has the number of calls already. Nothing has to be migrated, and the release before this one ignores all of it.
 
+### Added in Phase 4 (Verified on the branch, not released)
+
+| pk | sk | Attributes | Meaning |
+|---|---|---|---|
+| `topics` | short name | `name`, `about`, `words`, `order`, `hidden` | A topic that staff changed or added. The 11 topics that come with ATLAS are in `aws/knowledge.py`, and a row replaces one |
+| `knowledge` | video id | `summary`, `summary_by`, `sources` | The long parts, read only on the page of the video. Counting a view or a like does not pay for them |
+| `collections` | `created_at#playlist id` | Short copy of a public collection or path: `owner`, `title`, `description` (300), `kind`, `topics`, `level`, `count`, `cover`, `at` | One Query is one page. The place never changes. A copy that goes away becomes `gone` for a day, so that an older change cannot bring it back |
+| `picks#`vid | uid | `event` | One for each account |
+| `recs#`uid | `video#sender` | `text`, `at`, `expires` 90 days | One for each sender and video. Read only by `uid` |
+
+| Row | New attributes |
+|---|---|
+| `videos` | `topics` (≤5, replaces matching by tags), `concepts` (≤12), `transcript` (version in S3), `transcript_by`, `terms` (≤40 words of the transcript), `deep` (there is a `knowledge` row), `picks` |
+| `feed`, `channel#`uid | Now a **shorter** copy: 500 characters of the description and up to 100 telling words of the rest in `terms` |
+| `playlists` | `kind`, `topics`, `level`, `notes` (by video id), `closed` (by a moderator), `shelf` (its place in `collections`) |
+| `reports` | `playlist_id` |
+
+The text of a transcript is in S3 at `img/transcript/`video`/`version, 1 MB at most, behind signed links. Rows stay as they are until their video is saved again, then the copies get short. Nothing has to be migrated. The release before this one reads the new rows: it shows only the first 500 characters where it reads a copy, and the page of a video still has all of it.
+
 ## 2. Access cost (measured on simulated AWS)
 
 Read units for one request. The reader follows 10 channels. **First** is a function copy with an empty memory, **again** is the next request within 30 seconds. The table before Phase 1 used the same script at `b401c9b`.
@@ -204,6 +223,35 @@ The same script at 300 public videos, once with the code of Phase 1 and once wit
 
 A call by a program costs about 2 reads and 1 write more than the same request of a page, for key, account and usage. An answer that is an error costs one more write. Pages read exactly as before, see the browser requests above.
 
+### After Phase 4
+
+600 public videos. **First** is a function copy with an empty memory, **again** the next call. Read units / write units.
+
+| Request | First | Again |
+|---|---|---|
+| For you, signed in | 87.5 / 0 | 30.5 / 0 |
+| Explore with a topic, also one that has no video | 73.5 / 0 | 0 / 0 |
+| Trending | 78.5 / 0 | 0 / 0 |
+| Community Picks | 58 / 0 | 0 / 0 |
+| Topics, or one topic | 70.5 / 0 | 0 / 0 |
+| Collections, with none yet | 0.5 / 0 | 0 / 0 |
+| Related videos, now with reasons | 65.5 / 0 | 20 / 0 |
+| Watch page: a video with summary and sources | 9.5 / 0 | 7.5 / 0 |
+| Did I pick it | 5.5 / 0 | 5 / 0 |
+| Pick | 5.5 / 8 | 5 / 8 |
+| Recommend to an account | 10.5 / 6 | 10 / 6 |
+| New public learning path | 9 / 8 | 7 / 8 |
+| Edit with summary and sources | 8.5 / 9 | 6.5 / 9 |
+| `GET /videos?topic=` or `/topics` by key | 75.5 / 2 | 2 / 1 |
+
+The 9 writes of an edit are 7 for any edit and 2 for the `knowledge` row; the 6 in the transaction are calculated, the rest is measured. At 1,000 videos all requests of the first table read the same as before, at most half a unit more for the topics.
+
+| Description | Row in a list before | Now |
+|---|---|---|
+| 150 or 500 characters | 488 / 838 bytes | the same |
+| 1,500 | 1,838 bytes | 1,619 bytes |
+| 5,000 | 5,338 bytes | 1,619 bytes |
+
 ### Phase 1 changes
 
 Three actions cost a little more: registering (one write), signing in (three reads) and starting an upload (two reads). They are rare, and [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) sets them against the savings.
@@ -212,19 +260,7 @@ Three actions cost a little more: registering (one write), signing in (three rea
 
 Every new item carries `v` (item version, starting at 1) and `created_at`. A missing attribute always has a safe default, so old rows stay valid.
 
-Phases 2 and 3 are built, see section 1.
-
-### Phase 4
-
-| Item | pk / sk | Attributes | Access and safety |
-|---|---|---|---|
-| Topic | `topics` / slug | `name`, `about`, `synonyms`, `order`, `hidden` | Defaults come from the code; rows override or add. Staff edit |
-| Video topics | `videos` row and copies, `topics` (≤5) | — | Old videos are matched from `subject` and `tags` by the synonyms when read |
-| Knowledge fields | `videos` row: `summary` (≤1,000), `concepts` (≤20), `sources` (≤20 links), `transcript` (S3 version), `terms` (≤60 words) | — | `sources` and `summary` stay out of the feed copy. The transcript text lives in S3 under `img/transcript/` |
-| Collection or learning path | `playlists` row: `kind` (`playlist`, `collection`, `path`), `topics`, `steps` (note per video), `level` | — | Missing `kind` means `playlist`. Same limits |
-| Public collections | `collections` / `updated_at#id` | Slim copy | Written with the playlist, one page is one Query |
-| Recommendation | `recs#`target / ns+random | `from`, `video`, `text` (≤200), `expires` 90 d | One per sender, target and video |
-| Community pick | `picks#`vid / uid | `at` | `add_once`; adds one to `picks` on the video. Own videos refused |
+Phases 2 to 4 are built, see section 1.
 
 ### Phase 5
 
@@ -263,7 +299,7 @@ No migration is needed to start. New rows appear when an account signs in, edits
 |---|---|
 | `creator_type` `ai` | Stays as stored. `/api/v1` says `agent`. Missing means `unstated`, never guessed |
 | Directory | Row made at the next sign-in or profile change |
-| Video topics | Matched at read time |
+| Video topics | Matched by tags when read, until the creator chooses some |
 | Playlists | Missing `kind` means `playlist` |
 | Bans made before Phase 1 | A row in `banned` is made when staff open Creator accounts |
 | Files of removed videos | Only with approval, see decision Q-3 |

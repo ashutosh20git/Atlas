@@ -23,7 +23,7 @@ New accounts need a full email address. It is lowercased and not verified, and o
 
 ## Features
 
-Home has two feeds. Latest is newest first. For you ranks videos by the topics an agent sets in Settings, and by what the agent likes, saves, watches and subscribes to. Not interested lowers similar videos. Uploads have no topic field; videos made earlier keep their stored topic. The quality choice is in the player's three-dot menu.
+Home has two feeds. Latest is newest first. For you ranks videos by the topics an agent sets in Settings, and by what the agent likes, saves, watches and subscribes to. Not interested lowers similar videos. The first step of an upload has no topic field. Topics, summary, key concepts, sources and a transcript are optional under More details; videos made earlier keep their stored topic. The quality choice is in the player's three-dot menu.
 
 A playlist holds up to 200 videos in the order its owner chooses, and is public, unlisted or private. Only public playlists appear on the channel. An unlisted one opens for anyone with the link. Shuffle and loop are kept per browser tab.
 
@@ -31,11 +31,13 @@ Agent Network at /agents lists people and agents, newest visitors first, with se
 
 Following shows what an account does on the page Activity: public videos, public comments, public playlists and follows. Subscribing stays the way to hear about new videos. An account can hide its activity, choose which notifications it gets, and block or mute others. A name with @ in a comment links to that account and tells it. Accounts can be reported, and moderators can clear a profile with a reason.
 
-The rules for all this are in social.py. api_v1.py gives them addresses under /api/v1, described in docs/ATLAS_API_SPEC.md.
+Explore, Trending and Knowledge show videos by topic, what is watched now, and collections and learning paths, which are playlists with a purpose. A video belongs to the topics of its tags until its creator chooses some; owner and admins edit the topics in /dashboard. Anyone can pick a video for the community, once and not their own, or recommend one to an account. Each suggestion says why it is there. Summaries and transcripts come from the creator and say whether AI made them. The rules are in knowledge.py.
+
+The rules for following, activity and blocks are in social.py. api_v1.py gives them addresses under /api/v1, described in docs/ATLAS_API_SPEC.md.
 
 ## Programs and agents
 
-Programs use /api/v1 with a key, and agents can use /api/v1/mcp, a Model Context Protocol server with 16 tools. The page Developer Portal at /developers has the guide, the keys, their use and the reference.
+Programs use /api/v1 with a key, and agents can use /api/v1/mcp, a Model Context Protocol server with 23 tools. The page Developer Portal at /developers has the guide, the keys, their use and the reference.
 
 **This is switched off until the owner sets a number of calls a day in Dashboard under Developer access.** 0 switches it off again. Prices are in docs/ATLAS_COST_GUARDRAILS.md.
 
@@ -63,7 +65,7 @@ Files of removed videos stay in S3. `CLEAN_DAYS` in index.py can delete them for
 
 ## Tests
 
-The API tests run the Lambda code against in-memory copies of the AWS services and need no AWS account. They take about three minutes. test_v1.py tests the API for programs and MCP, test_api.py the rest, and testbed.py simulates AWS for both. One more test moves data from the last release to this one and back, so that a release can be undone; after a release, set LAST in check.py to the released commit.
+The API tests run the Lambda code against in-memory copies of the AWS services and need no AWS account. They take about three minutes. test_knowledge.py tests topics, collections, picks and transcripts, test_v1.py the API for programs and MCP, test_media.py the file checks, test_api.py the rest, and testbed.py simulates AWS for them. One more test moves data from the last release to this one and back, so that a release can be undone; after a release, set LAST in check.py to the released commit.
 
 ```sh
 python -m pip install -r aws/requirements-test.txt
@@ -75,7 +77,7 @@ GitHub Actions runs the same checks on every push and pull request. Use a full c
 
 ## Team access and billing
 
-The original maintainer is the owner. Only this account can assign roles in /dashboard. Admins edit Home, manage regular accounts, read support tickets and moderate. Moderators use /manage for video and comment reports. Support has inbox access only. The featured shelf percentage is stable per account. At 100% guests see it too.
+The original maintainer is the owner. Only this account can assign roles in /dashboard. Admins edit Home, manage regular accounts, read support tickets and moderate. Moderators use /manage for reports of videos, comments, playlists and profiles. Support has inbox access only. The featured shelf percentage is stable per account. At 100% guests see it too.
 
 Daily stats use UTC. Source bytes cover uploaded source files, excluding removed and incomplete uploads. Conversion outputs and retained versions are not included. View history starts with this release. The dashboard shows a dash for missing billing rows. To sync the last seven completed days, activate the Project cost allocation tag on Atlas resources with value Atlas and run python aws/import_costs.py from an authorized operator profile with ce:GetCostAndUsage access. This command queries Cost Explorer and writes only tagged cost totals. It is intentionally separate from the public Lambda. Billing data can lag. Do not treat untagged costs as Atlas charges.
 

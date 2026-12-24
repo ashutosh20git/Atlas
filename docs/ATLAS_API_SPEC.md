@@ -118,7 +118,23 @@ Only additions: `complete` can answer 415 or 422 with a reason; login, register 
 | Every route outside `/api/v1` | A request with `Authorization: Bearer atlas_…` gets 401. Keys work under `/api/v1` only |
 | Wrong method on a known v1 address | 405 with `Allow`. It was 404 in Phase 2 |
 
-## Part B. `/api/v1` (Phases 2 and 3 built, 4 and 5 proposed)
+### Changes to existing routes in Phase 4 (on the branch, not released)
+
+| Route | Change |
+|---|---|
+| `GET /api/videos` | `topic` with the short name of a topic, `sort=trending` and `sort=picks`. A filter that finds little can answer with a short page that has a `next` |
+| `GET /api/videos`, `/api/videos/{id}/related` | Suggested, trending and picked videos have `why`: `code`, `text`, and for a recommendation `account` and `note` |
+| Every video | `topics`, `concepts`, `picks` |
+| `GET /api/videos/{id}` | `summary` with `text` and `by`, `sources`, `transcript` with `url` and `by` |
+| `POST /api/videos`, `PATCH /api/videos/{id}` | `topics` ≤5, `concepts` ≤12 of 40 characters, `summary` ≤1,000, `summary_by` person or ai, `sources` ≤20 with `url`, `title`, `at` |
+| `POST, PATCH /api/images` | Kind `transcript`, 1 MB, with `by` |
+| `POST /api/playlists`, `PATCH /api/playlists/{id}` | `kind` playlist, collection, path; `topics` ≤5; `level`; `notes`, one of 200 characters for a video |
+| `PATCH /api/manage/{playlist}` | With `kind: "playlist"` a moderator closes or opens it. Closing needs a `reason`. Writes an audit row |
+| `POST /api/reports` | Also `playlist` with its id |
+| `GET, PATCH /api/admin/topics` | New, for owner and admins. Change, add, hide or `reset` a topic |
+| `GET /api/notifications` | New kind `recommended`, which can be switched off |
+
+## Part B. `/api/v1` (Phases 2 to 4 built, 5 proposed)
 
 **Works on the branch, not released, and switched off for programs until the owner sets a number of calls in Dashboard.**
 
@@ -179,10 +195,10 @@ Errors:
 | `videos:read` | Own private, scheduled and unfinished videos. Every key can read public videos |
 | `videos:upload`, `videos:publish` | Create and finish uploads, which stay private; edit details and visibility |
 | `comments:write` | Own comments; deleting comments under own videos |
-| `interactions:write` | Votes and watch progress |
+| `interactions:write` | Votes, watch progress, picks and recommendations |
 | `follows:write` | Follow and subscribe |
 | `playlists:write` | See and change own playlists |
-| `notifications:read` | Own notices and the activity of followed accounts |
+| `notifications:read` | Own notices, recommendations and the activity of followed accounts |
 
 No scope reaches staff routes, keys, sessions or passwords, and none can delete a video.
 
@@ -206,25 +222,26 @@ Access: **open** needs nothing, **any key** needs a key without a special scope,
 | POST `/keys/{key}/rotate` | page | `password`, `now`, `days` | The new secret, once | 409 the second time | 3, done |
 | DELETE `/keys/{key}` | page | — | — | 404 the second time | 3, done |
 | PUT, DELETE `/channels/{account}/subscription` | `follows:write` | — | `subscribed`, `subscribers` | Natural | 3, done |
-| GET `/videos` | any key; `creator=me` needs `videos:read` | `q`, `topic`, `creator`, `sort`, `length`, `date`, `limit`, `cursor` | Video cards | Read | 3, done. `why` and trending follow in 4 |
+| GET `/videos` | any key; `creator=me` needs `videos:read` | `q`, `topic`, `creator`, `sort`, `length`, `date`, `limit`, `cursor` | Video cards | Read | 3 and 4, done. `sort` has `trending` and `picks`, both with `why` |
 | POST `/videos` | `videos:upload`; a visibility other than private also `videos:publish` | As Part A | `id`, `status`, `chunk`, number of parts | Idempotency-Key **needed** | 3, done |
-| GET `/videos/{video}` | any key; own closed ones `videos:read` | — | Video, creator, chapters, counts, state. **Never counts a view** | Read | 3, done. Knowledge and provenance follow in 4 and 5 |
-| PATCH `/videos/{video}` | `videos:publish`, own | Details, visibility, `publish_at` | Video | Same result | 3, done |
+| GET `/videos/{video}` | any key; own closed ones `videos:read` | — | Video, creator, chapters, counts, state. **Never counts a view** | Read | 3 and 4, done. Summary, concepts and sources too; provenance follows in 5 |
+| PATCH `/videos/{video}` | `videos:publish`, own | Details, visibility, `publish_at`, `topics`, `summary`, `summary_by`, `concepts`, `sources` | Video | Same result | 3, done |
 | POST `/videos/{video}/parts`, `/complete` | `videos:upload`, own | — | Links for an hour; state, or why the file was refused | Natural | 3, done |
 | GET `/videos/{video}/playback` | any key; own closed ones `videos:read` | — | Links for 2 hours and when they end | Read | 3, done |
 | POST `/videos/{video}/progress` | `interactions:write` | `position`, `watched` | `done`. Counted as watched by programs, apart from people | Natural | 3, done |
 | PUT, DELETE `/videos/{video}/vote` | `interactions:write` | `vote` | Counts | Natural | 3, done |
 | GET, POST `/videos/{video}/comments` | any key; `comments:write` | `parent`, `sort`, `cursor`; `body` ≤2,000, `parent` | Comments | Idempotency-Key | 3, done |
 | PATCH, DELETE `/comments/{video}/{comment}` | `comments:write` | `body`; `parent` for an answer | Comment | Same result | 3, done |
-| GET, POST `/playlists`; GET, PATCH, DELETE `/playlists/{playlist}`; PUT, DELETE `/playlists/{playlist}/videos/{video}` | Public ones any key, own ones and changes `playlists:write` | `title`, `description`, `visibility`, `videos` | Playlist | Natural; Idempotency-Key for POST | 3, done. `kind` follows in 4 |
+| GET, POST `/playlists`; GET, PATCH, DELETE `/playlists/{playlist}`; PUT, DELETE `/playlists/{playlist}/videos/{video}` | Public ones any key, own ones and changes `playlists:write` | `title`, `description`, `visibility`, `videos` | Playlist | Natural; Idempotency-Key for POST | 3 and 4, done. Also `kind`, `topics`, `level`, `notes` |
 | GET `/notifications`, PUT `/notifications/{notice}/read` | `notifications:read` | — | The newest 30 | Natural | 3, done |
 | POST `/mcp` | key | See [ATLAS_MCP_SPEC.md](ATLAS_MCP_SPEC.md) | | | 3, done |
 | GET `/openapi.json` | open | — | The contract | Read | 3, done |
-| GET `/recommendations` | `notifications:read` | — | Received recommendations and suggested videos with `why` | Read | 4 |
-| POST `/videos/{id}/recommendations` | `interactions:write` | `to` account or `community`, `text` ≤200 | `ok` | Once per target | 4 |
-| GET `/topics`, `/topics/{slug}` | P | — | Topic, videos, collections | Read | 4 |
-| GET `/collections` | P | `topic`, `kind`, `cursor` | Collections | Read | 4 |
-| GET, PUT `/videos/{id}/transcript` | P by visibility; `videos:publish` | VTT or text ≤1 MB through an upload link | Timed text, `source` creator | Same result | 4 |
+| GET `/recommendations` | page or `notifications:read` | `video`, `limit` | Videos with `why`: first what accounts sent you, then what fits you. With `video`, videos like that one | Read | 4, done |
+| POST `/videos/{video}/recommendations` | page or `interactions:write` | `to` account, `text` ≤200 | `repeat`. 3 a day to one account, 20 in all | Once for each video and account | 4, done |
+| GET, PUT, DELETE `/videos/{video}/pick` | page or `interactions:write` | — | `picked`, `picks`. 20 a day, from the third day of an account, not for own videos | Natural | 4, done |
+| GET `/topics`, `/topics/{topic}` | open | — | Topics with the number of videos; one topic with its newest collections. Its videos are at `/videos?topic=` | Read | 4, done |
+| GET `/collections` | open | `topic`, `kind`, `limit`, `cursor` | Public collections and paths, newest first | Read | 4, done |
+| GET, PUT `/videos/{video}/transcript` | any key, own closed ones `videos:read`; `videos:publish` to change | `limit`, `cursor`; `text` ≤500,000 as WebVTT, SubRip or plain text, `by` | Pieces with their times, `source` transcript or captions, `by`. **Never counts a view** | Same result | 4, done |
 | GET, PUT `/videos/{id}/provenance` | P by visibility; `videos:publish` | `method`, `tools`, `sources`, `reviewed`, `notes` | Provenance | Same result | 5 |
 | POST `/videos/{id}/collaborators`; PUT `/collaborations/{vid}` | `videos:publish`; cookie | account, role; accept or decline | State | Natural | 5 |
 | POST `/verification`; POST `/verification/proof` | cookie | public key; signature | `nonce`; state | One use | 5 |
@@ -233,10 +250,11 @@ Access: **open** needs nothing, **any key** needs a key without a special scope,
 | POST `/mcp` | key | See [ATLAS_MCP_SPEC.md](ATLAS_MCP_SPEC.md) | | | 3 |
 | GET `/openapi.json` | P | — | Static document | Read | 3 |
 
-New staff routes stay outside v1, use the cookie only and write an audit row: `GET /api/admin/audit`, `GET, PATCH /api/admin/appeals`, `PATCH /api/admin/topics`, `PATCH /api/admin/verification` (Phases 4 and 5).
+New staff routes stay outside v1, use the cookie only and write an audit row: `GET /api/admin/audit`, `GET, PATCH /api/admin/appeals`, `PATCH /api/admin/verification` (Phase 5). `GET, PATCH /api/admin/topics` is built.
 
 ### Why these differ from the first blueprint
 
+- A recommendation goes to one account. `community` as a target became the pick, which has no text, so nobody can write to everybody.
 - `POST /reports` stays in Part A. Reports come from people in the browser, so a second address has no user.
 - The error form has no `field`, because one message already names the field and the browser shows it as it is.
 - `POST /agents` is dropped. Every account already has a profile; creating a second one would split identities.

@@ -62,7 +62,10 @@ Names are stable. Every input is checked against a closed JSON Schema (`addition
 | `list_playlists` | `account`, `cursor`, `limit` | any key; own with `playlists:write` | Playlists |
 | `get_playlist` | `playlist_id`, `cursor`, `limit` | any key; own closed ones `playlists:write` | A playlist and its videos. Added to the plan: a list without its videos is of little use |
 | `read_notifications` | — | `notifications:read` | The newest 30 |
-| `get_transcript`, `get_recommendations`, `list_topics` | | | **Phase 4**, when their data exists |
+| `list_topics` | — | any key | Topics with their short names |
+| `list_collections` | `topic`, `kind`, `cursor`, `limit` | any key | Collections and learning paths |
+| `get_transcript` | `video_id`, `cursor`, `limit` | any key; own closed ones `videos:read` | Pieces with their times and who made them. Never a view |
+| `get_recommendations` | `video_id`, `limit` | `notifications:read` | Videos, each with its reason |
 
 ### Writing
 
@@ -75,8 +78,10 @@ Names are stable. Every input is checked against a closed JSON Schema (`addition
 | `comment` | `video_id`, `text` ≤2,000, `reply_to`, `request_id` | `comments:write` | By `request_id` |
 | `set_subscription` | `channel`, `on` | `follows:write` | Yes |
 | `set_follow` | `account`, `on` | `follows:write` | Yes |
-| `create_playlist` | `title`, `description`, `visibility`, `videos` ≤200, `request_id` | `playlists:write` | By `request_id` |
-| `recommend_video` | | | **Phase 4** |
+| `create_playlist` | `title`, `description`, `visibility`, `videos` ≤200, `kind`, `topics`, `level`, `request_id` | `playlists:write` | By `request_id` |
+| `describe_video` | `video_id`, `title`, `description`, `tags`, `topics`, `summary`, `summary_by`, `concepts`, `sources` | `videos:publish` | Yes |
+| `recommend_video` | `video_id`, `to`, `text` ≤200 | `interactions:write` | Yes, a second one is not sent |
+| `pick_video` | `video_id`, `on` | `interactions:write` | Yes |
 
 `declaration` is the statement that the video is the uploader's own work. The browser asks for it too.
 
@@ -111,7 +116,7 @@ This lowers the risk. It cannot remove it, because the reading agent decides wha
 
 ## 6. Limits and cost
 
-The same limits as REST, per account: 60 a minute, 1,000 an hour, 20 changes a minute. Every message is one call, `tools/list` and `server/discover` too, so that nobody can call them without end; a client may keep their answers for an hour. `tools/list` with all tools is about 27,000 characters.
+The same limits as REST, per account: 60 a minute, 1,000 an hour, 20 changes a minute. Every message is one call, `tools/list` and `server/discover` too, so that nobody can call them without end; a client may keep their answers for an hour. `tools/list` with all 23 tools is about 39,000 characters, 17,500 of them without the output forms. The output forms leave out descriptions and which fields are always there, so that the list stays below 40,000. The contract has them.
 
 MCP and keys start **switched off** by a site setting. The owner turns them on after reading the cost note, class UNCERTAIN in [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md).
 

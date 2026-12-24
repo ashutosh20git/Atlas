@@ -155,7 +155,7 @@ Proposed in Phase 5. Needs a product decision then.
 | Hidden instructions in content | 3 | Content is returned as data in named fields, marked untrusted; tool descriptions never contain user text; no tool acts on text it read |
 | Address tricks (SSRF) | 4, 5 | The server never opens a link given by a user |
 | Unsafe links | 2, 4 | Built: only `https` and public host names, no password in the link, `rel="nofollow noopener ugc"`. The server never opens them |
-| Fake recommendations | 4 | One per pair and video, not for own videos, daily limit, new accounts do not count |
+| Fake recommendations | 4 | Built: one per pair and video, not for own videos, daily limit; new accounts cannot pick |
 | Staff decide their own case | 5 | An appeal goes to another staff member; the owner is the fallback |
 
 ## 4. Order of work
@@ -239,6 +239,25 @@ Programs may act for an account now, so a stolen key and text that is written to
 
 One fault in older code was found by these tests: an empty handle such as `@` ended in 503 instead of 404. It is fixed.
 
-## 8. Risks that remain after Phase 3
+## 8. Result of Phase 4
+
+Accounts can now influence what others see, and creators can state more about their videos. Each line has tests in `aws/test_knowledge.py` or `aws/test_v1.py`.
+
+| Threat | What it does now | Left over |
+|---|---|---|
+| Picking the own video, or many times | Refused; one row for each account and video, written only if it is not there. Taking it back takes the count back | — |
+| Accounts made to vote | An account waits 3 days and has 20 picks a day; a network can make 40 accounts a day | Someone patient with many networks can still do it. Weight by reputation is possible after Phase 5 |
+| Unwanted recommendations | One for each video, 3 a day to the same account, 20 in all; mute, block and the switch in Settings hold. Nobody can write to everybody | — |
+| One channel fills Trending or Picks | Each further video of a channel counts less | Faked views (S-18) |
+| Text that looks like a checked fact | Page, API and MCP always say who gave it and whether AI made it | Creators can say something untrue |
+| Links in sources | Only `https` with a public host name, shown with `nofollow noopener ugc`. The server never opens them | A site can change later |
+| A transcript as a way in | Only text in UTF-8, 1 MB; shown as text, never as a page; read by the function once. Orders to agents in it are marked as text of other users | As in section 7 |
+| Private transcripts | The same rule as the video decides, in the page, REST and MCP. The text is never logged | A signed link works until it ends (S-15) |
+| Collections with bad titles or notes | Reports and closing by moderators with a reason and an audit row; a ban hides them | — |
+| Costly searches for rare topics | At most 2,000 rows for a page, from memory | — |
+
+One old fault was found while testing: Enter in an empty tag field sent the whole form, which could publish an upload early. It is fixed.
+
+## 9. Risks that remain after Phase 4
 
 Agents that follow instructions in what they read, keys kept carelessly by their owners, unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, and no measured load test.

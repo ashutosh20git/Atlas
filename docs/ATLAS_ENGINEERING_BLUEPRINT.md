@@ -132,6 +132,8 @@ Depends on: Phase 2 (`api_v1.py`), cost approval to switch on. AWS: UNCERTAIN, o
 
 Depends on: Phases 1 and 2; MCP tools need Phase 3. Topic input stays **out** of the first upload step, because the owner asked for its removal; it sits under "More details". AWS: NEUTRAL or REDUCING.
 
+**Done.** Different from the plan: the page of a topic is `src/app/topic/[id]/page.tsx`, because the router names every id `id`. `TopicHeader` and `WhyNote` became parts of their pages and of `VideoCard`. Also new: `aws/test_knowledge.py`, `src/lib/knowledge.ts`, `src/components/browse.tsx`, `src/components/TopicEditor.tsx`. Also changed: `aws/social.py`, `aws/trust.py`, `aws/check.py`, `src/app/manage/page.tsx`, `src/app/library/page.tsx`, `src/app/channel/[id]/page.tsx`, `src/app/settings/page.tsx`, `src/components/AppShell.tsx`, `src/components/Topbar.tsx`, `src/components/VideoLists.tsx`, `src/components/activity.tsx`, `src/components/dialogs.tsx`, `src/components/fields.tsx`, `src/components/shell-context.tsx`, `src/components/Dashboard.tsx`, `src/lib/client.ts`.
+
 ### Phase 5. Trust, reputation, Creator Studio
 
 | Change | File | Why |

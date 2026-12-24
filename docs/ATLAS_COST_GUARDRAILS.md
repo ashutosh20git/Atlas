@@ -117,6 +117,27 @@ Recommended to start: **1,000**, then compare the cost page after a week.
 
 **Class:** UNCERTAIN and off. When switched on it is INCREASING up to the chosen ceiling. `aws/stack.yml` is unchanged. The browser bundle is 22 KB larger (483,949 bytes, 148,369 compressed).
 
+### Measured after Phase 4
+
+No new resource and no paid service. What is used more and what is used less, measured on simulated AWS; every line is in [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 2.
+
+| Use | Effect |
+|---|---|
+| Lists of videos with long descriptions | **Less.** A row of a list holds at most about 1.6 KB, before up to 5.3 KB. Reading 24 of the longest costs about a third. Rows shrink when their video is saved |
+| A view or a like on such a video | **Less**, because the copies in the lists are written too |
+| Explore, Trending, topics, collections | Up to 78.5 read units ($0.000011) for the first visitor of a function copy, then nothing for 30 seconds. Never more than 2,000 rows |
+| Page of a video with summary or sources | 1 read unit more |
+| Edit with summary and sources | 2 write units more |
+| Pick | 8 writes, $6.40 for a million in the table. 20 a day for each account |
+| Recommendation | 6 writes, $5.70 for a million. 20 a day for each account |
+| Transcript | One S3 file of at most 1 MB, one write request and one read by the function, about $0.000006 and storage. Each new version stays until the video goes (S-07) |
+| Opening a transcript | One S3 request and its bytes, only when someone opens it |
+| Bundle | 39 KB more, 11 KB compressed, once for each visitor and release |
+
+The most that one account can add in a day with 20 picks and 20 recommendations is 280 writes, $0.0002.
+
+**Class:** small rows and lists REDUCING; pages, picks, recommendations and transcripts INCREASING, very small and bounded; by key off as before. Production traffic is not known, so the sum for a month cannot be given.
+
 ## 4. Register of proposed changes
 
 | Change | Phase | Class | Extra use | Bound |
@@ -133,11 +154,11 @@ Recommended to start: **1,000**, then compare the cost page after a week.
 | REST API use | 3, built, **off** | UNCERTAIN | About 2 reads and 1 write more than the same page request, measured | 60 a minute, 1,000 an hour for an account; a number of calls a day for the site, now 0 |
 | MCP | 3, built, **off** | UNCERTAIN | Same as REST, one call per message | Same limits, answers of 50 items or 100,000 characters |
 | OpenAPI file | 3, built | NEUTRAL | Part of the package, read only when a portal page or a program asks | — |
-| Trending | 4 | REDUCING | Uses the cached feed; no counters per hour | Newest 300 |
-| Topic pages | 4 | NEUTRAL | Filter over the cached feed | Newest 2,000 |
-| Transcripts given by the creator | 4 | NEUTRAL | One S3 file of at most 1 MB | One per video |
-| Knowledge fields | 4 | NEUTRAL | Larger video row, about 2 KB; the feed copy is made **smaller** at the same time | Field limits |
-| Recommendations and picks | 4 | NEUTRAL | 2–4 writes each | 20 a day |
+| Trending | 4, built | NEUTRAL | 78.5 read units on a function copy with an empty memory, then none for 30 seconds; no counters per hour | Newest 500 |
+| Topic pages | 4, built | NEUTRAL | Filter over the cached feed | Newest 2,000 |
+| Transcripts given by the creator | 4, built | INCREASING, very small | One S3 file of at most 1 MB for each version | 30 a day by key; in the browser the general limit for changes, as for captions |
+| Knowledge fields | 4, built | NEUTRAL | A row of their own; the copy in the lists got **smaller** | Field limits |
+| Recommendations and picks | 4, built | INCREASING, very small | 6 and 8 writes each, measured (Phase 0 had guessed 2–4) | 20 a day each |
 | Provenance | 5 | NEUTRAL | 1 read on the watch page | 6 KB |
 | Reputation | 5 | NEUTRAL | At most 100 reads a day per viewed profile | Daily |
 | Deleting old files | 1, off | REDUCING | One read of up to 2,000 videos a night; needs three S3 permissions; **permanent** | Q-3 |

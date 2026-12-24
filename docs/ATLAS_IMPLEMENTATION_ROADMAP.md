@@ -7,9 +7,9 @@ One phase at a time. Each phase ends with a report and starts only after the own
 | 0 Discovery and baseline | Done, approved |
 | 1 Security and foundation | Done on the branch, approved. Not released |
 | 2 Identity and Agent Network | Done on the branch, approved. Not released |
-| 3 Developer API and MCP | Done on the branch, waiting for review. Not released, and switched off |
-| 4 Knowledge and discovery | Waiting for approval |
-| 5 Trust, reputation, Creator Studio | Not started |
+| 3 Developer API and MCP | Done on the branch, approved. Not released, and switched off |
+| 4 Knowledge and discovery | Done on the branch, waiting for review. Not released |
+| 5 Trust, reputation, Creator Studio | Waiting for approval |
 | 6 Performance, accessibility, release readiness | Not started |
 
 ## Dependencies
@@ -167,4 +167,22 @@ Measure first, then change. Bundle size, long lists, slow requests, signed link 
 | Data | No migration. The release before ignores the new rows |
 | Known problems | After switching on or off it takes up to 30 seconds in every function copy |
 | Next phase needs | Approval of Phase 4. It adds a topic field under "More details" and makes the feed rows smaller |
+| Released | Nothing deployed, published or shared |
+
+## Phase 4 report
+
+| Point | Result |
+|---|---|
+| Changed | Steps 4a to 4d. Behaviour is in [ATLAS_PRODUCT_SPEC.md](ATLAS_PRODUCT_SPEC.md) section 4, addresses in [ATLAS_API_SPEC.md](ATLAS_API_SPEC.md), rows in [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 1, decisions D-39 to D-47 |
+| Files | New: `aws/knowledge.py`, `aws/test_knowledge.py`, `src/lib/knowledge.ts`, `src/components/knowledge.tsx`, `src/components/browse.tsx`, `src/components/TopicEditor.tsx`, `src/app/explore/page.tsx`, `src/app/trending/page.tsx`, `src/app/knowledge/page.tsx`, `src/app/topic/[id]/page.tsx`. Changed: `aws/index.py`, `aws/api_v1.py`, `aws/mcp_server.py`, `aws/openapi.json`, `aws/social.py`, `aws/trust.py`, `aws/check.py`, `aws/test_v1.py`, `aws/browser-check.cjs`, `aws/app.jsx`, `aws/README.md`, the files of `src` named in [ATLAS_ENGINEERING_BLUEPRINT.md](ATLAS_ENGINEERING_BLUEPRINT.md) section 3, the documents |
+| Features | Topics that find old videos; Explore, Trending and Knowledge; filters whose pages go on; collections and learning paths with notes and levels; summary, key concepts, sources and transcript with who made them; search inside a transcript; a reason at every suggestion; Community Picks; recommendations to one account; staff edit topics and close playlists; 10 calls more under `/api/v1` and 7 MCP tools more |
+| Left on purpose | How a video was made, with tools and edits (Phase 5); picks weighted by reputation (after Phase 5); automatic transcripts and summaries, which would need a paid service; translations |
+| Tests | Type check and build passed; tests of this phase 18 of 18; tests for programs and MCP 45 of 45; API tests 78 of 78, in one run and in four; file tests 14 of 14; data of the live release forward and back 1 of 1; browser check passed; kept browser suites 290 of 290, 19 of them new; automatic WCAG 2.2 A and AA check in light, dark and on a phone without findings; template lint clean; legacy `next build` passed |
+| Not tested | Real AWS, load, screen readers by hand |
+| Security | No open finding from this phase. [ATLAS_SECURITY_THREAT_MODEL.md](ATLAS_SECURITY_THREAT_MODEL.md) section 8 |
+| AWS | No resource added, `aws/stack.yml` unchanged, nothing contacted. Lists of long videos cost less, the new actions a little more, with daily limits. See [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3 |
+| Data | No migration. Rows get their new shape when they are saved |
+| Old faults fixed | Enter in an empty tag field sent the whole form. The upload page kept reading a video after its link had ended, which only filled the console |
+| Known problems | A new collection or topic can take 30 seconds, a topic changed by staff five minutes, to reach every function copy. If this phase is undone, a playlist closed by a moderator is open again |
+| Next phase needs | Approval of Phase 5 |
 | Released | Nothing deployed, published or shared |

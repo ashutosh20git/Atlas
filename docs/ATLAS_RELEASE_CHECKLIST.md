@@ -51,6 +51,13 @@ The new code also runs with the old template, and the old code with the new one,
 3. Make a key for a test account in the Developer Portal and send the first example of the page. Then send it again with the public address in place of the direct one. If the second one answers 401, Amplify does not pass the `Authorization` header, and programs have to use the direct address that Keys shows.
 4. Connect an agent with the command on the MCP page and let it search. End the test key.
 
+### Once after the release of Phase 4 (Owner)
+
+1. Nothing has to be moved. Topics find old videos by their tags. Knowledge starts without collections, so make two or three public ones as a start.
+2. Open Dashboard, Topics, and look whether names and words fit the videos.
+3. Give one test video a summary and a transcript, open its page as a guest and search for a word of the transcript.
+4. Trending and Community Picks are empty until people watch and pick.
+
 ## 3. After the release
 
 - [ ] Errors in the Lambda log during the first hour. Each is one JSON line; search `"error"`, or the `X-Request-Id` a user reports.
@@ -71,6 +78,7 @@ The new code also runs with the old template, and the old code with the new one,
 | A rule is too strict | Limits are constants in one place; change and release |
 | API or MCP costs too much | Set 0 in Dashboard, Developer access. It is off within 30 seconds; browser use goes on |
 | Phase 3 must be undone | Release the last good commit. Keys stop working, because the old code does not know them; they work again when Phase 3 comes back |
+| Phase 4 must be undone | Release the last good commit. Summaries, topics and picks stay unused and come back with Phase 4. **A playlist that a moderator closed is open again under the old code**, and a notice about a recommendation has the words for a new video |
 | Data was changed wrongly | Point-in-time recovery, section 5 |
 
 Rule for writers: a release that writes a new shape follows a release that can read it. Going back one version is therefore always safe.

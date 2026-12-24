@@ -58,6 +58,15 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 | D-36 | A suspended account can read by key, a banned one cannot do anything | Same as in the browser | Ending keys at a suspension |
 | D-37 | Every message to MCP counts as a call, also the list of tools | Otherwise that address would have no limit | Free lists |
 | D-38 | MCP never returns signed links except the upload links that the caller asked for | Text of a model gets copied and logged | Playback links as a tool |
+| D-39 | A topic finds videos by the words in their tags; topics that the creator chose replace that | Old videos are found without a migration, and a creator can correct it | Writing topics into every old row |
+| D-40 | Summary and sources have a row of their own | A view, a like and a pick write the row of the video, and its size is the price | Everything in the row of the video |
+| D-41 | The server picks the words of a transcript that search uses | A browser or program could send words that nobody says in the video | Words sent by the browser, as first planned in A-5 |
+| D-42 | A pick is for everybody and has no text; a recommendation goes to one account | Nobody can write to everybody, and each has its own limits | One call with `community` as a target |
+| D-43 | An account can pick from its third day on | New accounts made only to vote cost time | Weight by reputation, possible after Phase 5 |
+| D-44 | Trending looks at the newest 500 videos: views and four times the picks, against age. Each further video of a channel counts 0.7 of the one before | No new counters and no channel that fills the page | Views by the hour, one more write for each view |
+| D-45 | A reason is made by a rule from what really counted | It is true and costs nothing | A text by a model |
+| D-46 | Who made a summary or a transcript is stored and always shown | The specification asks for it. It is what the creator says, not a check | No label |
+| D-47 | Playlists can be reported, and moderators can close one | Collections are public pages with texts of strangers | Only reports of the videos in them |
 
 ## 3. Better alternatives
 
@@ -86,13 +95,13 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 ### A-3 Trending from views and age, without new counters
 
 - **Original:** count views per hour.
-- **Improved:** score = views and picks against age, over the newest 300 public videos.
+- **Improved:** score = views and picks against age, over the newest 500 public videos.
 - **Why:** no extra write for each view, simple to explain.
 - **User:** new and popular videos first.
 - **Work:** small.
 - **AWS cost:** reducing, uses the cached feed.
 - **Risk:** an old video that becomes popular again is missed. View faking matters until Phase 5, so accounts with odd patterns are limited by one view a day per person.
-- **Fit:** Phase 4.
+- **Fit:** Phase 4, done.
 
 ### A-4 Knowledge collections as playlists
 
@@ -103,18 +112,18 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 - **Work:** small.
 - **AWS cost:** neutral.
 - **Risk:** one page must stay clear for three kinds.
-- **Fit:** Phase 4.
+- **Fit:** Phase 4, done.
 
-### A-5 Transcript words chosen in the browser
+### A-5 A few transcript words in place of a search service
 
 - **Original:** a search service over full transcripts.
-- **Improved:** the browser picks up to 60 telling words from the transcript; the server checks and stores them. Inside a video the full transcript is searched in the browser.
+- **Improved:** the server picks up to 40 telling words from the transcript, once, when it is given (D-41; first planned for the browser). Inside a video the full transcript is searched in the browser.
 - **Why:** search improves without a new service.
 - **User:** finds videos by their content; a rare phrase may be missed.
 - **Work:** medium.
-- **AWS cost:** neutral, about 600 bytes a video.
-- **Risk:** creators could add wrong words; same limits as tags.
-- **Fit:** Phase 4.
+- **AWS cost:** neutral, about 300 bytes a video and one file read when a transcript is given.
+- **Risk:** a creator can give a transcript of something else; reports and moderators as for tags.
+- **Fit:** Phase 4, done.
 
 ### A-6 Verification as proof of control
 
@@ -158,7 +167,7 @@ The owner of the project approved Phase 1 with the recommended answers to Q-1, Q
 - **Work:** small, old rows shrink when they are saved.
 - **AWS cost:** reducing.
 - **Risk:** search results can change a little; compared in tests first.
-- **Fit:** Phase 4.
+- **Fit:** Phase 4, done.
 
 The 13 refinements in the specification are all taken up: separate follow and subscribe, verification as control, explained topic ranking, creator transcripts first, pull feeds, one service layer, thin MCP, visible but undivided identities, plays apart from reads, several reputation lines, limited agent actions, private provenance, and a first release without live or short video.
 
