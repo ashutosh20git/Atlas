@@ -115,7 +115,8 @@ def telling(s,most):
     return [w for w,_ in Counter(w for w in re.findall(r'[^\W_]{4,30}',s.lower()) if w not in STOP).most_common(most)]
 def slim(v):
     """The copy of a video in the lists: what cards, search and ranking need. Lists cost by their size."""
-    out={k:x for k,x in public(v).items() if k not in ('deep','transcript','transcript_by')}
+    out={k:x for k,x in public(v).items() if k not in ('deep','transcript','transcript_by','explained')}
+    if v.get('transcript') or v.get('explained'): out['helped']=True
     if len(v['description'])>500:
         out.update(description=v['description'][:500],terms=list(dict.fromkeys(v.get('terms',[])+telling(v['description'][500:],100))))
     return out
@@ -262,12 +263,12 @@ def learned(b):
         deep['sources']=out
     return row,deep
 def remember_knowledge(vid,deep):
-    """Keep the long parts. Says whether there are any."""
+    """Keep the long parts. Gives what the row of the video says about them."""
     whole={k:x for k,x in {**{k:x for k,x in get('knowledge',vid).items() if k not in ('pk','sk')},**deep}.items() if x}
     if not whole.get('summary'): whole.pop('summary_by',None)
     if whole: put('knowledge',vid,**whole)
     else: delete('knowledge',vid)
-    return True if whole else None
+    return dict(deep=True if whole else None,cited=True if whole.get('sources') else None,explained=True if whole.get('summary') else None)
 def known_about(v):
     """Knowledge about one video, for its page and for programs."""
     deep=get('knowledge',v['id'],exact=False) if v.get('deep') else {}
@@ -376,9 +377,11 @@ def pick(user,v,on,bump):
         event=fresh_id()
         if add_once('picks#'+vid,uid,event=event):
             change=1
+            put('picked#'+uid,vid,creator=v['uploader_id'])
             happened(user,'picked',vid,event)
     if not on and old and drop('picks#'+vid,uid):
         change=-1
+        delete('picked#'+uid,vid)
         unhappen(uid,old['event'])
     if change: bump(v,'picks',change)
     return dict(picked=on,picks=max(0,int(v.get('picks',0))+change))

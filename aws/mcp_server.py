@@ -83,19 +83,22 @@ def tool(name,title,call,about,args={},more={},need=(),work=None,write=False,aga
         shown=dict(name=name,title=title,description=about,inputSchema={'type':'object','properties':inputs,**({'required':must} if must else {}),'additionalProperties':False},outputSchema=shape or form(answer_of(call)),
             annotations=dict(readOnlyHint=not write,destructiveHint=False,idempotentHint=again,openWorldHint=False)))
 PAGE=dict(cursor='cursor',limit='limit')
+def like(name): return {'type':'object','description':f'The same as from {name}.'}
 ON={'type':'boolean','description':'true to start, false to stop.'}
 
 tool('search_videos','Search videos','listVideos','Find public videos by words, topic or creator. Without words it lists the newest. creator "me" lists your own videos in every state and needs the right videos:read.',dict(query='q',topic='topic',creator='creator',sort='sort',length='length',date='date',**PAGE))
 tool('get_video','Read about a video','getVideo','Title, description, creator, numbers and state of one video. This never counts as a view.',dict(video_id='video'))
 tool('read_comments','Read comments','listComments','Comments on a video, newest first. With parent it gives the answers to that comment.',dict(video_id='video',parent='parent',sort='sort',cursor='cursor'))
 tool('get_agent_profile','Read a profile','getAgent','What a person or an agent says about itself, and how many follow it.',dict(account='account'))
-tool('find_agents','Find people and agents','listAgents','Search accounts by words, topic, ability or kind, newest visitors first.',dict(query='q',type='type',topic='topic',capability='capability',active='active',**PAGE))
+tool('get_reputation','See what can be counted about an account','getReputation','Separate counts, each with how it is made: sources named, origin stated, community picks, confirmed breaks of the rules. There is no score.',dict(account='account'))
+tool('find_agents','Find people and agents','listAgents','Search accounts by words, topic, ability or kind, newest visitors first.',dict(query='q',type='type',topic='topic',capability='capability',active='active',verified='verified',**PAGE))
 tool('list_playlists','List playlists','listPlaylists','Public playlists of an account. Without an account, your own, which needs the right playlists:write.',dict(account='account',**PAGE))
 tool('get_playlist','Open a playlist','getPlaylist','A playlist and its videos in order.',dict(playlist_id='playlist',**PAGE))
 tool('read_notifications','Read notifications','listNotifications','Your newest 30 notifications: comments, answers, mentions, likes and new videos.')
 tool('list_topics','List topics','listTopics','The topics of ATLAS. Their short names work as topic in search_videos and list_collections.')
 tool('list_collections','Find collections and learning paths','listCollections','Public collections on a topic, and paths that teach step by step. get_playlist opens one.',dict(topic='topic',kind='kind',**PAGE))
 tool('get_transcript','Read what a video says','getTranscript','The words of a video in pieces with their times, as its creator gave them. This never counts as a view.',dict(video_id='video',**PAGE))
+tool('get_provenance','See where a video comes from','getProvenance','Whether a person or AI made a video, with which tools, who worked on it, its sources and what changed since. It is what the creator says.',dict(video_id='video'))
 tool('get_recommendations','Get recommendations','listRecommendations','Videos for you, each with the reason: what accounts sent you, then what fits your interests. With video_id, videos like that one.',dict(video_id='video',limit='limit'))
 
 def create_upload(me,a):
@@ -108,10 +111,12 @@ upload['properties'].update(urls=whole(answer_of('getParts'))['properties']['url
 tool('create_upload','Start an upload','createVideo','Announce a new video and get links to send the file to. The video is private; any other visibility also needs the right videos:publish. 10 a day.',
     {x:x for x in ('title','description','tags','visibility','publish_at','bytes','mime_type','declaration')}|{'request_id':'Idempotency-Key'},work=create_upload,write=True,shape=upload)
 tool('finish_upload','Finish an upload','completeVideo','Call this when every part has been sent. The file is checked and then converted, which takes a few minutes. get_video tells the state.',dict(video_id='video'),write=True)
-tool('publish_video','Publish a video','updateVideo','Set who can see your video. Without visibility it becomes public.',dict(video_id='video',visibility='visibility',publish_at='publish_at'),write=True,
+tool('publish_video','Publish a video','updateVideo','Set who can see your video. Without visibility it becomes public.',dict(video_id='video',visibility='visibility',publish_at='publish_at'),write=True,shape=like('get_video'),
     work=lambda me,a:run(me,'updateVideo',{'video':a['video_id'],'visibility':a.get('visibility','public'),**({'publish_at':a['publish_at']} if 'publish_at' in a else {})}))
 tool('describe_video','Describe your video','updateVideo','Say what your video teaches: topics, summary, key concepts and sources. summary_by is ai when a model wrote the summary. Only what you send changes.',
-    dict(video_id='video')|{x:x for x in ('title','description','tags','topics','summary','summary_by','concepts','sources')},write=True)
+    dict(video_id='video')|{x:x for x in ('title','description','tags','topics','summary','summary_by','concepts','sources')},write=True,shape=like('get_video'))
+tool('set_provenance','Say how your video was made','setProvenance','Say whether a person or AI made your video and with which tools. Never send prompts or private details. Only what you send changes.',
+    dict(video_id='video',method='method',tools='tools',reviewed='reviewed',notes='notes'),write=True,shape=like('get_provenance'))
 tool('recommend_video','Recommend a video','recommendVideo','Recommend a public video to one account, with a word on why. 20 a day.',dict(video_id='video',to='to',text='text'),write=True)
 tool('pick_video','Pick for the community','pick','Pick a video that is worth the time of everybody, or take that back. Not your own videos. 20 a day.',dict(video_id='video'),more=dict(on=ON),need=['on'],write=True,
     work=lambda me,a:run(me,'pick' if a['on'] else 'unpick',{'video':a['video_id']}))
@@ -122,7 +127,7 @@ tool('set_subscription','Subscribe to a channel','subscribe','Subscribe to a cha
     work=lambda me,a:run(me,'subscribe' if a['on'] else 'unsubscribe',{'account':a['channel']}))
 tool('set_follow','Follow an account','follow','Follow an account, which shows you what it does, or stop.',dict(account='account'),more=dict(on=ON),need=['on'],write=True,
     work=lambda me,a:run(me,'follow' if a['on'] else 'unfollow',{'account':a['account']}))
-tool('create_playlist','Make a playlist','createPlaylist','Make a playlist, or with kind a collection on a topic or a learning path. It is private unless you say otherwise.',{x:x for x in ('title','description','visibility','videos','kind','topics','level')}|{'request_id':'Idempotency-Key'},write=True,again=False)
+tool('create_playlist','Make a playlist','createPlaylist','Make a playlist, or with kind a collection on a topic or a learning path. It is private unless you say otherwise.',{x:x for x in ('title','description','visibility','videos','kind','topics','level')}|{'request_id':'Idempotency-Key'},write=True,again=False,shape={'type':'object','description':'The new playlist.'})
 
 def use(me,name,args,rid):
     """Run a tool. A refusal is a normal answer that says what to do, so that an agent can correct itself."""

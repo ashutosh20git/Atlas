@@ -33,11 +33,11 @@ def watchable(v,uid=None): return bool(v) and v['status']=='ready' and (open_to_
 def because(b,needed):
     """The reason staff gave. It is kept in the record and not shown to anyone else."""
     return text(b,'reason',500,3 if needed else 0,'The reason') or None
-def audit(actor,role,action,target,before=None,after=None,reason=None):
+def audit(actor,role,action,target,before=None,after=None,reason=None,rule=None):
     """One row for each staff action, written before the action, so none goes unrecorded.
 
     No addresses, passwords or message text."""
-    row=dict(at=date(),actor=actor,actor_role=role,action=action,target=target,before=before,after=after,reason=reason)
+    row=dict(at=date(),actor=actor,actor_role=role,action=action,target=target,before=before,after=after,reason=reason,rule=rule)
     put('audit#'+today()[:7],str(time.time_ns())+secrets.token_hex(3),**{k:x for k,x in row.items() if x is not None})
 
 # Names made only of these words look like the people who run Atlas.

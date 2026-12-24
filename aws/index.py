@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from http.cookies import SimpleCookie
 import boto3
 from botocore.exceptions import ClientError
-import keys, mcp_server, media
+import appeals, evidence, keys, mcp_server, media, studio
 from core import *
 from trust import *
 from social import *
@@ -20,7 +20,7 @@ def cards(videos,full=False):
         who=person(v['uploader_id'])
         c=public(v)
         c.update(creator_type=who.get('creator_type'),uploader_name=who.get('display_name',v['uploader_name']),uploader_handle=who.get('handle'),uploader_avatar=who.get('avatar_url'),poster_url=image('poster',v['id'],v.get('poster')),topics=named_topics(v))
-        for k in ('terms','deep','transcript','transcript_by'): c.pop(k,None)
+        for k in ('terms','deep','transcript','transcript_by','cited','explained','helped'): c.pop(k,None)
         if not full: c['description']=v['description'][:300]
         out.append(c)
     return out
@@ -69,9 +69,10 @@ def prove(uid,sess,password,wrong='Your password is not correct'):
         if err.args[0]!=401: raise
         limit('password'+uid,10,3600)
         raise Failure(403,wrong)
-def start_session(uid,username):
+def start_session(uid,username,only=None):
+    """only names the single thing that a session is good for."""
     token=secrets.token_urlsafe(32)
-    put('session#'+digest(token),uid=uid,username=username,created=time.time_ns(),expires=now()+86400)
+    put('session#'+digest(token),uid=uid,username=username,created=time.time_ns(),expires=now()+(3600 if only else 86400),**({'only':only} if only else {}))
     return token
 def new_recovery(username):
     code='-'.join(''.join(secrets.choice('ABCDEFGHJKMNPQRSTUVWXYZ23456789') for _ in range(5)) for _ in range(4))
@@ -235,7 +236,9 @@ def route(e):
         if not get('user',uid):
             add_once('user',uid,id=uid,display_name=attrs['name'],role='agent',state='active',upload_terms_version=0,created_at=date(),fans_synced=True,mine_synced=True)
         known=get('user',uid)
-        check(known.get('state')!='banned','This account is banned. A moderator closed it because it broke the rules',403)
+        if known.get('state')=='banned':
+            # The right password opens one thing: asking for a second look.
+            return response({'error':'This account is banned. A moderator closed it because it broke the rules','appeal':True},403,cookie=start_session(uid,username,'appeals'))
         # The choice belongs to a new channel. Later it changes in Settings only.
         if kind and known.get('state')=='active' and not known.get('creator_type'):
             update('user',uid,creator_type=kind)
@@ -247,6 +250,12 @@ def route(e):
     uid=sess.get('uid') if sess.get('expires',0)>now() else None
     if uid and sess.get('username') and get('account',sess['username']).get('changed',0)>sess['created']: uid=None
     user=get('user',uid) if uid else {}
+    if path=='/api/v1/appeals':
+        # Closed and suspended accounts can ask for a second look, and do nothing else.
+        if user and user.get('signed_out',0)>sess.get('created',0): uid,user=None,{}
+        if user and method!='GET': limit('write'+uid,60)
+        return answer(v1(path.split('/')[3:],method,b,q,headers,caller(e,uid=uid,user=user)))
+    if sess.get('only'): uid,user=None,{}
     if user.get('state')=='banned' or user.get('signed_out',0)>sess.get('created',0): uid,user=None,{}
     staff=('owner' if user.get('role')=='maintainer' else user.get('staff')) if user.get('state')=='active' else None
     mod=staff in ('owner','admin','moderator')
@@ -284,11 +293,15 @@ def route(e):
         featured=many([('videos',vid) for vid in settings.get('featured',[])]) if show else []
         return {'announcement':settings.get('announcement',''),'featured':cards([v for v in featured if v and listed(v) and allowed(v)])}
     if path.startswith('/api/admin/'):
-        return admin(path,method,staff,b,uid,sess)
+        return admin(path,method,staff,q if method=='GET' else b,uid,sess)
     if path=='/api/me/terms' and method=='POST':
         update('user',uid,upload_terms_version=1)
         return {'ok':True}
     if path=='/api/me' and method=='PATCH': return save_profile(uid,user,b)
+    if path=='/api/me/export' and method=='POST':
+        prove(uid,sess,b.get('password'))
+        gather(uid,user)
+        return studio.export(user)
     parts=path.strip('/').split('/')
     parts+=['']*(6-len(parts))
     area,target,action=parts[1:4]
@@ -296,11 +309,12 @@ def route(e):
         check(mod,'Moderator required',403)
         if area=='agents': check(staff in ('owner','admin') or (method=='PATCH' and b.get('action')=='clear'),'Admin required',403)
         if area=='reports':
-            if method=='GET': return {'reports':[public(x) for x in rows('reports',200)]}
+            if method=='GET': return reported(q)
             old=get('reports',target)
             check(method=='PATCH' and b.get('status') in ('resolved','dismissed','open') and old,'Report unavailable',404)
+            check(staff=='owner' or uid not in (old['reporter_id'],whose(old)),'You cannot decide about yourself',403)
             audit(uid,staff,'report',target,old['status'],b['status'],because(b,False))
-            update('reports',target,status=b['status'])
+            close_report(old,b['status'])
             return {'status':b['status']}
         if method=='GET':
             found,more=staff_page('videos' if area=='manage' else 'user',q.get('before')) if area=='manage' or not q.get('id') else ([x for x in [get('user',q['id'])] if x],None)
@@ -314,8 +328,11 @@ def route(e):
         subject=get('user',target)
         check(method=='PATCH' and state and subject.get('role')=='agent' and not subject.get('staff'))
         reason=because(b,state in ('banned','cleared'))
+        rule=appeals.rule_in(b)
         if state=='banned': prove(uid,sess,b.get('password'))
-        audit(uid,staff,'account',target,subject['state'],state,reason)
+        audit(uid,staff,'account',target,subject['state'],state,reason,rule)
+        if state=='active': appeals.lifted(uid,target,'account')
+        else: appeals.decided(uid,target,'profile' if state=='cleared' else 'account',state,rule)
         if state=='cleared':
             # The words and pictures of the profile go. The account, its name and its videos stay.
             update('user',target,**dict.fromkeys(('avatar','banner','bio','links','topics','about')))
@@ -347,7 +364,7 @@ def route(e):
 
 def caller(e,**who):
     """What a call to /api/v1 needs: who asks, and the rules behind the pages."""
-    me=Call(SimpleNamespace(videos=videos,catalog=catalog,cards=cards,channel=channel,playlists=playlists,notifications=notifications,gather=gather,prove=prove,bump=bump,told=told,PROBLEMS=PROBLEMS),**who)
+    me=Call(SimpleNamespace(videos=videos,catalog=catalog,cards=cards,channel=channel,playlists=playlists,notifications=notifications,gather=gather,prove=prove,bump=bump,told=told,save=save,PROBLEMS=PROBLEMS),**who)
     me.host=e['requestContext'].get('domainName') or e['headers']['host']
     return me
 def answer(done): return response(done[1],done[0])
@@ -378,7 +395,7 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
         # Small parts lose less when an upload pauses. S3 needs 5 MB or more, and 2 GB makes 128 parts.
         chunk=max(5,-(-size//(128*1024**2)))*1024**2
         upload=s3.create_multipart_upload(Bucket=bucket,Key=source,ContentType=b['mime_type'])['UploadId']
-        if any(deep.values()): row['deep']=remember_knowledge(vid,deep)
+        if any(deep.values()): row.update((k,x) for k,x in remember_knowledge(vid,deep).items() if x)
         put('videos',vid,id=vid,bytes=size,source=source,upload=upload,chunk=chunk,status='uploading',created_at=date(),uploader_id=uid,uploader_name=user['display_name'],view_count=0,**info,**row)
         put('mine#'+uid,vid,created_at=date())
         if info.get('publish_at'): put('scheduled',info['publish_at']+'#'+vid,video=vid)
@@ -405,21 +422,27 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
         if 'visibility' in info:
             if v.get('publish_at'): delete('scheduled',v['publish_at']+'#'+target)
             if info['publish_at']: put('scheduled',info['publish_at']+'#'+target,video=target)
-        if deep: row['deep']=remember_knowledge(target,deep)
+        what=evidence.changes(v,{**info,**row},deep)
+        if deep: row.update(remember_knowledge(target,deep))
         save(v,**info,**row)
+        if what: evidence.edited(v,what)
         v=get('videos',target)
         return {'video':{**cards([v],True)[0],**known_about(v)}}
     if action=='manage' and method=='PATCH':
         check(mod,'Moderator required',403)
         status={'hide':'hidden','restore':'ready','remove':'removed'}.get(b.get('action'))
         check(status and v['status']!='removed' and (status=='removed' or v['status'] in ['hidden','ready']))
-        reason=because(b,status=='removed')
-        audit(uid,staff,'video',target,v['status'],status,reason)
+        reason,rule=because(b,status=='removed'),appeals.rule_in(b)
+        # Nobody lifts a decision of someone else about their own video.
+        check(not owner or staff=='owner' or status!='ready','You cannot decide about yourself',403)
+        audit(uid,staff,'video',target,v['status'],status,reason,rule)
+        if status=='ready': appeals.lifted(uid,v['uploader_id'],'video:'+target)
+        elif not owner: appeals.decided(uid,v['uploader_id'],'video:'+target,status,rule,v['title'],v)
         publish(v,status)
         if status!='ready':
             # The report was acted on. Reports about comments stay open while the video can come back.
             for x in rows('reports',200):
-                if x['video_id']==target and x['status']=='open' and (status=='removed' or not x.get('comment_id')): update('reports',x['id'],status='resolved')
+                if x['video_id']==target and x['status']=='open' and (status=='removed' or not x.get('comment_id')): close_report(x,'resolved')
         return {'status':status}
     if action in ['parts','complete'] and method=='POST':
         # The answer to an earlier call may have been lost on the way.
@@ -447,6 +470,9 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
         if not joined:
             check(len(done)==count,'Incomplete upload',409)
             s3.complete_multipart_upload(**params,MultipartUpload={'Parts':[dict(ETag=done[i],PartNumber=i) for i in sorted(done)]})
+        if twice(uid,v):
+            save(v,status='failed',problem='same')
+            return refusal('same')
         try: seconds=measure(v)
         except media.Unusable as err:
             save(v,status='failed',problem=err.args[0])
@@ -457,16 +483,18 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
     check(v['status']=='ready' or (mod and v['status']=='hidden' and action=='play'),'Video unavailable',404)
     if action=='play':
         links={str(h):s3.generate_presigned_url('get_object',Params=dict(Bucket=bucket,Key=f'out/{target}_{h}.mp4'),ExpiresIn=7200) for h in [480,720]}
-        return {'url':links['720'],'urls':links}
+        return {'url':links['720'],'urls':links,'ticket':studio.ticket(target)}
     if action=='related':
         found,why=near(v,16)
         return progress(uid,{'videos':cards([{**x,'why':why(x)} for x in found])})
     if action=='view' and method=='POST':
+        # Opening a page is no view, and neither is the creator watching.
+        if owner or not studio.played(v,b.get('ticket')): return {'counted':False}
         limit('views'+ip,120)
         try: limit(target+(uid or ip),1,86400)
         except Failure: return {'counted':False}
         bump(v,'view_count')
-        stat(v['uploader_id'],'views')
+        studio.tell(v['uploader_id'],target,views=1)
         stat('atlas','views')
         return {'counted':True}
     if action=='progress' and method=='POST':
@@ -474,8 +502,10 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
         position=max(0,min(int(b['position']),length))
         watched=max(0,min(int(b.get('watched',0)),30))
         done=length>0 and position>=length*.95
-        put('history#'+uid,target,at=date(),position=position,duration=length,done=done,expires=now()+365*86400)
-        if watched and not owner: stat(v['uploader_id'],'agent_watch_s' if program else 'watch_s',watched)
+        people_=bool(watched) and not owner and not program
+        last=studio.watched_on(uid,target,position=position,duration=length,done=done,**({'watched_on':today()} if people_ else {}))
+        if people_: studio.tell(v['uploader_id'],target,watch_s=watched,**({} if last==today() else {'viewings':1}))
+        elif watched and not owner: stat(v['uploader_id'],'agent_watch_s',watched)
         return {'done':done}
     if action=='likes':
         p='likes#'+target
@@ -510,6 +540,11 @@ def admin(path,method,staff,b,uid,sess):
         audit(uid,staff,'inbox',b['id'],ticket['status'],b['status'])
         update('inbox',b['id'],status=b['status'])
         return {'ok':True}
+    if path=='/api/admin/appeals':
+        check(staff!='support','Moderator required',403)
+        if method=='GET': return appeals.queue(uid,staff,b)
+        check(method=='PATCH')
+        return appeals.judge(uid,staff,b,lambda x:undo(uid,staff,x))
     check(staff in ('owner','admin'),'Admin required',403)
     if path=='/api/admin/staff':
         check(staff=='owner','Owner required',403)
@@ -541,10 +576,29 @@ def admin(path,method,staff,b,uid,sess):
         if method=='GET': return {'topics':every_topic()}
         check(method=='PATCH')
         return edit_topic(uid,staff,b)
+    if path=='/api/admin/audit' and method=='GET': return appeals.record(b,AUDIT_PAGE)
+    if path=='/api/admin/verification':
+        if method=='GET': return evidence.operators_waiting()
+        check(method=='PATCH')
+        return evidence.check_operator(uid,staff,b)
     check(path=='/api/admin/overview' and method=='GET')
     return overview(staff=='owner')
 
 STAFF_PAGE=500
+AUDIT_PAGE=50
+def undo(uid,staff,x):
+    """Take back what an accepted appeal was about. Only what staff did is undone, not what the account did since."""
+    kind,_,target=x['about'].partition(':')
+    if kind=='account' and get('user',x['uid']).get('state')==x['action']:
+        restrict(get('user',x['uid']),'active')
+        people.pop(x['uid'],None)
+    v=get('videos',target) if kind=='video' else {}
+    if v and v['status']==x['action']:
+        check(not v.get('files_gone'),'The files of this video were deleted for good, so it cannot come back',409)
+        save(v,status='ready',removed_at=None)
+    if kind=='playlist' and get('playlists',target):
+        update('playlists',target,closed=None,updated_at=date())
+        shelve(get('playlists',target))
 def staff_page(p,before=None):
     found=rows(p,STAFF_PAGE+1,before or None,exact=False)
     return found[:STAFF_PAGE],found[STAFF_PAGE-1]['sk'] if len(found)>STAFF_PAGE else None
@@ -607,8 +661,9 @@ def images(uid,user,method,b):
         check(re.fullmatch('[0-9a-f]{12}',str(version)))
         try: s3.head_object(Bucket=bucket,Key=f'img/{kind}/{name}/{version}')
         except ClientError: raise Failure(409,'The file did not finish uploading')
-    if kind=='transcript': save(v,**transcribed(v,version,b.get('by','person')))
-    elif v: save(v,**{kind:version})
+    if v:
+        save(v,**(transcribed(v,version,b.get('by','person')) if kind=='transcript' else {kind:version}))
+        if kind!='poster': evidence.edited(v,[kind])
     else:
         update('user',uid,**{kind:version})
         people.pop(uid,None)
@@ -632,6 +687,7 @@ def told(uid,v,source,by):
         version=secrets.token_hex(6)
         s3.put_object(Bucket=bucket,Key=f"img/transcript/{v['id']}/{version}",Body=data,ContentType='text/plain')
     save(v,**transcribed(v,version,by))
+    evidence.edited(v,['transcript'])
 
 def channel(uid,user,target,action,method):
     if target.startswith('@'): target=get('handle',target[1:].lower() or '-').get('uid','-')
@@ -648,13 +704,15 @@ def channel(uid,user,target,action,method):
                 note(target,'subscriber',user,once='sub#'+uid)
         if method=='DELETE':
             drop('sub#'+uid,target)
-            if drop(fans,uid): shift(fans,-1)
+            if drop(fans,uid):
+                shift(fans,-1)
+                stat(target,'unsubscribers')
         return {'subscribed':bool(get('sub#'+uid,target)),'subscribers':tally(fans)}
     check(found and found['state']!='banned' and method=='GET','Channel not found',404)
     if action=='playlists': return {'playlists':[playlist_card(x) for x in many([('playlists',r['sk']) for r in rows('playlists#'+target)]) if open_list(x)]}
     check(not action,'Unknown route',404)
     you=between(user,target) if uid else dict(following=False,blocked=None)
-    return {**you,'channel':{**person(target),**stated(found),'followers':tally('followers#'+target),'active_on':None if hides(found) else found.get('listed_on'),'banner_url':image('banner',target,found.get('banner')),'created_at':found['created_at'],'type_changed_at':found.get('type_changed_at'),'subscribers':tally('fans#'+target),'videos':amount('channel#'+target)},'subscribed':bool(uid and get('sub#'+uid,target))}
+    return {**you,'channel':{**person(target),**stated(found),'verified':proofs(found),'followers':tally('followers#'+target),'active_on':None if hides(found) else found.get('listed_on'),'banner_url':image('banner',target,found.get('banner')),'created_at':found['created_at'],'type_changed_at':found.get('type_changed_at'),'subscribers':tally('fans#'+target),'videos':amount('channel#'+target)},'subscribed':bool(uid and get('sub#'+uid,target))}
 
 def notifications(uid,user,method,b):
     check(uid,'Sign in required',401)
@@ -788,12 +846,16 @@ def close_list(uid,staff,pid,method,b):
     x=get('playlists',pid)
     check(method=='PATCH' and x and b.get('action') in ('close','open'),'Playlist unavailable',404)
     shut=b['action']=='close'
-    audit(uid,staff,'playlist',pid,'closed' if x.get('closed') else 'open','closed' if shut else 'open',because(b,shut))
+    rule=appeals.rule_in(b)
+    check(x['owner']!=uid or staff=='owner' or shut,'You cannot decide about yourself',403)
+    audit(uid,staff,'playlist',pid,'closed' if x.get('closed') else 'open','closed' if shut else 'open',because(b,shut),rule)
+    if not shut: appeals.lifted(uid,x['owner'],'playlist:'+pid)
+    elif x['owner']!=uid: appeals.decided(uid,x['owner'],'playlist:'+pid,'closed',rule,x['title'])
     update('playlists',pid,closed=True if shut else None,updated_at=date())
     shelve(get('playlists',pid))
     if shut:
         for r in rows('reports',200):
-            if r.get('playlist_id')==pid and r['status']=='open': update('reports',r['id'],status='resolved')
+            if r.get('playlist_id')==pid and r['status']=='open': close_report(r,'resolved')
     return {'closed':shut}
 
 def gather(uid,user):
@@ -811,6 +873,30 @@ def mine(uid,user):
     days=[dict(day=x['sk'],views=x.get('views',0),watch_s=x.get('watch_s',0),subscribers=x.get('subscribers',0),agent_watch_s=x.get('agent_watch_s',0)) for x in rows('stats#'+uid,28,exact=False)]
     return {'videos':out,'days':days,'totals':{'views':sum(int(v['view_count']) for v in own),'likes':sum(x['likes'] for x in out),'subscribers':tally('fans#'+uid)},'today':dict(minutes=int(get('encode#'+uid,today(),exact=False).get('minutes',0)),limit=allowance(user))}
 
+REPORT_PAGE=200
+def reported(q):
+    """Reports, newest first. With a state, up to 1000 are looked through at a time."""
+    state=q.get('status') or None
+    check(state in (None,'open','resolved','dismissed'),'Unknown state')
+    found,at,more=[],None,None
+    for n,x in enumerate(scan('reports',1001,q.get('before') or None)):
+        if len(found)==REPORT_PAGE or n==1000:
+            more=at
+            break
+        at=x['sk']
+        if not state or x['status']==state: found.append(public(x))
+    return {'reports':found,'next':more}
+def whose(r):
+    """The account that a report is about."""
+    if r.get('target_uid'): return r['target_uid']
+    if r.get('comment_id'): return get(('replies#'+r['parent_id']) if r.get('parent_id') else 'comments#'+r['video_id'],r['comment_id']).get('author_id')
+    return get('playlists',r['playlist_id']).get('owner') if r.get('playlist_id') else get('videos',r.get('video_id') or '-').get('uploader_id')
+def close_report(r,status):
+    """The person who reported something hears once what came of it."""
+    first=status!='open' and not r.get('answered')
+    update('reports',r['sk'],status=status,**({'answered':True} if first else {}))
+    if first: note(r['reporter_id'],'report',text=('We looked at your report about ' if status=='resolved' else 'We looked at your report and found no break of the rules: ')+f"“{r.get('title') or 'a video'}”"+(' and acted on it.' if status=='resolved' else '.'))
+
 def report(uid,user,b):
     who=whois(str(b['profile'])) if b.get('profile') else None
     x=get('playlists',str(b['playlist'])[:80]) if b.get('playlist') and not who else {}
@@ -818,7 +904,7 @@ def report(uid,user,b):
     check(who or watchable(v,uid) or (x and x['visibility']!='private' and not x.get('closed') and x['owner'] not in banned()),'Playlist unavailable' if b.get('playlist') else 'Video unavailable',404)
     check(not who or who['id']!=uid,'You cannot report yourself')
     reason=b.get('reason')
-    check(reason in ('spam','harmful','rights','private','other') or (who and reason=='fake'),'Choose a reason')
+    check(reason in ('spam','harmful','abuse','untrue','rights','private','other') or (who and reason=='fake'),'Choose a reason')
     note_text=text(b,'detail',500)
     comment=None
     if b.get('comment') and v:
@@ -939,6 +1025,8 @@ def comments(uid,user,staff,owner,v,cid,action,method,b,q):
         body=str(b['body']).strip()
         check(0<len(body)<=2000)
         limit('comments'+uid,5)
+        said=' '.join(body.lower().split())
+        if len(said)>=12: limit('said'+uid+said,2,3600,'You wrote the same twice already. Write something new')
         check(not any(x.get('kind')=='block' for x in many([('block#'+to,uid) for to in {v['uploader_id'],above.get('author_id',uid)}-{uid}])),'You cannot comment here',403)
         tally(top)
         new=str(time.time_ns())+secrets.token_hex(4)
@@ -972,7 +1060,9 @@ def comments(uid,user,staff,owner,v,cid,action,method,b,q):
         return {'comment':shown([get(p,cid)])[0]}
     if method=='DELETE':
         check(staff or owner or x['author_id']==uid,'Not permitted',403)
-        if not owner and x['author_id']!=uid: audit(uid,staff,'comment',cid,after='deleted')
+        if not owner and x['author_id']!=uid:
+            audit(uid,staff,'comment',cid,after='deleted')
+            appeals.decided(uid,x['author_id'],'comment:'+cid,'deleted',title='On “'+v['title']+'”')
         gone=1
         if not parent:
             for r in scan('replies#'+cid,2000):
@@ -1049,7 +1139,7 @@ def begin(v):
 # Minutes of video that are converted in a day (UTC). MediaConvert is paid by the minute.
 ENCODE=dict(account=120,new=60,site=600)
 MOST=3600
-PROBLEMS=dict(file='This file is not an MP4 or WebM video. Choose another one.',cut='This video file is incomplete. Export it again and upload the new file.',sound='This file has sound but no picture. Upload a video.',long='This video is longer than 60 minutes. Upload a shorter one.')
+PROBLEMS=dict(file='This file is not an MP4 or WebM video. Choose another one.',cut='This video file is incomplete. Export it again and upload the new file.',sound='This file has sound but no picture. Upload a video.',long='This video is longer than 60 minutes. Upload a shorter one.',same='You uploaded this file before. Change the details of that video, or choose another file.')
 def refusal(problem): return {'status':'failed','problem':problem,'message':PROBLEMS[problem]}
 def stored(v):
     """The size of an uploaded file, or None."""
@@ -1143,6 +1233,13 @@ def process(vid):
     else: return
     delete('pending',vid)
 
+def twice(uid,v):
+    """Whether this account has the same file in another video already. Converting it again would only cost."""
+    mark=s3.head_object(Bucket=bucket,Key=v['source'])['ETag'].strip('"')
+    old=get('files#'+uid,mark).get('video')
+    if old and old!=v['id'] and get('videos',old).get('status') in ('processing','ready','hidden'): return True
+    put('files#'+uid,mark,video=v['id'])
+    return False
 def finish(v,status,problem=None,**extra):
     save(v,status=status,problem=problem,**extra)
     note(v['uploader_id'],status,v=v,problem=problem)

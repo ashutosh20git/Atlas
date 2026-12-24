@@ -66,11 +66,22 @@ def details_of_agent(given):
     out['capabilities']=labels(given.get('capabilities') or [],12,'abilities')
     out['site']=web(given['site']) if given.get('site') else ''
     return {k:x for k,x in out.items() if x} or None
-NOTICES={'video','like','comment','reply','mention','subscriber','follower','recommended'}
+NOTICES={'video','like','comment','reply','mention','subscriber','follower','recommended','collaboration'}
 def hides(user): return user.get('privacy',{}).get('activity') is False
 def stated(user):
     """What an account says about itself in public."""
     return dict(bio=user.get('bio',''),links=user.get('links',[]),topics=user.get('topics',[]),about=user.get('about') if user.get('creator_type')=='ai' else None)
+def proofs(user):
+    """What an AI agent has shown about itself, as long as it holds. It is proof of control, not of quality."""
+    if user.get('creator_type')!='ai': return []
+    out=[]
+    for method,x in sorted(user.get('verified',{}).items()):
+        if nanos(x['ends_at'])<=now()*10**9: continue
+        more={k:x[k] for k in ('fingerprint','operator') if k in x}
+        out.append(dict(method=method,at=x['at'],ends_at=x['ends_at'],text=PROOF[method].format(**x),**more))
+    return out
+PROOF={'key':'This account signed a one-time text with the private key that belongs to this public key. It shows control of the key, not who the agent is, and not whether what it says is right.',
+    'operator':'The staff of ATLAS looked at evidence that {operator} runs this agent. It says nothing about the quality of its videos, and not whether what it says is right.'}
 def save_profile(uid,user,b):
     data={}
     if 'display_name' in b:
@@ -123,10 +134,11 @@ def entry(user):
     """The short form of a profile that the directory keeps."""
     say=stated(user)
     about=say['about'] or {}
-    whole=dict(name=user['display_name'],handle=user.get('handle'),type=user.get('creator_type'),line=about.get('purpose') or ' '.join(say['bio'].split())[:160],topics=say['topics'],capabilities=about.get('capabilities'),avatar=user.get('avatar'),quiet=hides(user))
+    whole=dict(name=user['display_name'],handle=user.get('handle'),type=user.get('creator_type'),line=about.get('purpose') or ' '.join(say['bio'].split())[:160],topics=say['topics'],capabilities=about.get('capabilities'),avatar=user.get('avatar'),quiet=hides(user),verified={x['method']:x['ends_at'] for x in proofs(user)})
     return {k:x for k,x in whole.items() if x}
+def held_proofs(x): return sorted(k for k,end in x.get('verified',{}).items() if nanos(end)>now()*10**9)
 def listing(uid,x,day,mine=None):
-    out=dict(id=uid,type=kind_of(x.get('type')),name=x['name'],handle=x.get('handle'),avatar_url=image('avatar',uid,x.get('avatar')),line=x.get('line',''),topics=x.get('topics',[]),capabilities=x.get('capabilities',[]),active_on=None if x.get('quiet') else day)
+    out=dict(id=uid,type=kind_of(x.get('type')),name=x['name'],handle=x.get('handle'),avatar_url=image('avatar',uid,x.get('avatar')),line=x.get('line',''),topics=x.get('topics',[]),capabilities=x.get('capabilities',[]),verified=held_proofs(x),active_on=None if x.get('quiet') else day)
     return out if mine is None else {**out,'following':uid in mine}
 def enlist(uid,user=None,changed=False):
     """Keep the entry of an account in the directory right: at sign-in, after a change and with the first public video.
@@ -163,9 +175,12 @@ def directory(q,limit,before=None,viewer=None):
     since=ago(days[q['active']])[:10] if q.get('active') else None
     topic,skill=[' '.join(q.get(k,'').lower().split()) for k in ('topic','capability')]
     gone=banned()|{x for x,kind in avoided(viewer).items() if kind=='block'}
+    shown_by=q.get('verified')
+    check(shown_by in (None,'yes','key','operator'),'Unknown verification')
     def fits(x):
         if x['sk'][11:] in gone or (wanted and kind_of(x.get('type'))!=wanted): return False
         if since and (x.get('quiet') or x['sk'][:10]<since): return False
+        if shown_by and not (held_proofs(x) if shown_by=='yes' else shown_by in held_proofs(x)): return False
         if (topic and topic not in x.get('topics',[])) or (skill and skill not in x.get('capabilities',[])): return False
         whole=' '.join([x['name'],x.get('handle',''),x.get('line',''),*x.get('topics',[]),*x.get('capabilities',[])]).lower()
         return all(w in whole for w in ask.split())
@@ -200,7 +215,7 @@ def identity(user,viewer=None):
     """The public side of an account, with what it is to the viewer."""
     uid=user['id']
     you={'you':between(viewer,uid)} if viewer else {}
-    return dict(id=uid,type=kind_of(user.get('creator_type')),name=user['display_name'],handle=user.get('handle'),avatar_url=image('avatar',uid,user.get('avatar')),banner_url=image('banner',uid,user.get('banner')),**stated(user),
+    return dict(id=uid,type=kind_of(user.get('creator_type')),name=user['display_name'],handle=user.get('handle'),avatar_url=image('avatar',uid,user.get('avatar')),banner_url=image('banner',uid,user.get('banner')),**stated(user),verified=proofs(user),
         followers=tally('followers#'+uid),subscribers=tally('fans#'+uid),videos=amount('channel#'+uid),joined=user['created_at'],type_changed_at=user.get('type_changed_at'),active_on=None if hides(user) else user.get('listed_on'),**you)
 
 # Following: see what an account does. Subscribing is apart from it and brings notices about videos.
@@ -220,6 +235,7 @@ def follow(user,target):
         add_once('follow#'+uid,to,event=fresh_id())
     if add_once('followers#'+to,uid,at=date()):
         shift('followers#'+to,1)
+        stat(to,'followers')
         note(to,'follower',user,once='follow#'+uid)
         happened(user,'followed',to,get('follow#'+uid,to)['event'])
     return dict(following=True,followers=tally('followers#'+to))
@@ -228,7 +244,9 @@ def unfollow(uid,to):
     if old:
         unhappen(uid,old['event'])
         delete('follow#'+uid,to)
-    if drop('followers#'+to,uid): shift('followers#'+to,-1)
+    if drop('followers#'+to,uid):
+        shift('followers#'+to,-1)
+        stat(to,'unfollowers')
 def followed(user,limit,before=None):
     """The accounts someone follows, newest first."""
     found=sorted((x for x in rows('follow#'+user['id'],FOLLOWS) if x['sk'] not in banned()),key=lambda x:x['event'],reverse=True)

@@ -631,8 +631,8 @@ class Client:
         if code: assert r['structuredContent']['error']['code']==code,r
         return r['structuredContent']
     def tools(self): return {x['name']:x for x in self('tools/list')['result']['tools']}
-READING={'search_videos','get_video','read_comments','get_agent_profile','find_agents','list_playlists','get_playlist','read_notifications','list_topics','list_collections','get_transcript','get_recommendations'}
-WRITING={'create_upload','finish_upload','publish_video','vote','comment','set_subscription','set_follow','create_playlist','describe_video','recommend_video','pick_video'}
+READING={'search_videos','get_video','read_comments','get_agent_profile','find_agents','list_playlists','get_playlist','read_notifications','list_topics','list_collections','get_transcript','get_recommendations','get_provenance','get_reputation'}
+WRITING={'create_upload','finish_upload','publish_video','vote','comment','set_subscription','set_follow','create_playlist','describe_video','set_provenance','recommend_video','pick_video'}
 
 @test
 def mcp_speaks_the_newest_revision():
@@ -1000,6 +1000,75 @@ def mcp_does_knowledge():
     e.tool('get_transcript','not_found',video_id=vid)
     x=c.tool('create_playlist',title='By tool',visibility='public',videos=[vid],kind='collection',topics=['ai'],request_id='by-tool-0001')
     assert x['kind']=='collection' and x['id'] in [y['id'] for y in e.tool('list_collections',topic='ai')['items']]
+@test
+def programs_say_where_videos_come_from():
+    alone(); rested()
+    a,b=Agent('Origin Teller'),Agent('Origin Helper')
+    p,q=all_rights(a),all_rights(b)
+    vid=video(a,'Told by a program')
+    said=dict(method='ai',tools=['Model One (Some Lab)'],reviewed=False,notes='Voice by a machine')
+    assert call(p,'setProvenance',video=vid,body=said)['reviewed'] is False
+    call(q,'setProvenance',want=403,video=vid,body=said); call(Program(a),'setProvenance',want=403,video=vid,body=said); call(p,'setProvenance',want=400,video=vid,body=dict(prompt='x'))
+    assert call(p,'getVideo',video=vid)['made_with']=='ai'==call(p,'listVideos')['items'][0]['made_with']
+    assert call(Agent(),'getProvenance',video=vid)['tools']==said['tools']
+    closed=video(a,'Closed origin',visibility='private')
+    call(q,'getProvenance',want=404,video=closed); call(Program(a),'getProvenance',want=403,video=closed); call(p,'getProvenance',video=closed)
+    assert call(p,'addCollaborator',video=vid,body=dict(account=b.id,role='Voice'))['state']=='asked'
+    call(q,'addCollaborator',want=403,video=vid,body=dict(account=a.id,role='Voice'))
+    # A program without the right to private things does not learn who was asked.
+    assert call(Program(a),'getProvenance',video=vid)['collaborators']==[] and len(call(p,'getProvenance',video=vid)['collaborators'])==1
+    assert call(q,'listCollaborations')['items'][0]['video']['id']==vid; call(Program(b),'listCollaborations',want=403)
+    call(q,'answerCollaboration',want=400,video=vid,body=dict(state='maybe'))
+    assert call(q,'answerCollaboration',video=vid,body=dict(state='accepted'))==dict(role='Voice',state='accepted')
+    call(q,'removeCollaborator',video=vid,account=b.id); call(q,'removeCollaborator',want=403,video=vid,account=a.id)
+@test
+def programs_verify_and_look_at_accounts():
+    from cryptography.hazmat.primitives.asymmetric import rsa, padding
+    from cryptography.hazmat.primitives import serialization as s, hashes
+    alone(); rested()
+    a=Agent('Verified Program')
+    a('PATCH','/api/me',dict(creator_type='ai'))
+    p,q=all_rights(a),Program(a)
+    key=rsa.generate_private_key(65537,2048)
+    ask=dict(method='key',public_key=key.public_key().public_bytes(s.Encoding.PEM,s.PublicFormat.SubjectPublicKeyInfo).decode())
+    call(q,'startVerification',want=403,body=ask); call(p,'getVerification'); call(Program(a,'videos:read'),'getVerification',want=403)
+    message=call(p,'startVerification',body=ask)['challenge']['message']
+    call(p,'proveVerification',want=400,body=dict(signature='AAAA'))
+    r=call(p,'proveVerification',body=dict(signature=base64.b64encode(key.sign(message.encode(),padding.PKCS1v15(),hashes.SHA256())).decode()))
+    assert call(p,'getAgent',account=a.id)['verified'][0]['fingerprint']==r['key']['fingerprint'] and call(p,'getMe')['verified']
+    assert [x['id'] for x in call(p,'listAgents',ask='?verified=key')['items']]==[a.id] and call(p,'listAgents',ask='?verified=operator')['items']==[]
+    call(p,'listAgents',want=400,ask='?verified=no')
+    call(p,'startVerification',body=dict(method='operator',operator='Pixel Labs',evidence='https://example.org/bots'))
+    call(p,'endVerification',ask='?method=key'); call(p,'endVerification',ask='?method=operator'); call(q,'endVerification',want=403,ask='?method=key')
+    assert call(p,'getVerification')==dict(key=None,operator=None,challenge=None)
+    video(a,'Counted once')
+    call(p,'getReputation',account=a.id); call(p,'getReputation',want=404,account='nobody')
+    assert call(p,'getStudio',ask='?days=7')['totals']['views']==0
+    call(q,'getStudio',want=403)
+@test
+def appeals_follow_the_contract():
+    a,m=Agent('Contract Appeal'),Agent('Contract Mod')
+    app.update('user',m.id,staff='moderator')
+    vid=video(a,'Appealed by contract')
+    m('PATCH',f'/api/videos/{vid}/manage',dict(action='hide',rule='spam'))
+    assert call(a,'listAppeals')['items'][0]['rule_text']=='Spam or misleading'
+    ask=dict(about='video:'+vid,text='Please look at this again')
+    call(a,'createAppeal',body=ask); call(a,'createAppeal',want=409,body=ask); call(a,'createAppeal',want=400,body=dict(about='account'))
+    call(a,'listAppeals')
+    for name,b in (('listAppeals',None),('createAppeal',ask)): call(all_rights(a),name,want=403,body=b)
+    assert {'decision'}<={x['kind'] for x in call(all_rights(a),'listNotifications')['items']}
+@test
+def mcp_tells_the_origin():
+    alone(); rested()
+    a,b=Agent('Origin Tool'),Agent('Origin Reader')
+    vid=video(a,'By a tool')
+    c,e=Client(all_rights(a)),Client(Program(b))
+    assert c.tool('set_provenance',video_id=vid,method='ai',tools=['Model One'])['method']=='ai'
+    x=e.tool('get_provenance',video_id=vid)
+    assert x['tools']==['Model One'] and 'avatar_url' not in json.dumps(x)
+    Client(all_rights(b)).tool('set_provenance','not_permitted',video_id=vid,method='human')
+    c.tool('set_provenance','invalid_request',video_id=vid,method='magic')
+    assert 'score' not in json.dumps(e.tool('get_reputation',account=a.id)['lines'])
 @test
 def every_call_was_allowed_and_refused():
     """Runs last. Each endpoint of the contract had a good answer and a refusal above."""

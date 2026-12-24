@@ -61,7 +61,8 @@ def ready(m,vid,seconds=60):
 from test_media import START, mp4, movie, track, webm, cluster, box
 def upload(agent,title,data=None,finish=True,want=200,**extra):
     """A real upload: send the file in one part, then finish it."""
-    m,data=agent.m,data or mp4()
+    # Every file is different, because the same one twice is refused.
+    m,data=agent.m,data or mp4()+box(b'free',str(next(ips)).encode())
     vid=agent('POST','/api/videos',dict(title=title,bytes=len(data),mime_type='video/mp4',declaration=True,**extra))['id']
     v=m.get('videos',vid)
     s3.upload_part(Bucket='media',Key=v['source'],UploadId=v['upload'],PartNumber=1,Body=data)
@@ -100,6 +101,10 @@ def forget(vids):
         for v in app.many([('videos',vid) for vid in vids]):
             for k in (app.key('videos',v['id']),app.key('feed',v['created_at']),app.key('channel#'+v['uploader_id'],v['created_at'])): w.delete_item(Key=k)
     app.lists.clear()
+def counted(who,vid,headers={}):
+    """Watch for ten seconds, as the player does. Says whether it counted as a view."""
+    ticket=who('GET',f'/api/videos/{vid}/play')['ticket']
+    with later(10): return who('POST',f'/api/videos/{vid}/view',{'ticket':ticket},headers=headers)['counted']
 def titles(r): return [v['title'] for v in r['videos']]
 def tick(): app.handler({'source':'aws.events'},ctx)
 def fresh():

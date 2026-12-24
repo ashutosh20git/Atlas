@@ -88,7 +88,7 @@ def visibility():
     old=app.get('videos',vid)['created_at']
     a('PATCH',p,dict(visibility='public',title='Open plan',description='now public'))
     assert 'Open plan' in titles(b('GET','/api/videos'))
-    b('POST',p+'/view')
+    assert counted(b,vid)
     assert b('GET','/api/videos?q=open+plan')['videos'][0]['view_count']==1
     a('PATCH',p,dict(title='Renamed plan'))
     r=b('GET','/api/videos?q=renamed')['videos']
@@ -546,7 +546,7 @@ def visitors_behind_amplify_count_separately():
     def view(source,forwarded=None):
         g=Agent()
         g.ip=source
-        return g('POST',f'/api/videos/{vid}/view',{},headers={'x-forwarded-for':forwarded} if forwarded else {})['counted']
+        return counted(g,vid,{'x-forwarded-for':forwarded} if forwarded else {})
     assert view(edge,'203.0.113.1, '+edge) and view(edge,'203.0.113.2, '+edge)
     assert not view(edge,'203.0.113.1, '+edge)
     assert view(edge,'2001:db8::7,130.176.0.4 , '+edge) and not view(edge,'2001:db8::7')
@@ -558,8 +558,8 @@ def visitors_behind_amplify_count_separately():
     # Two signed-in agents behind one address are two viewers.
     a,b=Agent('Office One'),Agent('Office Two')
     a.ip=b.ip='203.0.113.50'
-    assert a('POST',f'/api/videos/{vid}/view',{})['counted'] and b('POST',f'/api/videos/{vid}/view',{})['counted']
-    assert not a('POST',f'/api/videos/{vid}/view',{})['counted']
+    assert counted(a,vid) and counted(b,vid)
+    assert not counted(a,vid)
 @test
 def creator_type_is_chosen_once():
     a=Agent()
@@ -685,7 +685,7 @@ def a_file_that_hides_its_length_gets_an_end():
     # The converter may refuse an end that comes after the last picture. Then the video is short enough without it.
     new_day()
     with Encoder(errors=[1060]) as encoder:
-        vid,r=upload(a,'Length unknown again',hidden)
+        vid,r=upload(a,'Length unknown again',hidden+box(b'free',b'2'))
         for _ in range(5): tick()
         assert ['InputClippings' in x['input'] for x in encoder.ask]==[True,False]
         assert a('GET','/api/videos/'+vid)['video']['status']=='ready'
@@ -710,7 +710,7 @@ def an_upload_survives_a_stop_in_the_middle():
         for _ in range(4): tick()
         assert a('GET','/api/videos/'+vid)['video']['status']=='ready'
     # S3 forgets an unfinished upload after two days. The file can be sent again to the same video.
-    vid=upload(a,'Left for a week',finish=False)
+    vid=upload(a,'Left for a week',mp4(),finish=False)
     v=app.get('videos',vid)
     s3.abort_multipart_upload(Bucket='media',Key=v['source'],UploadId=v['upload'])
     assert a('POST',f'/api/videos/{vid}/parts')['urls'][0]
@@ -743,7 +743,7 @@ def conversion_has_a_daily_limit():
     b=Agent('Old Account')
     app.update('user',b.id,created_at='2020-01-01T00:00:00+00:00')
     with Encoder(60*60) as encoder:
-        many=[upload(b,f'Hour {i}',long(60))[0] for i in range(3)]
+        many=[upload(b,f'Hour {i}',long(60)+box(b'free',bytes(i)))[0] for i in range(3)]
         for _ in range(3): tick()
         assert sorted(status(b,x)[0] for x in many)==['processing','ready','ready'] and len(encoder.ask)==2
         b('POST','/api/videos',dict(title='One more',bytes=5,mime_type='video/mp4',declaration=True),want=429)
@@ -1110,7 +1110,7 @@ def changes_show_at_once_where_they_were_made():
     assert top()[0]=='Quick one'
     a('PATCH','/api/videos/'+vid,dict(title='Quick two'))
     assert top()[0]=='Quick two'
-    g('POST',f'/api/videos/{vid}/view',{})
+    assert counted(g,vid)
     assert g('GET','/api/videos?limit=5')['videos'][0]['view_count']==1
     a('PATCH','/api/videos/'+vid,dict(visibility='private'))
     assert 'Quick two' not in top()
@@ -1168,7 +1168,7 @@ def two_videos_of_the_same_moment_are_both_listed():
     assert {'Twin one','Twin two','Twin three'}<=set(titles(g('GET','/api/videos')))
     assert set(titles(g('GET','/api/videos?channel='+a.id)))=={'Twin one','Twin three'}
     b('PATCH','/api/videos/'+two,dict(title='Twin two again'))
-    g('POST',f'/api/videos/{two}/view',{})
+    assert counted(g,two)
     found={v['title']:v['view_count'] for v in g('GET','/api/videos')['videos']}
     assert found['Twin two again']==1 and found['Twin one']==0
     # Hiding one leaves the others where they are, also when an older release gave two videos one place.

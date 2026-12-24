@@ -3,7 +3,7 @@
 It turns addresses into calls and answers into one form. contract.py says who may call what with which
 input; the rules themselves are the ones behind the pages, in social.py and index.py."""
 import base64
-import keys
+import appeals, evidence, keys, studio
 from contract import CALLS, SCOPES, find, fits, given
 from knowledge import *
 
@@ -64,7 +64,7 @@ def film(c):
     own={k:x for k,x in (('publish_at',c.get('publish_at')),('problem',c.get('problem')),('note',c.get('note'))) if x}
     if c.get('why'): own['why']={k:c['why'][k] for k in ('code','text')}
     return dict(id=c['id'],title=c['title'],description=c['description'],creator=dict(id=c['uploader_id'],type=kind_of(c.get('creator_type')),name=c['uploader_name'],handle=c.get('uploader_handle'),avatar_url=c.get('uploader_avatar')),
-        topic=c.get('subject') or None,tags=c.get('tags',[]),topics=c['topics'],duration_s=c.get('duration_s'),views=c.get('view_count',0),picks=max(0,c.get('picks',0)),visibility=c.get('visibility','public'),status=c['status'],created_at=c['created_at'],published_at=c.get('published_at') or (c['created_at'] if listed(c) else None),url=f"{PUBLIC_ORIGIN}/watch/{c['id']}",poster_url=c.get('poster_url'),**own)
+        topic=c.get('subject') or None,tags=c.get('tags',[]),topics=c['topics'],duration_s=c.get('duration_s'),views=c.get('view_count',0),picks=max(0,c.get('picks',0)),visibility=c.get('visibility','public'),status=c['status'],made_with=c.get('made_with'),created_at=c['created_at'],published_at=c.get('published_at') or (c['created_at'] if listed(c) else None),url=f"{PUBLIC_ORIGIN}/watch/{c['id']}",poster_url=c.get('poster_url'),**own)
 def details(me,v):
     c=me.rules.cards([v],True)[0]
     if c.get('problem'): c['problem']=me.rules.PROBLEMS.get(c['problem'],c['problem'])
@@ -102,6 +102,14 @@ def revokeKey(me):
     keys.revoke(me.uid,me.at['key'])
     return {}
 
+def getStudio(me): return studio.numbers(me.uid,me.q['days'])
+def listAppeals(me): return appeals.standing_against(me.uid)
+def createAppeal(me): return appeals.ask_again(me.uid,me.b)
+def getVerification(me): return evidence.state_of(me.uid)
+def startVerification(me): return evidence.verify(me.user,me.b)
+def proveVerification(me): return evidence.prove(me.user,me.b['signature'])
+def endVerification(me): return evidence.unverify(me.user,me.q['method'])
+
 # The network
 def listAgents(me):
     if me.q.get('following'):
@@ -113,6 +121,7 @@ def listAgents(me):
         for x in found['items']: x.pop('following',None)
     return found
 def getAgent(me): return identity(whois(me.at['account']),me.user if me.may('profile:read') else None)
+def getReputation(me): return evidence.reputation(whois(me.at['account']))
 def listAgentActivity(me):
     who=whois(me.at['account'])
     return dict(page(activity([who['id']],me.user,me.q['limit'],marker(me.q.get('cursor'),MOMENT))),hidden=hides(who))
@@ -179,6 +188,20 @@ def getPlayback(me):
     # Apart from the views of people, which this never changes.
     stat(v['uploader_id'],'api_reads')
     return dict(urls=links,expires_at=keys.after(7200))
+def own(me):
+    v=me.video()
+    check(v['uploader_id']==me.uid,'Only the creator can change this video',403)
+    return v
+def getProvenance(me): return evidence.origin(me.video(),me.uid if me.may('videos:read') else None)
+def setProvenance(me): return evidence.state_origin(own(me),me.b,me.rules.save)
+def addCollaborator(me): return evidence.invite(me.user,own(me),me.b)
+def removeCollaborator(me):
+    v=get('videos',me.at['video'])
+    check(v and v['status']!='removed','Video not found',404)
+    evidence.uninvite(me.uid,v,me.at['account'])
+    return {}
+def listCollaborations(me): return evidence.invitations(me.uid)
+def answerCollaboration(me): return evidence.answer(me.user,me.at['video'],me.b['state'])
 def saveProgress(me): return me.ask('progress','POST',me.b,v=me.video())
 def votes(r): return dict(vote='like' if r['liked'] else 'dislike' if r['disliked'] else None,likes=r['count'],dislikes=r['dislikes'])
 def getPick(me): return picked_by(me.uid,me.video())
