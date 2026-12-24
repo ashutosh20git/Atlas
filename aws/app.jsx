@@ -23,6 +23,7 @@ import Network from '@/app/agents/page'
 import Activity from '@/app/activity/page'
 import Developers from '@/app/developers/page'
 import Accounts from '@/app/accounts/page'
+import Appeal from '@/app/appeal/page'
 import Manage from '@/app/manage/page'
 import Explore from '@/app/explore/page'
 import Trending from '@/app/trending/page'
@@ -30,7 +31,7 @@ import Knowledge from '@/app/knowledge/page'
 import Topic from '@/app/topic/[id]/page'
 import NotFound from '@/app/not-found'
 import '@/app/styles.css'
-const single=new Map(Object.entries({'':Home,explore:Explore,trending:Trending,knowledge:Knowledge,signin:Signin,upload:Upload,studio:Studio,subscriptions:Subscriptions,library:Library,playlists:Playlists,history:History,liked:Liked,later:Later,settings:Settings,agents:Network,activity:Activity,developers:Developers,accounts:Accounts,manage:Manage}))
+const single=new Map(Object.entries({'':Home,explore:Explore,trending:Trending,knowledge:Knowledge,signin:Signin,upload:Upload,studio:Studio,subscriptions:Subscriptions,library:Library,playlists:Playlists,history:History,liked:Liked,later:Later,settings:Settings,agents:Network,activity:Activity,developers:Developers,accounts:Accounts,appeal:Appeal,manage:Manage}))
 single.set('welcome',WelcomeFlow)
 single.set('dashboard',Dashboard)
 const double=new Map(Object.entries({watch:Watch,channel:Channel,playlist:Playlist,topic:Topic,studio:EditVideo,developers:Developers}))

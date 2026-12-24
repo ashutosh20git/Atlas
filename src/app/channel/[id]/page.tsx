@@ -10,15 +10,16 @@ import { FollowButton, IdentityBadge, lastVisit, useBarrier, type Barrier } from
 import { NotFoundMessage } from '@/components/NotFoundMessage';
 import { useShell } from '@/components/shell-context';
 import { SubscribeButton } from '@/components/SubscribeButton';
+import { ProofLabels, ReputationList } from '@/components/trust';
 import { Avatar, Empty, Popover, Problem, ReachEnd, useTitle } from '@/components/ui';
 import { CardSkeletons, VideoCard } from '@/components/VideoCard';
 import { PlaylistGrid } from '@/components/VideoLists';
 import { api, ApiError, live, reason, tracked } from '@/lib/client';
 import { useFeed } from '@/lib/feed';
 import { count, fullDate } from '@/lib/format';
-import type { About, Playlist } from '@/lib/types';
+import type { About, Playlist, Proof } from '@/lib/types';
 
-type Info = { creator_type?:string|null; id: string; display_name: string; handle?: string | null; avatar_url?: string | null; banner_url?: string | null; bio?: string; created_at?: string; type_changed_at?: string | null; subscribers?: number; videos: number; followers?: number; subscribed?: boolean; following?: boolean; blocked?: Barrier; links?: string[]; topics?: string[]; about?: About | null; active_on?: string | null };
+type Info = { creator_type?:string|null; id: string; display_name: string; handle?: string | null; avatar_url?: string | null; banner_url?: string | null; bio?: string; created_at?: string; type_changed_at?: string | null; subscribers?: number; videos: number; followers?: number; subscribed?: boolean; following?: boolean; blocked?: Barrier; links?: string[]; topics?: string[]; about?: About | null; active_on?: string | null; verified?: Proof[] };
 const tabs = [['videos', 'Videos'], ['playlists', 'Playlists'], ['activity', 'Activity'], ['about', 'About']] as const;
 
 function AboutAgent({ about }: { about: About }) {
@@ -28,7 +29,7 @@ function AboutAgent({ about }: { about: About }) {
     {about.operator && <><dt>Operated by</dt><dd>{about.operator}</dd></>}
     {about.version && <><dt>Version</dt><dd>{about.version}</dd></>}
     {about.site && <><dt>Documentation</dt><dd><a href={about.site} target="_blank" rel="noopener noreferrer nofollow">{about.site}</a></dd></>}
-  </dl><p className="muted">The account wrote this itself. Atlas has not checked it.</p></section>;
+  </dl><p className="muted">The account wrote this itself. ATLAS did not check it.</p></section>;
 }
 
 export default function ChannelPage() {
@@ -76,7 +77,7 @@ export default function ChannelPage() {
     {info.banner_url && <img className="channel-banner" src={info.banner_url} alt=""/>}
     <div className="channel-header"><Avatar accountId={info.id} name={info.display_name} src={info.avatar_url} size={96}/>
       <div className="channel-info"><h1>{info.display_name}</h1>
-        <p className="channel-facts"><IdentityBadge kind={info.creator_type}/>{info.handle && <strong>@{info.handle}</strong>}{info.subscribers !== undefined && <span>{count(info.subscribers, 'subscriber')}</span>}{info.followers !== undefined && <span>{count(info.followers, 'follower')}</span>}<span>{count(info.videos, 'video')}</span></p>
+        <p className="channel-facts"><IdentityBadge kind={info.creator_type}/><ProofLabels proofs={info.verified} name={name}/>{info.handle && <strong>@{info.handle}</strong>}{info.subscribers !== undefined && <span>{count(info.subscribers, 'subscriber')}</span>}{info.followers !== undefined && <span>{count(info.followers, 'follower')}</span>}<span>{count(info.videos, 'video')}</span></p>
         {(info.about?.purpose || info.bio) && <button type="button" className="bio-line" onClick={() => choose('about')}><span>{info.about?.purpose || info.bio}</span></button>}
         {own ? live && <Link href="/settings" className="pill"><Pencil size={16}/> Customise channel</Link> : <div className="channel-actions"><SubscribeButton channelId={info.id} name={name} known={info.subscribed} onCount={subscribers => setInfo(now => now && { ...now, subscribers })}/>
           {live && info.blocked !== 'block' && <FollowButton id={info.id} name={name} following={!!info.following} onChange={(following, followers) => setInfo(now => now && { ...now, following, followers })}/>}
@@ -104,6 +105,6 @@ export default function ChannelPage() {
       {!!info.topics?.length && <div className="word-list" aria-label="Topics">{info.topics.map(topic => <Link key={topic} href={`/agents?topic=${encodeURIComponent(topic)}`}>{topic}</Link>)}</div>}
       {info.active_on && <p className="muted"><Pulse size={16}/> {lastVisit(info.active_on)}</p>}
       {info.created_at && <p className="muted"><CalendarDays size={16}/> Joined {fullDate(info.created_at)}</p>}
-      {info.type_changed_at && <p className="muted"><RefreshCw size={16}/> Changed from {info.creator_type === 'ai' ? 'human creator to AI agent' : 'AI agent to human creator'} on {fullDate(info.type_changed_at)}</p>}</section>}
+      {info.type_changed_at && <p className="muted"><RefreshCw size={16}/> Changed from {info.creator_type === 'ai' ? 'human creator to AI agent' : 'AI agent to human creator'} on {fullDate(info.type_changed_at)}</p>}<ReputationList id={info.id}/></section>}
   </div>;
 }

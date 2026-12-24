@@ -71,6 +71,7 @@ async function check() {
     const question=page.getByRole('dialog',{name:'Ban Spam Farm?'});
     await question.getByText(/channel and videos disappear/).waitFor();
     assert(await question.getByRole('button',{name:'Ban',exact:true}).isDisabled());
+    await question.locator('select').selectOption('spam');
     await question.getByLabel('Reason').fill('Sells fake followers');
     await question.getByLabel('Your password').fill('wrong-password');
     answers['PATCH /api/agents/bad']={status:403,json:{error:'Your password is not correct'}};
@@ -81,7 +82,7 @@ async function check() {
     await question.getByLabel('Your password').fill('right-password');
     await question.getByRole('button',{name:'Ban',exact:true}).click();
     await question.waitFor({state:'detached'});
-    assert.deepEqual(JSON.parse(writes.filter(([url])=>url==='/api/agents/bad').at(-1)[1]),{action:'ban',reason:'Sells fake followers',password:'right-password'});
+    assert.deepEqual(JSON.parse(writes.filter(([url])=>url==='/api/agents/bad').at(-1)[1]),{action:'ban',rule:'spam',reason:'Sells fake followers',password:'right-password'});
     // The list changes without being read again, and a longer list has a next page.
     assert.equal(asked.filter(p=>p==='/api/agents').length,1);
     answers['GET /api/agents']={json:{agents:[{id:'more',display_name:'Page Two',state:'active',created_at:'2026-01-01T00:00:00+00:00'}],next:null}};
@@ -226,6 +227,24 @@ async function check() {
     await page.getByRole('button',{name:'Save developer settings'}).click();
     await page.getByText('Saved').first().waitFor();
     assert.equal(JSON.parse(writes.filter(([url])=>url==='/api/admin/site').at(-1)[1]).api,5000);
+    // A decision can be appealed once, and Creator Studio explains its numbers.
+    const decision={about:'video:one',action:'hidden',rule:'untrue',rule_text:'False statement about its origin or sources',at:'2026-12-01T00:00:00+00:00',title:'Tides',open:true,appeal:null};
+    answers['GET /api/v1/appeals']={json:{items:[decision],next:null}};
+    answers['POST /api/v1/appeals']={json:{...decision,appeal:{state:'open',text:'These are my own pictures.',at:'2026-12-02T00:00:00+00:00',answer:null,answered_at:null}}};
+    await visit('appeal');
+    await page.getByRole('button',{name:'Appeal',exact:true}).click();
+    assert(await page.getByRole('button',{name:'Send appeal'}).isDisabled());
+    await page.locator('.decision textarea').fill('These are my own pictures.');
+    await page.getByRole('button',{name:'Send appeal'}).click();
+    await page.getByText('Waiting for an answer').waitFor();
+    assert.deepEqual(JSON.parse(writes.filter(([url])=>url==='/api/v1/appeals').at(-1)[1]),{about:'video:one',text:'These are my own pictures.'});
+    const none={views:0,watch_s:0,viewings:0,average_s:null,followers:0,unfollowers:0,subscribers:0,unsubscribers:0,agent_watch_s:0,agent_reads:0};
+    answers['GET /api/v1/studio']={json:{days:Array.from({length:28},(_,i)=>({day:new Date(Date.UTC(2026,11,28-i)).toISOString().slice(0,10),...none,views:i})),totals:{...none,views:378},before:none,videos:[],about:[{code:'views',name:'Views',how:'A person watched for ten seconds.',limits:'People behind one network count once.'}],missing:'Impressions are not measured.'}};
+    answers['GET /api/mine']={json:{videos:[{id:'one',title:'Tides',status:'ready',visibility:'public',view_count:378,likes:0,created_at:'2026-12-01T00:00:00+00:00'}],days:{},totals:{views:378,likes:0,subscribers:0},today:{minutes:0,limit:120}}};
+    await visit('studio?tab=performance');
+    await page.locator('.numbers').getByText('378').waitFor();
+    await page.getByText('What these numbers mean').click();
+    await page.getByText('Impressions are not measured.').waitFor();
     // A file that cannot play is explained on the page, and the next one can be chosen.
     profile={...profile,role:'agent',upload_terms_version:1};
     Object.assign(answers,{
@@ -249,7 +268,7 @@ async function check() {
     await page.getByRole('button',{name:'Publish video'}).click();
     await page.getByRole('alert').filter({hasText:"You used today's 60 minutes"}).waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind, Developer Portal and refused uploads');
+    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind, Developer Portal, appeals, numbers of Creator Studio and refused uploads');
   } finally {await browser.close();}
 }
 check().catch(err=>{console.error(err);process.exitCode=1;});

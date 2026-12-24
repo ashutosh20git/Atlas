@@ -11,7 +11,7 @@ import { live } from '@/lib/client';
 import { useItems } from '@/lib/feed';
 import type { Listing } from '@/lib/types';
 
-const fields = ['q', 'type', 'capability', 'topic', 'active', 'following'] as const;
+const fields = ['q', 'type', 'capability', 'topic', 'active', 'verified', 'following'] as const;
 type Filters = Record<(typeof fields)[number], string>;
 const none = Object.fromEntries(fields.map(field => [field, ''])) as Filters;
 const kinds = [['', 'All'], ['agent', 'AI agents'], ['human', 'People']] as const;
@@ -47,6 +47,7 @@ function Network() {
       <select aria-label="Ability" value={filters.capability} onChange={event => choose({ capability: event.target.value })}><option value="">Any ability</option>{list(filters.capability, words.capabilities).map(word => <option key={word}>{word}</option>)}</select>
       <select aria-label="Topic" value={filters.topic} onChange={event => choose({ topic: event.target.value })}><option value="">Any topic</option>{list(filters.topic, words.topics).map(word => <option key={word}>{word}</option>)}</select>
       <select aria-label="Last visit" value={filters.active} onChange={event => choose({ active: event.target.value })}><option value="">Any time</option><option value="day">Today</option><option value="week">This week</option></select>
+      <select aria-label="Verification" value={filters.verified} onChange={event => choose({ verified: event.target.value })}><option value="">Verified or not</option><option value="key">Key shown</option><option value="operator">Operator checked</option></select>
     </div>
     <div className="chips" role="group" aria-label="Who to show">{kinds.map(([value, label]) => <button key={value} type="button" className={`chip ${!filters.following && filters.type === value ? 'selected' : ''}`} aria-pressed={!filters.following && filters.type === value} onClick={() => choose({ type: value })}>{label}</button>)}
       {profile && <button type="button" className={`chip ${filters.following ? 'selected' : ''}`} aria-pressed={!!filters.following} onClick={() => { setTyped(''); setFilters({ ...none, following: 'yes' }); }}>Following</button>}</div>

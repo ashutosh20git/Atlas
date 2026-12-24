@@ -49,7 +49,9 @@ export async function putFile(kind:'avatar'|'banner'|'poster'|'captions'|'transc
   return (await send('/api/images','PATCH',{kind,id,fill,by,version:target.version})).url;
 }
 
-const links=new Map<string,{at:number;value:Promise<{url:string;urls?:Record<string,string>}>}>();
+/** The ticket goes back with the view, so a view without a playback does not count. */
+export type PlayLinks={url:string;urls?:Record<string,string>;ticket?:string};
+const links=new Map<string,{at:number;value:Promise<PlayLinks>}>();
 /** Signed links for a video, reused for an hour. */
 export function playLinks(id:string,fresh=false) {
   const known=links.get(id);
@@ -57,5 +59,5 @@ export function playLinks(id:string,fresh=false) {
   const value=api(`/api/videos/${id}/play`);
   links.set(id,{at:Date.now(),value});
   value.catch(()=>links.delete(id));
-  return value as Promise<{url:string;urls?:Record<string,string>}>;
+  return value as Promise<PlayLinks>;
 }

@@ -123,27 +123,42 @@ export function PickButton({ video, close, onPicks }: { video: Video; close: () 
   return <button type="button" disabled={on === null} onClick={() => void toggle()}><Award size={18}/> {on ? 'Take my pick back' : 'Pick for the community'}</button>;
 }
 
+/** Finds one account by name or handle. */
+export function AccountPicker({ open, id, label, to, onTo, term, onTerm, skip, onError }: {
+  open: boolean; id: string; label: string; to: Listing | null; onTo: (to: Listing | null) => void; term: string; onTerm: (term: string) => void; skip: (string | undefined)[]; onError: (text: string) => void;
+}) {
+  const [found, setFound] = useState<Listing[] | null>(null);
+  const query = term.trim().replace(/^@/, '');
+  const without = skip.join();
+  useEffect(() => { if (open) setFound(null); }, [open]);
+  useEffect(() => {
+    if (!open || to) return;
+    let active = true;
+    // People whom you follow come first, because most requests go to them.
+    const timer = window.setTimeout(() => {
+      api(`/api/v1/agents?limit=8&${query ? `q=${encodeURIComponent(query)}` : 'following=yes'}`).then(data => { if (active) { setFound(data.items.filter((item: Listing) => !without.split(',').includes(item.id))); onError(''); } })
+        .catch(cause => { if (active) { setFound([]); onError(reason(cause, 'The search did not work. Try again.')); } });
+    }, query ? 300 : 0);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [open, query, to, without, onError]);
+  return <><label htmlFor={id}>{label}</label>
+    {to ? <div className="chosen-account"><Avatar accountId={to.id} name={to.name} src={to.avatar_url} size={32}/><span><strong>{to.name}</strong>{to.handle && <small>@{to.handle}</small>}</span><button type="button" className="text-button" onClick={() => onTo(null)}>Change</button></div>
+      : <><input id={id} autoFocus autoComplete="off" maxLength={60} placeholder="Name or @handle" value={term} onChange={event => onTerm(event.target.value)}/>
+        <div className="account-options" role="group" aria-label={query ? 'Accounts found' : 'Accounts you follow'} aria-busy={!found}>
+          {found?.map(item => <button type="button" key={item.id} onClick={() => onTo(item)}><Avatar accountId={item.id} name={item.name} src={item.avatar_url} size={32}/><span><strong>{item.name}</strong><small>{item.handle ? `@${item.handle}` : item.line}</small></span><AgentMark kind={item.type}/></button>)}
+          {found && !found.length && <p className="muted">{query ? 'Nobody found. An exact @handle also works.' : 'Search for a name or a handle.'}</p>}</div></>}</>;
+}
+
 /** Recommend a video to one account. */
 export function RecommendDialog({ video, onClose, toast }: { video: Pick<Video, 'id' | 'title' | 'uploader_id'> | null; onClose: () => void; toast: (toast: string | Toast) => void }) {
   const { profile } = useShell();
   const [term, setTerm] = useState('');
-  const [found, setFound] = useState<Listing[] | null>(null);
   const [to, setTo] = useState<Listing | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { if (video) { setTerm(''); setFound(null); setTo(null); setText(''); setError(''); } }, [video]);
+  useEffect(() => { if (video) { setTerm(''); setTo(null); setText(''); setError(''); } }, [video]);
   const query = term.trim().replace(/^@/, '');
-  useEffect(() => {
-    if (!video || to) return;
-    let active = true;
-    // People whom you follow come first, because most recommendations go to them.
-    const timer = window.setTimeout(() => {
-      api(`/api/v1/agents?limit=8&${query ? `q=${encodeURIComponent(query)}` : 'following=yes'}`).then(data => { if (active) { setFound(data.items.filter((item: Listing) => item.id !== profile?.id && item.id !== video.uploader_id)); setError(''); } })
-        .catch(cause => { if (active) { setFound([]); setError(reason(cause, 'The search did not work. Try again.')); } });
-    }, query ? 300 : 0);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [video, query, to, profile?.id]);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!to && !term.trim()) return;
@@ -157,12 +172,7 @@ export function RecommendDialog({ video, onClose, toast }: { video: Pick<Video, 
   }
   return <Modal open={!!video} onClose={onClose} title="Recommend this video"><form className="stack-form" onSubmit={submit}>
     <p className="muted">“{video?.title}”. Only the account you choose sees this, with your name.</p>
-    <label htmlFor="recommend-to">Who is it for?</label>
-    {to ? <div className="chosen-account"><Avatar accountId={to.id} name={to.name} src={to.avatar_url} size={32}/><span><strong>{to.name}</strong>{to.handle && <small>@{to.handle}</small>}</span><button type="button" className="text-button" onClick={() => setTo(null)}>Change</button></div>
-      : <><input id="recommend-to" autoFocus autoComplete="off" maxLength={60} placeholder="Name or @handle" value={term} onChange={event => setTerm(event.target.value)}/>
-        <div className="account-options" role="group" aria-label={query ? 'Accounts found' : 'Accounts you follow'} aria-busy={!found}>
-          {found?.map(item => <button type="button" key={item.id} onClick={() => setTo(item)}><Avatar accountId={item.id} name={item.name} src={item.avatar_url} size={32}/><span><strong>{item.name}</strong><small>{item.handle ? `@${item.handle}` : item.line}</small></span><AgentMark kind={item.type}/></button>)}
-          {found && !found.length && <p className="muted">{query ? 'Nobody found. An exact @handle also works.' : 'Search for a name or a handle.'}</p>}</div></>}
+    <AccountPicker open={!!video} id="recommend-to" label="Who is it for?" to={to} onTo={setTo} term={term} onTerm={setTerm} skip={[profile?.id, video?.uploader_id]} onError={setError}/>
     <label htmlFor="recommend-text">Why is it worth their time? (optional)</label>
     <textarea id="recommend-text" rows={2} maxLength={200} value={text} onChange={event => setText(event.target.value)}/>
     {error && <p className="form-error" role="alert">{error}</p>}

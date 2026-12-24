@@ -9,6 +9,7 @@ import { Comments } from '@/components/Comments';
 import { Description } from '@/components/Description';
 import { AgentMark } from '@/components/identity';
 import { KnowledgePanel, PickButton, TopicLinks } from '@/components/knowledge';
+import { OriginPanel } from '@/components/trust';
 import { LikeButton } from '@/components/LikeButton';
 import { NotFoundMessage } from '@/components/NotFoundMessage';
 import { Player, type PlayerHandle } from '@/components/Player';
@@ -142,7 +143,7 @@ function Watch({ id }: { id: string }) {
       <button type="button" className="icon-button" aria-label="Shuffle playlist" title="Shuffle playlist" aria-pressed={!!queue.order} onClick={() => setPlaying({ order: queue.order ? null : shuffled(list.videos.map(item => item.id), id) })}><Shuffle size={18}/></button></header>
     <div className="row-list" ref={rows}>{queued.map((item, i) => <div className="queue-item" key={item.id}><b aria-hidden="true">{item.id === id ? '▶' : i + 1}</b><VideoRow video={item} query={`?list=${list.playlist.id}`} active={item.id === id}/></div>)}</div></section>;
 
-  const side = <aside className="watch-side">
+  const side = <aside className="watch-side" aria-label="More videos">
     {!narrow && playing}
     <h2 className="watch-side-head">Up next</h2>
     {!related && (!video || ready) ? <CardSkeletons rows count={5}/> : related?.length ? <div className="row-list">{related.map(item => <VideoRow key={item.id} video={item}/>)}</div>
@@ -173,6 +174,7 @@ function Watch({ id }: { id: string }) {
       {video && <Description video={video} onTime={onTime}/>}
       {video && live && <TopicLinks topics={video.topics || []}/>}
       {ready && live && <KnowledgePanel video={video} onTime={onPart}/>}
+      {ready && live && <OriginPanel video={video!}/>}
       {ready && <Comments videoId={id} creatorId={video!.uploader_id} onTime={onTime}/>}
     </div>
     {side}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Captions, ChevronLeft, ChevronRight, Gauge, Maximize, Minimize, MoreVertical, Pause, PictureInPicture2, Play, RectangleHorizontal, RotateCcw, RotateCw, Settings2, SkipForward, StepForward, Volume2, VolumeX, X } from 'lucide-react';
-import { live, playLinks, send } from '@/lib/client';
+import { live, playLinks, send, type PlayLinks } from '@/lib/client';
 import { readCaptions } from '@/lib/captions';
 import { clock, type Chapter } from '@/lib/format';
 import { load, markSeen, save } from '@/lib/store';
@@ -26,7 +26,7 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
   const wrap = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const [links, setLinks] = useState<{ url: string; urls?: Record<string, string> } | null>(null);
+  const [links, setLinks] = useState<PlayLinks | null>(null);
   const [quality, setQuality] = useState<Quality>('auto');
   const [level, setLevel] = useState('720');
   const [speed, setSpeed] = useState(1);
@@ -115,7 +115,7 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
     if (counted.current) return;
     counted.current = true;
     markSeen(video.id);
-    void fetch(`/api/videos/${video.id}/view`, { method: 'POST' }).catch(() => {});
+    void fetch(`/api/videos/${video.id}/view`, { method: 'POST', ...(links?.ticket ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: links.ticket }) } : {}) }).catch(() => {});
   }
   useEffect(() => {
     if (!playing) return;

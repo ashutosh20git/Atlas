@@ -98,45 +98,52 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget | null; o
 
 export type StaffQuestion = {
   title: string; text: string; yes: string;
-  /** Asks for a reason. It is kept in the staff record. */
-  reason?: boolean;
+  /** Asks for a reason. It is kept in the staff record. "optional" lets it stay empty, "answer" is a text for the person. */
+  reason?: boolean | 'optional' | 'answer';
+  /** Asks which rule was broken, with a first choice. The person sees it. */
+  rule?: string | true;
   /** Asks for the staff member's own password again. */
   password?: boolean;
-  run: (given: { reason?: string; password?: string }) => Promise<void>;
+  run: (given: { reason?: string; rule?: string; password?: string }) => Promise<void>;
 };
 
 /** A staff decision. It stays open with a message when the server refuses it. */
 export function StaffDialog({ question, onClose }: { question: StaffQuestion | null; onClose: () => void }) {
   const [shown, setShown] = useState<StaffQuestion | null>(null);
   const [why, setWhy] = useState('');
+  const [rule, setRule] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { if (question) { setShown(question); setWhy(''); setError(''); } setPassword(''); }, [question]);
+  useEffect(() => { if (question) { setShown(question); setWhy(''); setError(''); setRule(typeof question.rule === 'string' && question.rule in reportReasons ? question.rule : ''); } setPassword(''); }, [question]);
   if (!shown) return null;
+  const needed = !!shown.reason && shown.reason !== 'optional';
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true); setError('');
-    try { await shown!.run({ ...(shown!.reason ? { reason: why.trim() } : {}), ...(shown!.password ? { password } : {}) }); onClose(); }
+    try { await shown!.run({ ...(shown!.reason && why.trim() ? { reason: why.trim() } : {}), ...(shown!.rule ? { rule } : {}), ...(shown!.password ? { password } : {}) }); onClose(); }
     catch (cause) { setError(reason(cause, 'This did not work. Try again.')); }
     finally { setBusy(false); }
   }
   return <Modal open={!!question} onClose={onClose} title={shown.title}>
     <form className="stack-form" onSubmit={submit}>
       <p>{shown.text}</p>
-      {shown.reason && <><label htmlFor="staff-reason">Reason</label>
-        <textarea id="staff-reason" data-first required minLength={3} maxLength={500} rows={3} value={why} onChange={event => setWhy(event.target.value)} aria-describedby="staff-reason-help"/>
-        <small id="staff-reason-help" className="muted">Saved in the staff record. The creator does not see it.</small></>}
+      {shown.rule && <><label htmlFor="staff-rule">Which rule?</label>
+        <select id="staff-rule" data-first required value={rule} onChange={event => setRule(event.target.value)} aria-describedby="staff-rule-help"><option value="">Choose a rule</option>{Object.entries(reportReasons).map(([key, text]) => <option key={key} value={key}>{key === 'other' ? 'Breaks another rule' : text}</option>)}</select>
+        <small id="staff-rule-help" className="muted">The person sees the rule and can appeal. They do not see who decided.</small></>}
+      {shown.reason && <><label htmlFor="staff-reason">{shown.reason === 'answer' ? 'Answer' : shown.reason === 'optional' ? 'Reason (optional)' : 'Reason'}</label>
+        <textarea id="staff-reason" data-first={!shown.rule || undefined} required={needed} minLength={3} maxLength={500} rows={3} value={why} onChange={event => setWhy(event.target.value)} aria-describedby="staff-reason-help"/>
+        <small id="staff-reason-help" className="muted">{shown.reason === 'answer' ? 'The person reads this. It is also saved in the staff record.' : 'Saved in the staff record. The creator does not see it.'}</small></>}
       {shown.password && <><label htmlFor="staff-password">Your password</label>
-        <PasswordField id="staff-password" data-first={!shown.reason || undefined} required autoComplete="current-password" value={password} onChange={setPassword}/></>}
+        <PasswordField id="staff-password" data-first={(!shown.reason && !shown.rule) || undefined} required autoComplete="current-password" value={password} onChange={setPassword}/></>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="rules-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
-        <button className="primary-button" disabled={busy || (shown.reason && why.trim().length < 3) || (shown.password && !password)}>{busy ? 'Saving…' : shown.yes}</button></div>
+        <button className="primary-button" disabled={busy || (needed && why.trim().length < 3) || (shown.rule && !rule) || (shown.password && !password)}>{busy ? 'Saving…' : shown.yes}</button></div>
     </form>
   </Modal>;
 }
 
-export const reportReasons: Record<string, string> = { fake: 'Pretends to be someone else', spam: 'Spam or misleading', harmful: 'Harmful or dangerous', rights: 'Uses someone else’s work', private: 'Shows private information', other: 'Something else' };
+export const reportReasons: Record<string, string> = { fake: 'Pretends to be someone else', spam: 'Spam or misleading', harmful: 'Harmful or dangerous', abuse: 'Harassment or abuse', untrue: 'Says something false about its origin or sources', rights: 'Uses someone else’s work', private: 'Shows private information', other: 'Something else' };
 
 export function ReportDialog({ target, onClose, toast }: { target: ReportTarget | null; onClose: () => void; toast: Toaster }) {
   const [choice, setChoice] = useState('');

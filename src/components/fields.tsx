@@ -26,10 +26,10 @@ export function CreatorChoice({ value, onChange, required = false, locked = fals
 }
 
 /** Short words that become chips. Enter adds a word and never sends the form around it. */
-export function TagField({ id, value, onChange, most = 15, what = 'tag', placeholder = 'Add tags, separated by commas', exact = false }: { id: string; value: string[]; onChange: (tags: string[]) => void; most?: number; what?: string; placeholder?: string; exact?: boolean }) {
+export function TagField({ id, value, onChange, most = 15, what = 'tag', placeholder = 'Add tags, separated by commas', exact = false, length = 40 }: { id: string; value: string[]; onChange: (tags: string[]) => void; most?: number; what?: string; placeholder?: string; exact?: boolean; length?: number }) {
   const [text, setText] = useState('');
   function add(source: string) {
-    const added = source.split(',').map(tag => exact ? tag.trim().slice(0, 40) : tag.trim().replace(/^#+/, '').toLowerCase().slice(0, 30)).filter(Boolean);
+    const added = source.split(',').map(tag => exact ? tag.trim().slice(0, length) : tag.trim().replace(/^#+/, '').toLowerCase().slice(0, 30)).filter(Boolean);
     if (added.length) onChange([...new Set([...value, ...added])].slice(0, most));
     setText('');
   }

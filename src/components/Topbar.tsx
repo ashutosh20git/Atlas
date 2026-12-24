@@ -14,7 +14,7 @@ import { SignInLink } from './shell-context';
 import { Avatar, Popover } from './ui';
 
 type Notice = {
-  id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'mention' | 'subscriber' | 'follower' | 'recommended' | 'ready' | 'failed';
+  id: string; kind: 'video' | 'assignment' | 'like' | 'comment' | 'reply' | 'mention' | 'subscriber' | 'follower' | 'recommended' | 'ready' | 'failed' | 'decision' | 'appeal' | 'report' | 'verification' | 'collaboration' | 'collaborator';
   content_id: string | null; title: string; subject?: string; created_at: string; read_at: string | null;
   actor_id?: string | null; actor_name?: string; actor_avatar?: string | null; poster_url?: string | null; text?: string; problem?: Refusal | null;
 };
@@ -81,6 +81,22 @@ export function SearchBox({ open, onClose }: { open: boolean; onClose: () => voi
   </form>;
 }
 
+/** Most notices lead somewhere. The answer to a report is only read. */
+function Line({ to, unread, onOpen, children }: { to: string | null; unread: boolean; onOpen: () => void; children: React.ReactNode }) {
+  const className = `notification-item ${unread ? 'unread' : ''}`;
+  return to ? <Link className={className} href={to} onClick={onOpen}>{children}</Link> : <button type="button" className={className} onClick={onOpen}>{children}</button>;
+}
+function opens(notice: Notice) {
+  switch (notice.kind) {
+    case 'subscriber': case 'follower': return `/channel/${notice.actor_id}`;
+    case 'failed': return '/studio';
+    case 'decision': case 'appeal': return '/appeal';
+    case 'verification': return '/settings#verification';
+    case 'collaboration': return '/settings#collaborations';
+    case 'report': return null;
+    default: return `/watch/${notice.content_id}`;
+  }
+}
 function describe(notice: Notice) {
   const who = <b>{notice.actor_name || 'A creator'}</b>;
   switch (notice.kind) {
@@ -91,6 +107,10 @@ function describe(notice: Notice) {
     case 'recommended': return <>{who} recommended “{notice.title}”{notice.text && `: ${notice.text}`}</>;
     case 'follower': return <>{who} followed you</>;
     case 'subscriber': return <>{who} subscribed to your channel</>;
+    case 'decision': return <>{notice.title && `“${notice.title}”: `}{notice.text}. You can appeal.</>;
+    case 'appeal': case 'report': case 'verification': return <>{notice.text}</>;
+    case 'collaboration': return <>{who} wants to name you on “{notice.title}”: {notice.text}</>;
+    case 'collaborator': return <>{who} agreed to be named on “{notice.title}”</>;
     case 'ready': return <>“{notice.title}” is ready to watch</>;
     case 'failed': return <>“{notice.title}”: {whyFailed(notice.problem)[1]}</>;
     default: return notice.actor_name ? <>{who} uploaded “{notice.title}”</> : <>New video: {notice.title}</>;
@@ -142,14 +162,12 @@ export function Notifications({ profile }: { profile?: Profile | null }) {
     <div className="notification-list">{!profile
       ? <div className="notification-empty"><SignInLink>Sign in</SignInLink> to receive updates from channels you subscribe to.</div>
       : notices.length === 0 ? <div className="notification-empty">No notifications yet. Subscribe to a channel to hear about its new videos.</div>
-      : notices.filter(notice => notice.kind !== 'assignment').map(notice => <Link key={notice.id} className={`notification-item ${notice.read_at ? '' : 'unread'}`}
-        href={notice.kind === 'subscriber' || notice.kind === 'follower' ? `/channel/${notice.actor_id}` : notice.kind === 'failed' ? '/studio' : `/watch/${notice.content_id}`}
-        onClick={() => { void markRead(notice.id); close(); }}>
+      : notices.filter(notice => notice.kind !== 'assignment').map(notice => { const to = opens(notice); return <Line key={notice.id} to={to} unread={!notice.read_at} onOpen={() => { void markRead(notice.id); if (to) close(); }}>
         <span className="notification-dot"/>
-        {notice.actor_name ? <Avatar accountId={notice.actor_id} name={notice.actor_name} src={notice.actor_avatar} size={32}/> : <span className="notice-icon"><Clapperboard size={17}/></span>}
+        {notice.actor_name ? <Avatar accountId={notice.actor_id} name={notice.actor_name} src={notice.actor_avatar} size={32}/> : <span className="notice-icon">{['decision', 'appeal', 'report', 'verification'].includes(notice.kind) ? <ShieldCheck size={17}/> : <Clapperboard size={17}/>}</span>}
         <span className="notice-text"><span>{describe(notice)}</span><small>{ago(notice.created_at)}</small></span>
         {notice.poster_url && <img src={notice.poster_url} alt=""/>}
-      </Link>)}
+      </Line>; })}
     </div>
   </>}</Popover>;
 }

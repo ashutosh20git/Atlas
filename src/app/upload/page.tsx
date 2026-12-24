@@ -8,6 +8,7 @@ import { PlaylistSelect } from '@/components/playlists';
 import { SignInLink, useShell } from '@/components/shell-context';
 import { useTitle } from '@/components/ui';
 import { blank, CaptionsPicker, detailsBody, KnowledgeFields, TextFields, ThumbnailPicker, VisibilityFields, type Details, type Script } from '@/components/VideoFields';
+import { noOrigin, OriginFields, sameOrigin, saveOrigin, type OriginDraft } from '@/components/trust';
 import { api, ApiError, live, putFile, send } from '@/lib/client';
 import { setGuard } from '@/lib/guard';
 import { makePoster } from '@/lib/poster';
@@ -22,7 +23,7 @@ type UploadRecord = {
 };
 
 type UploadDraft = UploadRecord & {
-  form?: Partial<Details> & { title: string; description: string; declaration: boolean; playlist?: string };
+  form?: Partial<Details> & { title: string; description: string; declaration: boolean; playlist?: string; origin?: OriginDraft };
 };
 
 type Stage = 'idle' | 'uploading' | 'paused' | 'finalizing' | 'done';
@@ -96,6 +97,7 @@ export default function UploadPage() {
   const { profile, askRules, confirm, toast } = useShell();
   const [file, setFile] = useState<File | null>(null);
   const [details, setDetails] = useState<Details>(blank);
+  const [origin, setOrigin] = useState<OriginDraft>(noOrigin);
   const [playlist, setPlaylist] = useState('');
   const [declaration, setDeclaration] = useState(false);
   const [poster, setPoster] = useState<Blob | null>(null);
@@ -175,9 +177,9 @@ export default function UploadPage() {
     const saved = profile ? readDraft(draftKey(profile.id, selected)) : null;
     setResumeAvailable(!!saved);
     if (saved?.form) {
-      const { declaration: agreed, playlist: list = '', ...form } = saved.form;
+      const { declaration: agreed, playlist: list = '', origin: from = noOrigin, ...form } = saved.form;
       setDetails({ ...blank, ...form });
-      setDeclaration(agreed); setPlaylist(list);
+      setDeclaration(agreed); setPlaylist(list); setOrigin(from);
     } else {
       setDetails(now => ({ ...now, title: selected.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 120) }));
     }
@@ -241,7 +243,7 @@ export default function UploadPage() {
       if (!record) throw new Error('Could not create the video');
       if (resuming && live) await api(`/api/videos/${record.id}`, { method: 'PATCH', body: JSON.stringify(detailsBody(details)) });
       const uploadRecord = record;
-      saveDraft(key, { ...uploadRecord, form: { ...details, declaration, playlist } });
+      saveDraft(key, { ...uploadRecord, form: { ...details, declaration, playlist, origin } });
       setResumeAvailable(!!readDraft(key));
 
       if (process.env.NEXT_PUBLIC_ATLAS_AWS) {
@@ -253,8 +255,8 @@ export default function UploadPage() {
         setStage('finalizing');
         // The video matters more than its extras, so a failed picture does not stop it.
         const extras = await Promise.allSettled([poster && steady(() => putFile('poster', poster, uploadRecord.id)), captions && steady(() => putFile('captions', captions.file, uploadRecord.id)),
-          script && steady(() => putFile('transcript', script.file, uploadRecord.id, false, script.by))]);
-        if (extras.some(item => item.status === 'rejected')) toast('The thumbnail, captions or transcript did not upload. Add them again from Creator Studio.');
+          script && steady(() => putFile('transcript', script.file, uploadRecord.id, false, script.by)), !sameOrigin(origin, noOrigin) && steady(() => saveOrigin(uploadRecord.id, origin))]);
+        if (extras.some(item => item.status === 'rejected')) toast('The thumbnail, captions, transcript or origin was not saved. Add it again from Creator Studio.');
         const result = await completeUpload(uploadRecord.id,3);
         if (result?.status === 'failed') {
           // Nothing to resume: this file cannot be played. The details stay for the next one.
@@ -384,6 +386,7 @@ export default function UploadPage() {
             {file && <ThumbnailPicker source={file} value={poster} onChange={setPoster} suggest/>}
             {live && <CaptionsPicker value={captions} onChange={setCaptions}/>}
             {live && <KnowledgeFields value={details} onChange={setDetails} script={script} onScript={setScript}/>}
+            {live && <OriginFields value={origin} onChange={setOrigin}/>}
           </fieldset>
         </div>
         <div className="form-side">

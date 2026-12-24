@@ -1,6 +1,9 @@
 async function auth(action,body){
   const res=await fetch('/api/auth/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-  if(!res.ok) throw new Error((await res.json().catch(()=>({}))).error||'Sign in failed')
+  if(!res.ok){
+    const said=await res.json().catch(()=>({}))
+    throw Object.assign(new Error(said.error||'Sign in failed'),{appeal:!!said.appeal})
+  }
   changed()
   tabs?.postMessage(action)
   return {}

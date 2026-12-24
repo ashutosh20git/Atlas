@@ -36,6 +36,7 @@ export function whyFailed(problem?: Refusal | null) {
     file: ['Not a video file', 'This file is not an MP4 or WebM video. Upload a different one.'],
     cut: ['File is incomplete', 'This video file is incomplete. Export it again and upload the new file.'],
     sound: ['No picture', 'This file has sound but no picture. Upload a video.'],
+    same: ['Uploaded before', 'You have uploaded this file before. Edit that video in Creator Studio, or delete it first.'],
   };
   return problem && reasons[problem] || ['Processing failed', 'This video could not be processed. Upload a different file.'];
 }

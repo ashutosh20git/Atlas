@@ -102,8 +102,8 @@ export function Sidebar({ profile, wide, drawer, onClose }: { profile?: Profile 
 
   return <>
     <div className={`drawer-shade ${drawer ? 'open' : ''}`} onClick={onClose} aria-hidden="true"/>
-    <aside ref={box} id="sidebar" className={`sidebar ${wide ? '' : 'mini'} ${drawer ? 'open' : ''} ${drag ? 'dragging' : ''}`} style={drag ? { transform: `translateX(${drag}px)` } : undefined}
-      {...drawer ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Menu' } : {}} onScroll={() => setTip(null)}
+    <aside ref={box} id="sidebar" aria-label="Menu" className={`sidebar ${wide ? '' : 'mini'} ${drawer ? 'open' : ''} ${drag ? 'dragging' : ''}`} style={drag ? { transform: `translateX(${drag}px)` } : undefined}
+      {...drawer ? { role: 'dialog', 'aria-modal': true } : {}} onScroll={() => setTip(null)}
       onTouchStart={event => { from.current = event.touches[0].clientX; }}
       onTouchMove={event => { if (drawer && from.current !== null) setDrag(Math.min(0, event.touches[0].clientX - from.current)); }}
       onTouchEnd={() => { if (drag < -60) onClose(); from.current = null; setDrag(0); }}>
@@ -128,7 +128,7 @@ export function BottomBar({ onCreate }: { onCreate: () => void }) {
   return <nav className="bottom-bar" aria-label="Quick links">
     {item('/', 'Home', House)}
     {live && item('/subscriptions', 'Subscriptions', UsersRound)}
-    <button type="button" onClick={onCreate} aria-label="Upload a video"><Plus size={22}/><span>Create</span></button>
+    <button type="button" onClick={onCreate}><Plus size={22}/><span>Create</span></button>
     {live ? <button type="button" aria-current={pathname === '/library' ? 'page' : undefined} onClick={() => router.push('/library')}><Library size={22}/><span>You</span></button> : item('/settings', 'Settings', Settings)}
   </nav>;
 }

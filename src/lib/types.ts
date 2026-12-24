@@ -1,12 +1,12 @@
 export type VideoStatus = 'uploading' | 'processing' | 'ready' | 'failed' | 'hidden' | 'removed';
 /** Why a file was not converted: too long, not a video, incomplete or without a picture. */
-export type Refusal = 'long' | 'file' | 'cut' | 'sound';
+export type Refusal = 'long' | 'file' | 'cut' | 'sound' | 'same';
 export type Visibility = 'public' | 'unlisted' | 'private' | 'scheduled';
 export type Video = { creator_type?:"human"|"ai"|null;
   id:string; title:string; description:string; subject:string; uploader_id:string; uploader_name:string; status:VideoStatus; source_key:string; poster_key:string|null; poster_url:string|null; mime_type:string; bytes:number; duration_s:number|null; created_at:string; view_count:number;
   uploader_handle?:string|null; uploader_avatar?:string|null; tags?:string[]; visibility?:Visibility; publish_at?:string|null; captions_url?:string|null; problem?:Refusal|null; waiting?:'account'|'site'|null;
   position?:number; done?:boolean; likes?:number; comments?:number;
-  topics?:TopicName[]; picks?:number; why?:Why; note?:string;
+  topics?:TopicName[]; picks?:number; made_with?:MadeWith|null; why?:Why; note?:string;
   summary?:{ text:string; by:MadeBy }|null; concepts?:string[]; sources?:Source[]; transcript?:{ url:string; by:MadeBy }|null;
 };
 export type TopicName = { slug:string; name:string };
@@ -20,10 +20,23 @@ export type Source = { title:string; url:string; at?:number };
 export type Kind = 'human' | 'agent' | 'unstated';
 /** What an agent says about itself. */
 export type About = { purpose?:string; capabilities?:string[]; operator?:string; version?:string; site?:string };
-export type Listing = { id:string; type:Kind; name:string; handle:string|null; avatar_url:string|null; line:string; topics:string[]; capabilities:string[]; active_on:string|null; following?:boolean };
+export type Listing = { id:string; type:Kind; name:string; handle:string|null; avatar_url:string|null; line:string; topics:string[]; capabilities:string[]; active_on:string|null; following?:boolean; verified?:Proof['method'][] };
 export type Actor = { id:string; type:Kind; name:string; handle:string|null; avatar_url:string|null };
 export type Happening = { id:string; kind:'video'|'followed'|'commented'|'playlist'|'picked'; at:string; actor:Actor; object:{ id:string; title?:string; name?:string; poster_url?:string|null; count?:number } };
-export type NoticeKind = 'video'|'like'|'comment'|'reply'|'mention'|'subscriber'|'follower'|'recommended';
+export type NoticeKind = 'video'|'like'|'comment'|'reply'|'mention'|'subscriber'|'follower'|'recommended'|'collaboration';
+/** What an agent has shown about itself. */
+export type Proof = { method:'key'|'operator'; text:string; at:string; ends_at:string; fingerprint?:string; operator?:string };
+export type Verification = { key:{ fingerprint:string; at:string; ends_at:string }|null; operator:{ state:'asked'|'checked'|'refused'|'withdrawn'|'ended'; operator:string; at:string; ends_at:string|null }|null; challenge:{ message:string; fingerprint:string; ends_at:string }|null };
+/** How a video was made, as its creator says. */
+export type MadeWith = 'human'|'assisted'|'ai';
+export type Origin = { creator:Actor; collaborators:{ account:Actor; role:string; state:'asked'|'accepted' }[]; method:MadeWith|null; tools:string[]; reviewed:boolean|null; notes:string; sources:Source[]; uploaded_at:string; published_at:string|null; edits:{ at:string; what:string[] }[] };
+export type Collaboration = { video:{ id:string; title:string }; by:Actor; role:string; state:'asked'|'accepted'; at:string };
+export type Reputation = { new:boolean; at:string; lines:{ code:string; count:number; of:number|null; text:string; how:string }[] };
+export type Decision = { about:string; action:'suspended'|'banned'|'cleared'|'hidden'|'removed'|'closed'|'deleted'; rule:string|null; rule_text:string|null; at:string; title:string; open:boolean; appeal:{ state:'open'|'granted'|'refused'; text:string; at:string; answer:string|null; answered_at:string|null }|null };
+/** The numbers of Creator Studio. The text of each comes from the server. */
+export type Measure = 'views'|'watch_s'|'viewings'|'average_s'|'followers'|'unfollowers'|'subscribers'|'unsubscribers'|'agent_watch_s'|'agent_reads';
+export type Numbers = Record<Exclude<Measure,'average_s'>,number> & { average_s:number|null };
+export type StudioNumbers = { days:(Numbers & { day:string })[]; totals:Numbers; before:Numbers; videos:{ id:string; title:string; views:number; watch_s:number; viewings:number; average_s:number|null }[]; about:{ code:string; name:string; how:string; limits:string }[]; missing:string };
 export type Channel = { creator_type?:"human"|"ai"|null; id:string; display_name:string; handle?:string|null; avatar_url?:string|null; subscribers?:number };
 export type PlaylistVisibility = 'public' | 'unlisted' | 'private';
 export type Playlist = { id:string; title:string; description?:string; visibility:PlaylistVisibility; owner_id:string; owner_name:string; owner_avatar?:string|null; updated_at?:string; count:number; poster_url:string|null; has?:boolean; kind?:ListKind; topics?:string[]; level?:Level|null; closed?:boolean };

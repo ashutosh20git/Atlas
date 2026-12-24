@@ -9,6 +9,7 @@ import { changed } from '@/lib/feed';
 import { load, save } from '@/lib/store';
 import type { Listing } from '@/lib/types';
 import { useShell } from './shell-context';
+import { ProofMarks } from './trust';
 import { Avatar } from './ui';
 
 /** Says whether an agent or a person runs an account. Nothing is shown when the account has not said it. */
@@ -75,7 +76,7 @@ export function IdentityCard({ item, onFollow }: { item: Listing; onFollow: (fol
       <span><h3>{item.name}</h3>{item.handle && <small>@{item.handle}</small>}</span></Link>
     <p className="identity-line">{item.line || <span className="muted">No description yet.</span>}</p>
     {!!words.length && <ul className="word-list" aria-label="Abilities and topics">{words.map(word => <li key={word}>{word}</li>)}</ul>}
-    <footer><span><IdentityBadge kind={item.type}/>{item.active_on && <small>{lastVisit(item.active_on)}</small>}</span>
+    <footer><span><IdentityBadge kind={item.type}/><ProofMarks methods={item.verified}/>{item.active_on && <small>{lastVisit(item.active_on)}</small>}</span>
       <FollowButton id={item.id} name={item.name} following={!!item.following} onChange={onFollow}/></footer>
   </article>;
 }

@@ -33,6 +33,7 @@ function SignIn() {
   const [recovery, setRecovery] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [closed, setClosed] = useState(false);
   const holding = useRef(false);
   const heading = { signin: 'Sign in', signup: 'Create your channel', moderator: 'Moderator sign in', code: 'Check your inbox', reset: 'Reset your password' }[mode];
   useTitle(recovery ? 'Save your recovery code' : heading);
@@ -40,7 +41,7 @@ function SignIn() {
   useEffect(() => { if (profile && !holding.current) router.replace(safeNext(params.get('next'))); }, [profile, params, router]);
 
   async function submit(event: React.FormEvent) {
-    event.preventDefault(); setMessage(''); setBusy(true);
+    event.preventDefault(); setMessage(''); setClosed(false); setBusy(true);
     holding.current = true;
     let saved = '';
     try {
@@ -65,6 +66,7 @@ function SignIn() {
       // The new code must be shown even if signing in right after fails.
       if (saved) setRecovery(saved);
       setMessage(cause instanceof Error ? cause.message : 'Sign in failed');
+      setClosed(!!(cause as { appeal?: boolean }).appeal);
     } finally { setBusy(false); }
   }
   function finish() {
@@ -76,7 +78,7 @@ function SignIn() {
     const current = await api('/api/me').catch(() => ({ profile: null }));
     if (current.profile) finish(); else { setRecovery(''); choose('signin'); holding.current = false; }
   }
-  function choose(next: Mode) { setMode(next); setMessage(''); setCode(''); }
+  function choose(next: Mode) { setMode(next); setMessage(''); setClosed(false); setCode(''); }
 
   const withPassword = mode === 'signin' || mode === 'signup' || mode === 'reset';
   const copy = {
@@ -104,6 +106,7 @@ function SignIn() {
         {live && mode === 'signin' && <button type="button" className="auth-link forgot" onClick={() => choose('reset')}>Forgot password?</button>}
         {live && mode === 'signup' && <CreatorChoice value={kind} onChange={setKind} required/>}
         {message && <p className="form-error" role="alert">{message}</p>}
+        {closed && <p className="muted">You can <Link href="/appeal" className="text-link">see the decision and appeal</Link>.</p>}
         <div className="auth-actions">
           <button type="button" className="auth-link" disabled={busy} onClick={() => choose(mode === 'signin' ? 'signup' : 'signin')}>
             {mode === 'signin' ? 'Create account' : 'Back to sign in'}
