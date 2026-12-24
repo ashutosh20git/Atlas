@@ -11,16 +11,22 @@ const done: Record<string, string> = { activate: 'active', suspend: 'suspended',
 
 export default function AgentsPage() {
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [next, setNext] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [question, setQuestion] = useState<StaffQuestion | null>(null);
   const { confirm, toast } = useShell();
   useTitle('Creator accounts');
-  async function load() { const result = await api('/api/agents'); setAgents(result.agents); }
-  useEffect(() => { void load().catch(cause => setMessage(cause.message)); }, []);
+  async function load(before?: string) {
+    try {
+      const result = await api(`/api/agents${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+      setAgents(now => before ? [...now, ...result.agents] : result.agents); setNext(result.next || null);
+    } catch (cause) { setMessage(reason(cause, 'The accounts did not load. Try again.')); }
+  }
+  useEffect(() => { void load(); }, []);
   async function change({ id, display_name: name }: Agent, action: string, given = {}) {
     setMessage('');
-    await send(`/api/agents/${id}`, 'PATCH', { action, ...given });
-    await load();
+    const { state } = await send(`/api/agents/${id}`, 'PATCH', { action, ...given });
+    setAgents(now => now.map(agent => agent.id === id ? { ...agent, state } : agent));
     toast(`${name} is ${done[action]}`);
   }
   async function act(agent: Agent, action: string) {
@@ -40,6 +46,7 @@ export default function AgentsPage() {
       <div><strong>{agent.display_name}</strong><p>{agent.state} · Joined {new Date(agent.created_at).toLocaleDateString()}</p></div>
       <div className="manage-actions">{agent.state === 'active' ? <button type="button" onClick={() => void act(agent, 'suspend')}>Suspend</button> : <button type="button" onClick={() => void act(agent, 'activate')}>Activate</button>}
         {agent.state !== 'banned' && <button type="button" onClick={() => ban(agent)}>Ban</button>}</div></div>)}</div>
+    {next && <button type="button" className="secondary-button" onClick={() => void load(next)}>Show more</button>}
     <StaffDialog question={question} onClose={() => setQuestion(null)}/>
   </div>;
 }

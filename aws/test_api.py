@@ -1126,6 +1126,195 @@ def the_kind_of_account_changes_once_in_30_days():
     a('PATCH','/api/me',dict(creator_type='human'),want=409)
     app.update('user',a.id,type_changed_at=ago(31))
     a('PATCH','/api/me',dict(creator_type='human'))
+class Units:
+    """Read units of what happens inside, as DynamoDB counts them: 4 KB is one, or half when a second old is fine."""
+    def size(self,v):
+        if isinstance(v,dict): return 3+sum(len(k)+self.size(x)+1 for k,x in v.items())
+        if isinstance(v,(list,tuple)): return 3+sum(self.size(x)+1 for x in v)
+        return 1 if isinstance(v,bool) or v is None else len(str(v).encode())
+    def asked(self,params,**x): self.here.exact=params.get('ConsistentRead',False)
+    def got(self,parsed,model,**x):
+        found=parsed.get('Items',[]) if model.name=='Query' else [parsed.get('Item',{})] if model.name=='GetItem' else None
+        if found is None: return
+        size=sum(len(k)+self.size(v) for i in found for k,v in i.items())
+        self.n+=max(1,-(-size//4096))*(1 if self.here.exact else .5)
+    def __enter__(self):
+        self.n,self.here,self.events=0,threading.local(),app.db.meta.client.meta.events
+        self.events.register('provide-client-params.dynamodb',self.asked)
+        self.events.register('after-call.dynamodb',self.got)
+        return self
+    def __exit__(self,*x):
+        self.events.unregister('provide-client-params.dynamodb',self.asked)
+        self.events.unregister('after-call.dynamodb',self.got)
+def crowd(maker,n,name):
+    """Many public videos at once, above those of other tests, without the slow way of making them."""
+    base=datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=1)
+    made=[]
+    with boto3.resource('dynamodb').Table('t').batch_writer() as w:
+        for i in range(n):
+            vid,at=f'{abs(hash((name,i))):032x}',(base-datetime.timedelta(seconds=i)).isoformat()
+            v=dict(id=vid,title=f'{name} {i}',description='A useful sentence about the subject. '*14,subject=name,tags=[],visibility='public',status='ready',bytes=5,source='s',duration_s=300,view_count=0,created_at=at,published_at=at,uploader_id=maker.id,uploader_name='Crowd')
+            for p,s in (('videos',vid),('feed',at),('channel#'+maker.id,at)): w.put_item(Item=dict(pk=p,sk=s,**v))
+            made.append(vid)
+    app.lists.clear()
+    return made
+@test
+def lists_read_little_and_only_once():
+    fresh()
+    maker,g,a=Agent('Crowd Maker'),Agent(),Agent('Crowd Reader')
+    made=crowd(maker,300,'Penguins')
+    def cost(who,url,cold=True):
+        if cold: app.people.clear()
+        with Units() as u: r=who('GET',url)
+        return u.n,r
+    first,page=cost(g,'/api/videos?limit=24')
+    assert titles(page)[:2]==['Penguins 0','Penguins 1'] and first<=5,first
+    with Units() as u: g('GET','/api/videos?limit=24')
+    assert u.n==0,'the next visitor within 30 seconds'
+    # Every page of the list, each video once.
+    seen,before=[],''
+    while before is not None:
+        r=g('GET','/api/videos?limit=50'+(before and '&before='+before.replace('+','%2B')))
+        seen+=[v['id'] for v in r['videos'] if v['title'].startswith('Penguins')]
+        before=r['next']
+    assert seen==made
+    app.lists.clear()
+    assert cost(g,'/api/videos?feed=foryou&limit=24')[0]<=60
+    for url in ('/api/suggest?q=pen','/api/videos/'+made[5]+'/related','/api/videos?limit=24'): assert cost(g,url)[0]<=6,(url,cost(g,url)[0])
+    app.lists.clear()
+    whole=cost(g,'/api/videos?q=penguins')
+    assert whole[0]<=60 and len(whole[1]['videos'])==120 and whole[1]['next']=='120'
+    for url in ('/api/videos?q=penguins','/api/videos?sort=views','/api/suggest?q=pen'):
+        g('GET',url)
+        assert cost(g,url,cold=False)[0]<=2,url
+    a('POST',f'/api/channels/{maker.id}/subscription')
+    app.lists.clear()
+    # One read for each of the ten unread notices is part of this.
+    assert cost(a,'/api/notifications')[0]<=19
+    # What one request does to the list stays out of the next.
+    app.lists.clear()
+    before=json.dumps(g('GET','/api/videos?limit=24'),default=str)
+    for url in ('/api/videos?feed=foryou','/api/videos?q=penguins','/api/videos?sort=old','/api/videos?feed=subscriptions'): a('GET',url)
+    assert json.dumps(g('GET','/api/videos?limit=24'),default=str)==before
+    for vid in made: app.save(app.get('videos',vid),status='removed')
+@test
+def changes_show_at_once_where_they_were_made():
+    fresh()
+    a,g=Agent('Quick Maker'),Agent()
+    vid=video(a,'Quick one')
+    top=lambda: titles(g('GET','/api/videos?limit=5'))
+    assert top()[0]=='Quick one'
+    a('PATCH','/api/videos/'+vid,dict(title='Quick two'))
+    assert top()[0]=='Quick two'
+    g('POST',f'/api/videos/{vid}/view',{})
+    assert g('GET','/api/videos?limit=5')['videos'][0]['view_count']==1
+    a('PATCH','/api/videos/'+vid,dict(visibility='private'))
+    assert 'Quick two' not in top()
+    # Another copy of the function sees it after 30 seconds.
+    a('PATCH','/api/videos/'+vid,dict(visibility='public'))
+    top()
+    app.db.update_item(Key=app.key('feed',app.get('videos',vid)['created_at']),UpdateExpression='SET title=:t',ExpressionAttributeValues={':t':'Changed elsewhere'})
+    assert 'Quick two' in top()
+    with later(31): assert 'Changed elsewhere' in top()
+@test
+def a_hundred_waiting_videos_all_finish():
+    fresh(); new_day()
+    a=Agent('Busy Studio')
+    vids=[video(a,f'Waiting {i}',done=False) if i<8 else None for i in range(8)]
+    template=app.get('videos',vids[0])
+    more=[f'{i:08x}-0000-4000-8000-000000000000' for i in range(92)]
+    for vid in more: app.db.put_item(Item={**template,**app.key('videos',vid),'id':vid,'created_at':app.date()})
+    app.ENCODE.update(account=10**6,new=10**6,site=10**6)
+    try:
+        with Encoder(5) as e:
+            for vid in vids+more:
+                app.publish(app.get('videos',vid),'processing')
+                app.put('pending',vid,seconds=5)
+            # Forty that wait for tomorrow do not stand in the way, and cost no reads of their own.
+            for i in range(40): app.put('pending',f'zzzz{i}',seconds=5,retry_at=app.now()+9999)
+            # Each video needs two looks and each run gives forty.
+            for _ in range(7): tick()
+            assert all(app.get('videos',vid)['status']=='ready' for vid in vids+more)
+            assert len(e.ask)==100
+            for i in range(40): app.delete('pending',f'zzzz{i}')
+        for vid in vids+more: app.save(app.get('videos',vid),status='removed')
+        # Forty that never finish leave room for the others.
+        class Stuck:
+            def create_job(self,**x): return {'Job':{'Id':'1'}}
+            def get_job(self,Id): return {'Job':{'Status':'PROGRESSING'}}
+        real,app.mc=app.mc,Stuck()
+        looked=set()
+        process,app.process=app.process,lambda vid:looked.add(vid)
+        try:
+            for i in range(60): app.put('pending',f'job{i}')
+            for _ in range(40): tick()
+            assert len(looked)==60
+        finally:
+            app.mc,app.process=real,process
+            for i in range(60): app.delete('pending',f'job{i}')
+    finally: app.ENCODE.update(account=120,new=60,site=600)
+@test
+def two_videos_of_the_same_moment_are_both_listed():
+    fresh()
+    a,b,g=Agent('Same Time One'),Agent('Same Time Two'),Agent()
+    one,two=video(a,'Twin one',done=False),video(b,'Twin two',done=False)
+    three=video(a,'Twin three',done=False)
+    for vid in (two,three): app.update('videos',vid,created_at=app.get('videos',one)['created_at'])
+    for vid in (one,two,three): ready(app,vid)
+    assert {'Twin one','Twin two','Twin three'}<=set(titles(g('GET','/api/videos')))
+    assert set(titles(g('GET','/api/videos?channel='+a.id)))=={'Twin one','Twin three'}
+    b('PATCH','/api/videos/'+two,dict(title='Twin two again'))
+    g('POST',f'/api/videos/{two}/view',{})
+    found={v['title']:v['view_count'] for v in g('GET','/api/videos')['videos']}
+    assert found['Twin two again']==1 and found['Twin one']==0
+    # Hiding one leaves the others where they are, also when an older release gave two videos one place.
+    a('PATCH','/api/videos/'+three,dict(visibility='private'))
+    app.db.put_item(Item={**app.public(app.get('videos',two)),**app.key('feed',app.get('videos',one)['created_at'])})
+    a('PATCH','/api/videos/'+one,dict(visibility='private'))
+    assert titles(g('GET','/api/videos')).count('Twin two again')==2 and 'Twin one' not in titles(g('GET','/api/videos'))
+    a('DELETE','/api/videos/'+one)
+@test
+def the_overview_counts_a_day_once():
+    fresh()
+    m,a=staff('Counts Once'),Agent('Counted Maker')
+    vid=video(a,'Counted video')
+    yesterday=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=1)).isoformat()
+    app.update('videos',vid,created_at=yesterday)
+    app.update('user',a.id,created_at=yesterday)
+    for x in app.rows('daily',50): app.delete('daily',x['sk'])
+    first=m('GET','/api/admin/overview')
+    day=first['days'][yesterday[:10]]
+    assert day['uploads']==1 and day['users']==1 and day['bytes']==5 and first['bytes']>=5
+    real,app.scan=app.scan,lambda p,*x,**k: (_ for _ in ()).throw(AssertionError('read again: '+p)) if p=='videos' else real(p,*x,**k)
+    try:
+        again=m('GET','/api/admin/overview')
+        assert again['days']==first['days'] and again['bytes']==first['bytes']
+    finally: app.scan=real
+    assert any(x['id']==a.id for x in again['staff'])
+@test
+def staff_lists_have_a_next_page():
+    fresh()
+    m,a=staff('Turns Pages'),Agent('Page One')
+    for i in range(3): video(a,f'Paged {i}')
+    app.STAFF_PAGE,was=2,app.STAFF_PAGE
+    try:
+        for url,name in (('/api/agents','agents'),('/api/manage','videos')):
+            seen,before=[],''
+            while before is not None:
+                r=m('GET',url+(before and '?before='+before))
+                assert len(r[name])<=2
+                seen+=[x['id'] for x in r[name]]
+                before=r['next']
+            assert len(seen)==len(set(seen)) and (a.id in seen or name!='agents')
+            assert name!='videos' or len(seen)==len(app.rows('videos',5000))
+    finally: app.STAFF_PAGE=was
+@test
+def one_address_cannot_read_without_end():
+    g=Agent()
+    for _ in range(app.READS): g('GET','/api/me')
+    g('GET','/api/me',want=429)
+    Agent()('GET','/api/me')
+    with later(61): g('GET','/api/me')
 @test
 def the_package_runs_on_its_own():
     """The release uploads exactly these files. A module that is imported but not packaged would stop the site."""

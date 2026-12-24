@@ -63,11 +63,11 @@ def today(): return time.strftime('%Y-%m-%d',time.gmtime(now()))
 def date(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def digest(x): return hashlib.sha256(x.encode()).hexdigest()
 def key(p,s='-'): return dict(pk=p,sk=s)
-def get(p,s='-'): return db.get_item(Key=key(p,s),ConsistentRead=True).get('Item',{})
+def get(p,s='-',exact=True): return db.get_item(Key=key(p,s),ConsistentRead=exact).get('Item',{})
 def put(p,s='-',**data): db.put_item(Item={**key(p,s),**data})
 def delete(p,s='-'): db.delete_item(Key=key(p,s))
-def rows(p,n=100,before=None):
-    return list(scan(p,n,before))
+def rows(p,n=100,before=None,exact=True):
+    return list(scan(p,n,before,exact=exact))
 def scan(p,cap=1000,before=None,forward=False,exact=True):
     """Read a partition across DynamoDB pages, newest first unless forward.
 
@@ -82,6 +82,34 @@ def scan(p,cap=1000,before=None,forward=False,exact=True):
         left-=len(page['Items'])
         if 'LastEvaluatedKey' not in page: return
         args['ExclusiveStartKey']=page['LastEvaluatedKey']
+lists={}
+def newest(p,n,before=None):
+    """Public videos of the feed or a channel, newest first, about n of them. Goes on when more are asked for.
+
+    They are read once and kept for 30 seconds, so the next visitor costs nothing. save and bump
+    change the copy here at once. Other copies of the function see a change after 30 seconds."""
+    kept=lists.get(p)
+    if not kept or kept['until']<now():
+        if len(lists)>300: lists.clear()
+        kept=lists[p]=dict(until=now()+30,rows=[],all=False)
+    if before and not kept['all'] and not (kept['rows'] and kept['rows'][-1]['sk']<before):
+        # A page further down than what is kept.
+        while True:
+            found=rows(p,n,before,exact=False)
+            yield from found
+            if len(found)<n: return
+            before=found[-1]['sk']
+    at=0
+    while True:
+        for x in kept['rows'][at:]:
+            if not before or x['sk']<before: yield x
+        at=len(kept['rows'])
+        if kept['all']: return
+        found=rows(p,max(n-at,1) if at<n else n,kept['rows'][-1]['sk'] if at else None,exact=False)
+        longer=dict(until=kept['until'],rows=kept['rows']+found,all=len(found)<(n-at if at<n else n))
+        # A change in the meantime has cleared the list, so this one is not kept.
+        if lists.get(p) is kept: lists[p]=longer
+        kept=longer
 Conflict=db.meta.client.exceptions.ConditionalCheckFailedException
 workers=ThreadPoolExecutor(16)
 def many(keys): return list(workers.map(lambda k: get(*k),keys))
@@ -136,6 +164,15 @@ def limit(p,n,seconds=60,message='Too many requests. Try again later.'):
         db.update_item(Key=key(*counter(p,seconds)),UpdateExpression='SET expires=:t ADD hits :one',ConditionExpression='attribute_not_exists(hits) OR hits < :max',ExpressionAttributeValues={':one':1,':max':n,':t':(start+2)*seconds})
     except db.meta.client.exceptions.ConditionalCheckFailedException:
         raise Failure(429,message)
+READS=900
+readers={}
+def calm(where):
+    """A limit for reading, kept in memory because a counter in the table would cost more than the reading."""
+    if readers.get('minute')!=now()//60:
+        readers.clear()
+        readers['minute']=now()//60
+    readers[where]=readers.get(where,0)+1
+    check(readers[where]<=READS,'Too many requests. Try again in a minute',429)
 def response(body,code=200,cookie=None):
     r=dict(statusCode=code,headers={'content-type':'application/json','cache-control':'no-store'},body=json.dumps(body,default=int))
     if cookie is not None:

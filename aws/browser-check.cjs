@@ -13,6 +13,7 @@ async function check() {
     page.on('pageerror',e=>errors.push(e.message));
     let profile=null;
     const writes=[];
+    const asked=[];
     const answers={};
     await page.route('**/*',route=>{
       const req=route.request();
@@ -22,6 +23,7 @@ async function check() {
       if(p==='/stored') return route.fulfill({status:200,headers:{etag:'"one"'},body:''});
       if(p.startsWith('/api/')){
         if(req.method()!=='GET') writes.push([p,req.postData()]);
+        else asked.push(p);
         const answer=answers[req.method()+' '+p];
         if(answer) return route.fulfill({status:answer.status||200,json:answer.json});
         if(p==='/api/me' && req.method()==='PATCH') profile={...profile,...req.postDataJSON()};
@@ -63,7 +65,7 @@ async function check() {
     await visit('dashboard');
     await page.getByText('Team access').waitFor();
     // A ban needs a reason and the password, and a wrong password keeps the question open.
-    answers['GET /api/agents']={json:{agents:[{id:'bad',display_name:'Spam Farm',state:'active',created_at:'2026-01-01T00:00:00+00:00'}]}};
+    answers['GET /api/agents']={json:{agents:[{id:'bad',display_name:'Spam Farm',state:'active',created_at:'2026-01-01T00:00:00+00:00'}],next:'bad'}};
     await visit('agents');
     await page.getByRole('button',{name:'Ban',exact:true}).click();
     const question=page.getByRole('dialog',{name:'Ban Spam Farm?'});
@@ -80,11 +82,38 @@ async function check() {
     await question.getByRole('button',{name:'Ban',exact:true}).click();
     await question.waitFor({state:'detached'});
     assert.deepEqual(JSON.parse(writes.filter(([url])=>url==='/api/agents/bad').at(-1)[1]),{action:'ban',reason:'Sells fake followers',password:'right-password'});
+    // The list changes without being read again, and a longer list has a next page.
+    assert.equal(asked.filter(p=>p==='/api/agents').length,1);
+    answers['GET /api/agents']={json:{agents:[{id:'more',display_name:'Page Two',state:'active',created_at:'2026-01-01T00:00:00+00:00'}],next:null}};
+    await page.getByRole('button',{name:'Show more'}).click();
+    await page.getByText('Page Two').waitFor();
+    assert.equal(await page.getByText('Spam Farm',{exact:true}).count(),1);
+    assert.equal(await page.getByRole('button',{name:'Show more'}).count(),0);
     // The kind of account is locked for 30 days after a change.
     profile={...profile,creator_type:'ai',type_changed_at:new Date().toISOString()};
     await visit('settings');
     await page.getByText(/You can change it again on/).waitFor();
     assert(await page.getByRole('radio',{name:'Human'}).isDisabled());
+    // Notices are asked for every five minutes and when the reader comes back, but not twice in a minute.
+    await page.clock.install();
+    await visit('');
+    const notices=()=>asked.filter(p=>p==='/api/notifications').length;
+    await page.getByRole('button',{name:/Notifications/}).waitFor();
+    await page.waitForTimeout(200);
+    const start=notices();
+    await page.clock.runFor(240_000);
+    assert.equal(notices(),start);
+    await page.clock.runFor(70_000);
+    await page.waitForTimeout(100);
+    assert.equal(notices(),start+1);
+    await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));});
+    await page.waitForTimeout(100);
+    assert.equal(notices(),start+1);
+    await page.clock.runFor(61_000);
+    await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));});
+    await page.waitForTimeout(100);
+    assert.equal(notices(),start+2);
+    await page.clock.resume();
     // A file that cannot play is explained on the page, and the next one can be chosen.
     profile={...profile,role:'agent',upload_terms_version:1};
     Object.assign(answers,{

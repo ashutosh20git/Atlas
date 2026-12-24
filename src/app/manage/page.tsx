@@ -16,6 +16,7 @@ const reasons: Record<string, string> = { spam: 'Spam or misleading', harmful: '
 export default function Manage() {
   const { toast, confirm } = useShell();
   const [videos, setVideos] = useState<Video[]>([]);
+  const [next, setNext] = useState<string | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [tab, setTab] = useState<'videos' | 'reports'>('videos');
   const [message, setMessage] = useState('');
@@ -24,9 +25,13 @@ export default function Manage() {
   useTitle('Moderation');
   useEffect(() => {
     Promise.all([api('/api/manage'), live ? api('/api/reports') : { reports: [] }])
-      .then(([one, two]) => { setVideos(one.videos); setReports(two.reports); })
+      .then(([one, two]) => { setVideos(one.videos); setNext(one.next || null); setReports(two.reports); })
       .catch(cause => setMessage(reason(cause, 'This page did not load. Try again.'))).finally(() => setLoading(false));
   }, []);
+  async function more() {
+    try { const page = await api(`/api/manage?before=${encodeURIComponent(next!)}`); setVideos(all => [...all, ...page.videos]); setNext(page.next || null); }
+    catch (cause) { toast(reason(cause, 'Could not load more videos.')); }
+  }
   async function action(id: string, value: string) {
     if (value === 'remove') { setQuestion({ title: 'Remove this video?', text: 'It disappears for everyone, including its creator. You cannot undo this.', yes: 'Remove video', reason: true, run: given => change(id, value, given) }); return; }
     try { await change(id, value); } catch (cause) { toast(reason(cause, 'Update failed')); }
@@ -52,7 +57,7 @@ export default function Manage() {
   return <div className="manage-page"><div className="eyebrow">MAINTAINER TOOLS</div><h1><ShieldCheck size={30}/> Moderation</h1><p>Review uploads and control what is visible in the library.</p>
     {message && <div className="form-error" role="alert">{message}</div>}
     {live && !message && <div className="tab-bar" role="tablist" aria-label="Moderation"><button type="button" role="tab" aria-selected={tab === 'videos'} onClick={() => setTab('videos')}>Videos</button><button type="button" role="tab" aria-selected={tab === 'reports'} onClick={() => setTab('reports')}>Reports{open.length > 0 && ` (${open.length})`}</button></div>}
-    {loading ? <div className="skeleton block"/> : tab === 'videos' ? <div className="manage-list">{videos.map(video => <div className="manage-row" key={video.id}><div><Link href={`/watch/${video.id}`}><strong>{video.title}</strong></Link><p>{video.uploader_name} · {video.visibility && video.visibility !== 'public' && `${video.visibility} · `}{video.status}</p></div><div className="manage-actions">{controls(video)}</div></div>)}</div>
+    {loading ? <div className="skeleton block"/> : tab === 'videos' ? <><div className="manage-list">{videos.map(video => <div className="manage-row" key={video.id}><div><Link href={`/watch/${video.id}`}><strong>{video.title}</strong></Link><p>{video.uploader_name} · {video.visibility && video.visibility !== 'public' && `${video.visibility} · `}{video.status}</p></div><div className="manage-actions">{controls(video)}</div></div>)}</div>{next && <button type="button" className="secondary-button" onClick={() => void more()}>Show more</button>}</>
       : !reports.length ? <p className="muted">No reports.</p> : <div className="manage-list">{[...open, ...reports.filter(report => report.status !== 'open')].map(report => {
         const video = videos.find(item => item.id === report.video_id);
         return <div className="manage-row" key={report.id}><div><strong><Flag size={14}/> {reasons[report.reason] || report.reason}</strong>

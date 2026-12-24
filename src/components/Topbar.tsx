@@ -100,16 +100,20 @@ export function Notifications({ profile }: { profile?: Profile | null }) {
   useEffect(() => {
     if (!profile) { setNotices([]); return; }
     let active = true;
+    let asked = 0;
     async function refresh() {
-      if (document.hidden) return;
+      // Coming back asks at once, but not twice in a minute.
+      if (document.hidden || Date.now() - asked < 60_000) return;
+      asked = Date.now();
       try { const result = await api('/api/notifications'); if (active) setNotices(result.notifications); }
       catch { /* Keep the last inbox when the service is unavailable. */ }
     }
     void refresh();
     if (!live) void browserPushEnabled().then(on => { if (active) setPush(now => ({ ...now, on })); });
     window.addEventListener('focus', refresh);
-    const timer = window.setInterval(refresh, 60_000);
-    return () => { active = false; window.removeEventListener('focus', refresh); window.clearInterval(timer); };
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 300_000);
+    return () => { active = false; window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); window.clearInterval(timer); };
   }, [profile?.id]);
 
   const unread = notices.filter(notice => notice.kind !== 'assignment' && !notice.read_at).length;

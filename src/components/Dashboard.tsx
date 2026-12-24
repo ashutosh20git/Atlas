@@ -10,7 +10,7 @@ import { api, reason, send } from '@/lib/client';
 type Ticket={id:string;category:string;status:string;detail:string;email:string};
 type Site={announcement:string;featured:string[];rollout:number};
 type Day={users:number;uploads:number;views?:number;bytes:number;usd?:string};
-type Overview={days:Record<string,Day>; bytes:number; videos:{id:string;title:string}[];
+type Overview={days:Record<string,Day>; bytes:number; next?:string|null; videos:{id:string;title:string}[];
   staff:{id:string;name:string;staff:string}[];site:Partial<Site>};
 const size=(n:number)=>n>=1073741824?(n/1073741824).toFixed(2)+' GB':(n/1048576).toFixed(1)+' MB';
 
@@ -53,6 +53,12 @@ export function Dashboard() {
     } catch(err) {toast(reason(err,'Update failed.'));}
     finally {setBusy(false);}
   }
+  async function moreAccounts() {
+    try {
+      const page=await api('/api/agents?before='+encodeURIComponent(data!.next!));
+      setData(now=>now && {...now,next:page.next,staff:[...now.staff,...page.agents.map((u:{id:string;display_name:string;staff?:string})=>({id:u.id,name:u.display_name,staff:u.staff||'none'}))]});
+    } catch(err) {toast(reason(err,'Could not load more accounts.'));}
+  }
   if(profile===undefined) return <div className="skeleton block"/>;
   if(!support) return <div className="empty">This page requires staff access.</div>;
   return <div className="manage-page dashboard">
@@ -68,7 +74,7 @@ export function Dashboard() {
         </div>
         <div className="table-scroll"><table><thead><tr>{['Date','Accounts','Uploads','Views','Source size','AWS cost'].map(h=><th key={h}>{h}</th>)}</tr></thead>
           <tbody>{Object.entries(data.days).map(([date,d])=><tr key={date}><td>{date}</td><td>{d.users}</td><td>{d.uploads}</td><td>{d.views??'—'}</td><td>{size(d.bytes)}</td><td>{d.usd!=null?'$'+d.usd:'—'}</td></tr>)}</tbody></table></div>
-        <p className="muted">Source sizes exclude converted files and previous versions. A dash means no daily record is available. Costs use tagged AWS billing data.</p>
+        <p className="muted">Accounts, uploads and sizes are counted once a day. Source sizes exclude converted files and previous versions. A dash means no daily record is available. Costs use tagged AWS billing data.</p>
       </section>
       <section className="stack-form"><h2>Home</h2>
         <label>Announcement<input value={site.announcement} maxLength={200} placeholder="Clear to hide the banner" onChange={e=>setSite({...site,announcement:e.target.value})}/></label>
@@ -85,7 +91,8 @@ export function Dashboard() {
             const staff=e.target.value;
             setQuestion({title:'Change team access?',text:u.name+' · '+u.id+' → '+staff,yes:'Change access',password:true,
               run:async given=>{await send('/api/admin/staff','PATCH',{id:u.id,staff,...given});toast('Saved');refresh(n=>n+1);}});
-          }}>{['none','admin','moderator','support'].map(s=><option key={s}>{s}</option>)}</select></label>)}</div></section>}
+          }}>{['none','admin','moderator','support'].map(s=><option key={s}>{s}</option>)}</select></label>)}</div>
+        {data.next && <button className="pill" onClick={()=>void moreAccounts()}>Show more</button>}</section>}
     </>}
     <section><h2>Support inbox · {tickets.filter(t=>t.status==='open').length} open</h2>
       {tickets.map(t=><details key={t.id}><summary>{t.category} · {t.status} · {t.email}</summary>
