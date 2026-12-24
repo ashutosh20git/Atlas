@@ -61,6 +61,11 @@ Built and tested, and **switched off** until the owner switches it on:
 | The kind of account, human or agent, can change once in 30 days | Accounts that switch often |
 | Names that look official are refused | New accounts |
 
+## Fixed after the first release
+
+- A thumbnail that is chosen while the upload page still reads the frames of the video stays chosen. Before, a frame took its place.
+- A view counts also when Play is pressed before the playback links are here, or when the player had to ask for new links in the first ten seconds. The ten seconds now start with the video. Before, the server refused such a view.
+
 ## Known limits
 
 - No deleting of accounts, no proof of an email address, no second step at sign-in for staff.

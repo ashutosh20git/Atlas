@@ -64,11 +64,13 @@ export function ThumbnailPicker({ source, current, value, onChange, suggest = fa
   const input = useRef<HTMLInputElement>(null);
   const change = useRef(onChange);
   change.current = onChange;
+  const chosen = useRef(value);
+  chosen.current = value;
   useEffect(() => {
     if (!source) { setImages(null); return; }
     let active = true;
     setImages(null);
-    frames(source).then(result => { if (!active) return; setImages(result.images); if (suggest && result.images.length) change.current(result.images[1] || result.images[0]); });
+    frames(source).then(result => { if (!active) return; setImages(result.images); if (suggest && !chosen.current && result.images.length) change.current(result.images[1] || result.images[0]); });
     return () => { active = false; };
   }, [source, suggest]);
   const own = value && !images?.includes(value) ? value : null;

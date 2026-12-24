@@ -276,6 +276,61 @@ async function check() {
     answers['POST /api/videos']={status:429,json:{error:"You used today's 60 minutes of video conversion."}};
     await page.getByRole('button',{name:'Publish video'}).click();
     await page.getByRole('alert').filter({hasText:"You used today's 60 minutes"}).waitFor();
+    // A picture that is chosen before the frames of the video are ready stays the thumbnail.
+    await visit('upload');
+    const clip=Buffer.from(await page.evaluate(async()=>{
+      const canvas=Object.assign(document.createElement('canvas'),{width:320,height:180});
+      const paint=canvas.getContext('2d');
+      const recorder=new MediaRecorder(canvas.captureStream(20),{mimeType:'video/webm'});
+      const parts=[];
+      recorder.ondataavailable=e=>parts.push(e.data);
+      const stopped=new Promise(done=>{recorder.onstop=done;});
+      recorder.start();
+      for(let i=0;i<10;i++){paint.fillStyle=i%2?'red':'blue';paint.fillRect(0,0,320,180);await new Promise(done=>setTimeout(done,50));}
+      recorder.stop();
+      await stopped;
+      // The next video says that it is ready only when the test lets it.
+      Object.defineProperty(HTMLVideoElement.prototype,'onloadeddata',{configurable:true,set(tell){
+        this.addEventListener('loadeddata',()=>{window.letFramesIn=tell;},{once:true});
+      }});
+      return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
+    }));
+    await page.getByLabel('Video file').setInputFiles({name:'Colours.webm',mimeType:'video/webm',buffer:clip});
+    await page.waitForFunction(()=>window.letFramesIn);
+    const picture=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
+    await page.getByLabel('Thumbnail picture').setInputFiles({name:'mine.png',mimeType:'image/png',buffer:picture});
+    const mine=page.getByRole('radio',{name:'Your picture'});
+    await mine.waitFor();
+    await page.evaluate(()=>window.letFramesIn());
+    await page.getByRole('radio',{name:'Frame 1'}).waitFor();
+    assert.equal(await mine.getAttribute('aria-checked'),'true');
+    // Play pressed before the links are here: the ten seconds start with the video, and the view carries its ticket.
+    Object.assign(answers,{'GET /api/videos/one':{json:{video:{id:'one',title:'Tides',description:'',status:'ready',visibility:'public',view_count:0,duration_s:60,uploader_id:'maker',uploader_name:'Ocean Lab',created_at:'2026-12-01T00:00:00+00:00'}}}});
+    let letLinksIn;
+    const held=new Promise(done=>{letLinksIn=done;});
+    const slow=async route=>{await held;await route.fulfill({json:{url:'https://atlas.test/clip.webm',urls:{720:'https://atlas.test/clip.webm'},seconds:7200,ticket:'the-ticket'}});};
+    const file=route=>route.fulfill({contentType:'video/webm',body:clip});
+    await page.route('**/api/videos/one/play',slow);
+    await page.route('**/clip.webm',file);
+    await page.clock.install();
+    await visit('watch/one');
+    await page.locator('.player video').waitFor({state:'attached'});
+    // The simulated video says that it plays and never ends.
+    await page.evaluate(()=>{HTMLMediaElement.prototype.play=async function(){this.dispatchEvent(new Event('play'));};});
+    await page.locator('.player-surface').click();
+    const seen=()=>writes.filter(([url])=>url==='/api/videos/one/view');
+    await page.clock.runFor(12000);
+    assert.equal(seen().length,0);
+    letLinksIn();
+    await page.waitForFunction(()=>document.querySelector('.player video').currentSrc);
+    await page.clock.runFor(8000);
+    assert.equal(seen().length,0);
+    const sent=page.waitForResponse('**/api/videos/one/view');
+    await page.clock.runFor(4000);
+    await sent;
+    assert.deepEqual(seen().map(([,body])=>JSON.parse(body)),[{ticket:'the-ticket'}]);
+    await page.unroute('**/api/videos/one/play',slow);
+    await page.unroute('**/clip.webm',file);
     // An answer that a page cannot show stops that page and not the whole site.
     answers['GET /api/v1/topics/broken']={json:{}};
     await visit('topic/broken');
@@ -300,7 +355,7 @@ async function check() {
     await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
     page.off('domcontentloaded',started);
     assert.deepEqual(errors,[]);
-    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind, Developer Portal, appeals, numbers of Creator Studio, refused uploads, a page that stops and a file that a release replaced');
+    console.log('PASS desktop and mobile sign-in, guest navigation, retired pages, welcome, dashboard access, bans, menu groups, agent network, activity, phone menu, account kind, Developer Portal, appeals, numbers of Creator Studio, refused uploads, the chosen thumbnail, a view after an early play, a page that stops and a file that a release replaced');
   } finally {await browser.close();}
 }
 check().catch(err=>{console.error(err);process.exitCode=1;});

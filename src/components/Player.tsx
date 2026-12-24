@@ -118,14 +118,15 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
     void fetch(`/api/videos/${video.id}/view`, { method: 'POST', ...(links?.ticket ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: links.ticket }) } : {}) }).catch(() => {});
   }
   useEffect(() => {
-    if (!playing) return;
+    // Play can be pressed before the links are here. The seconds start with the video, and the view then has its ticket.
+    if (!playing || !src) return;
     const timer = window.setInterval(() => {
       watchedFor.current++; unsent.current++;
       if (watchedFor.current >= 10) countView();
       if (unsent.current >= 15) reportRef.current();
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [playing]);
+  }, [playing, src]);
   useEffect(() => {
     const leave = () => { if (unsent.current) reportRef.current(); };
     window.addEventListener('pagehide', leave);
@@ -295,7 +296,12 @@ export function Player({ video, start = 0, resumed = false, autoplay = false, ne
     if (retries.current >= 2) { setFailed('This video cannot play right now.'); return; }
     retries.current++;
     hold();
-    try { setLinks({ ...await playLinks(video.id, true) }); setFailed(''); }
+    try {
+      setLinks({ ...await playLinks(video.id, true) });
+      setFailed('');
+      // The new ticket is too young for the seconds already watched.
+      watchedFor.current = 0;
+    }
     catch { setFailed('This video did not load.'); }
   }
 
