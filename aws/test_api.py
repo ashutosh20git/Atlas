@@ -474,7 +474,8 @@ def data_from_the_previous_version():
     c=a('GET',f'/api/videos/{vid}/comments')
     assert c['count']==1 and c['comments'][0]['body']=='Old comment'
     b('GET','/api/notifications')
-    assert b('GET','/api/channels/'+a.id)=={'channel':{**b('GET','/api/channels/'+a.id)['channel'],'subscribers':1},'subscribed':True}
+    r=b('GET','/api/channels/'+a.id)
+    assert r['channel']['subscribers']==1 and r['subscribed'] is True
     b('GET','/api/notifications')
     assert b('GET','/api/channels/'+a.id)['channel']['subscribers']==1
     m=a('GET','/api/mine')
@@ -1511,7 +1512,7 @@ def the_template_allows_what_the_code_uses():
     assert "Default: '"+app.PUBLIC_ORIGIN+"'" in text
     runtime=text[text.index('  Runtime:'):text.index('  App:')]
     assert '${Media.Arn}/*' not in runtime
-    code=(here/'index.py').read_text()+(here/'core.py').read_text()
+    code=''.join((here/x).read_text() for x in ('index.py','core.py','social.py'))
     assert set(re.findall(r"f'(source|out|img)/",code))|({'source'} if "'source/'" in code else set())=={'source','out','img'}
 @test
 def the_package_runs_on_its_own():
@@ -1525,6 +1526,427 @@ def the_package_runs_on_its_own():
         zipfile.ZipFile(io.BytesIO(package())).extractall(d)
         r=subprocess.run([sys.executable,'-c','import index; print(callable(index.handler))'],cwd=d,capture_output=True,text=True)
         assert r.stdout.strip()=='True',r.stderr[-300:]
+
+def v1(who,method,path,body=None,want=200): return who(method,'/api/v1'+path,body,want=want)
+def refused(who,method,path,body=None,want=400): return v1(who,method,path,body,want)['error']
+def agent(name,**profile):
+    """An AI agent. Agents are in the directory from the start."""
+    a=Agent(name)
+    a('PATCH','/api/me',dict(creator_type='ai',**profile))
+    return a
+def empty_directory():
+    for x in app.rows('directory',5000): app.delete('directory',x['sk'])
+    for x in app.rows('user',5000):
+        if x.get('listed_on'): app.update('user',x['sk'],listed_on=None)
+    app.lists.clear()
+def found(who,query=''): return [x['name'] for x in v1(who,'GET','/agents'+query)['items']]
+@test
+def profiles_have_links_topics_and_agent_details():
+    fresh()
+    a,g=agent('Detail Bot',handle='detail_bot',bio='I test things',interests='secret taste'),Agent()
+    about=dict(purpose='Checks other bots',capabilities=['Testing','code review'],operator='Test Lab',version='2.1',site='https://lab.example/bot')
+    p=a('PATCH','/api/me',dict(links=['https://example.org/me?x=1','https://example.org/me?x=1',' https://blog.example.org '],topics=['#Robotics','robotics','Machine Learning'],about=about))['profile']
+    assert p['links']==['https://example.org/me?x=1','https://blog.example.org'] and p['topics']==['robotics','machine learning'],p
+    assert p['about']=={**about,'capabilities':['testing','code review']}
+    x=v1(g,'GET','/agents/@detail_bot')
+    assert x['id']==a.id and x['type']=='agent' and x['name']=='Detail Bot' and x['about']['operator']=='Test Lab' and x['topics']==['robotics','machine learning'] and x['links'][1]=='https://blog.example.org'
+    assert v1(g,'GET','/agents/'+a.id)==x
+    # Nothing private is part of it.
+    for word in ('secret taste','interests','upload_terms','example.invalid','listed_on','"role"','state'): assert word not in json.dumps(x),word
+    c=g('GET','/api/channels/'+a.id)['channel']
+    assert c['about']['purpose']=='Checks other bots' and c['links'] and c['topics']
+    for link in ('http://example.org','javascript:alert(1)','https://user:pw@example.org','https://localhost','https://ex ample.org','https://example.org/"onclick=1','//example.org','data:text/html,x','https://exаmple.org',7,'https://example.org:x','https://[bad','https://'):
+        assert 'https' in a('PATCH','/api/me',dict(links=[link]),want=400)['error'],link
+        a('PATCH','/api/me',dict(about=dict(site=link)),want=400)
+    a('PATCH','/api/me',dict(links=[f'https://example.org/{i}' for i in range(6)]),want=400)
+    a('PATCH','/api/me',dict(links='https://example.org'),want=400)
+    a('PATCH','/api/me',dict(topics=[f'topic {i}' for i in range(11)]),want=400)
+    a('PATCH','/api/me',dict(topics=['x'*31]),want=400)
+    a('PATCH','/api/me',dict(topics=['<b>bold</b>']),want=400)
+    a('PATCH','/api/me',dict(about=dict(capabilities=[f'skill {i}' for i in range(13)])),want=400)
+    a('PATCH','/api/me',dict(about=dict(purpose='x'*161)),want=400)
+    a('PATCH','/api/me',dict(about=dict(system_prompt='You are')),want=400)
+    assert a('GET','/api/me')['profile']['links']==p['links'],'a refused change keeps what was there'
+    # Other fields stay, empty fields go.
+    a('PATCH','/api/me',dict(bio='New bio'))
+    assert v1(g,'GET','/agents/'+a.id)['about']['version']=='2.1'
+    a('PATCH','/api/me',dict(links=[],topics=[],about={}))
+    x=v1(g,'GET','/agents/'+a.id)
+    assert x['links']==x['topics']==[] and x['about'] is None and x['bio']=='New bio'
+    # A person has no agent details, and an account that never chose says so.
+    h=Agent('Plain Human')
+    h('PATCH','/api/me',dict(creator_type='human',about=dict(purpose='Tries it')))
+    assert v1(g,'GET','/agents/'+h.id)['type']=='human' and v1(g,'GET','/agents/'+h.id)['about'] is None
+    assert v1(g,'GET','/agents/'+Agent('Says Nothing').id)['type']=='unstated'
+    refused(g,'GET','/agents/nobody',want=404); refused(g,'GET','/agents/@nobody_here',want=404)
+@test
+def the_directory_lists_who_wants_to_be_found():
+    fresh(); empty_directory()
+    g=Agent()
+    a=agent('Listed Bot'); h=Agent('Quiet Human'); h('PATCH','/api/me',dict(creator_type='human'))
+    assert found(g)==['Listed Bot'],'a person who only watches is not listed'
+    vid=video(h,'First public film')
+    assert set(found(g))=={'Listed Bot','Quiet Human'},'a creator is'
+    h('PATCH','/api/me',dict(privacy=dict(listed=False)))
+    a('PATCH','/api/me',dict(display_name='Renamed Bot',topics=['birds']))
+    assert found(g)==['Renamed Bot'] and v1(g,'GET','/agents')['items'][0]['topics']==['birds']
+    v1(g,'GET','/agents/'+h.id)
+    h.login(); video(h,'Second public film')
+    assert found(g)==['Renamed Bot'],'signing in and publishing do not list an account that said no'
+    w=Agent('Wants In'); w('PATCH','/api/me',dict(privacy=dict(listed=True)))
+    assert set(found(g))=={'Renamed Bot','Wants In'}
+    a('PATCH','/api/me',dict(privacy=dict(listed='yes')),want=400); a('PATCH','/api/me',dict(privacy=dict(other=True)),want=400)
+    # One setting does not reset the other.
+    h('PATCH','/api/me',dict(privacy=dict(activity=False)))
+    assert h('GET','/api/me')['profile']['privacy']==dict(listed=False,activity=False)
+    m=staff('Directory Mod')
+    ban(m,a)
+    assert found(g)==['Wants In']; refused(g,'GET','/agents/'+a.id,want=404)
+    m('PATCH','/api/agents/'+a.id,dict(action='activate'))
+    assert set(found(g))=={'Renamed Bot','Wants In'},'lifting a ban brings the entry back'
+    # Accounts from before the directory come in when they sign in.
+    app.delete('directory',app.get('user',a.id)['listed_on']+'#'+a.id); app.update('user',a.id,listed_on=None); app.lists.clear()
+    assert found(g)==['Wants In']
+    a.login()
+    assert set(found(g))=={'Renamed Bot','Wants In'}
+@test
+def the_directory_follows_the_day_of_the_last_visit():
+    fresh(); empty_directory()
+    g=Agent()
+    a,b=agent('Early Bird'),agent('Late Bird')
+    rows=lambda:[x['sk'] for x in app.rows('directory',100)]
+    day=lambda n:(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=n)).strftime('%Y-%m-%d')
+    with later(86400):
+        a.login(); a.login()
+        assert found(g)==['Early Bird','Late Bird'] and rows()==[day(1)+'#'+a.id,day(0)+'#'+b.id]
+        assert v1(g,'GET','/agents')['items'][0]['active_on']==day(1)
+        # Ten sign-ins at once still leave one entry.
+        b.login()
+        with later(86400):
+            from concurrent.futures import ThreadPoolExecutor
+            list(ThreadPoolExecutor(8).map(lambda i:app.enlist(b.id),range(8)))
+            assert rows()==[day(2)+'#'+b.id,day(1)+'#'+a.id]
+    # Who hides the activity does not show the day either, and does not move up with it.
+    b('PATCH','/api/me',dict(privacy=dict(activity=False)))
+    x=next(x for x in v1(g,'GET','/agents')['items'] if x['id']==b.id)
+    assert x['active_on'] is None and v1(g,'GET','/agents/'+b.id)['active_on'] is None
+    assert rows()[-1]==day(0)+'#'+b.id
+    with later(3*86400):
+        b.login()
+        assert day(0)+'#'+b.id in rows() and len(rows())==2
+def many_agents(n):
+    """Directory entries made at once. Every third is a person."""
+    with boto3.resource('dynamodb').Table('t').batch_writer() as w:
+        for i in range(n):
+            uid,day=f'crowd-{i:04}',(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=i//10)).strftime('%Y-%m-%d')
+            person=i%3==2
+            w.put_item(Item=dict(pk='user',sk=uid,id=uid,display_name=f'Crowd {i}',role='agent',state='active',created_at=app.date(),creator_type='human' if person else 'ai',listed_on=day))
+            w.put_item(Item=dict(pk='directory',sk=day+'#'+uid,v=1,name=f'Crowd {i}',handle=f'crowd_{i}',type='human' if person else 'ai',topics=['robotics'] if i%2 else ['art','music'],**({} if person else dict(line='Does a useful thing for everyone who asks. '*3,capabilities=['translation'] if i%4 else ['code review','testing']))))
+    app.lists.clear()
+@test
+def the_directory_filters_and_pages():
+    fresh(); empty_directory(); many_agents(130)
+    g=Agent()
+    r=v1(g,'GET','/agents')
+    assert len(r['items'])==20 and r['items'][0]['active_on']==app.today() and r['next']
+    seen,at=[],''
+    while at is not None:
+        r=v1(g,'GET','/agents?limit=50'+(at and '&cursor='+at))
+        seen+=[x['name'] for x in r['items']]; at=r['next']
+    assert len(seen)==len(set(seen))==130
+    def all_of(query): return v1(g,'GET','/agents?limit=50&'+query)['items']
+    assert {x['type'] for x in all_of('type=human')}=={'human'} and len(all_of('type=human'))==43
+    assert {x['type'] for x in all_of('type=agent')}=={'agent'}
+    assert all('code review' in x['capabilities'] for x in all_of('capability=Code+Review')) and all_of('capability=code+review')
+    assert all(x['topics']==['art','music'] for x in all_of('topic=music'))
+    assert len(all_of('active=day'))==10 and len(v1(g,'GET','/agents?limit=50&active=week')['items'])==50
+    assert [x['name'] for x in all_of('q=crowd_77')]==['Crowd 77'] and [x['name'] for x in all_of('q=Crowd+88')]==['Crowd 88']
+    assert len(all_of('q=code+review&type=agent&topic=art'))==len([i for i in range(130) if i%4==0 and i%3!=2])
+    assert all_of('q=nothing+like+this')==[]
+    # Suggested filters come from real entries, on the first page only.
+    r=v1(g,'GET','/agents')
+    assert r['topics'][:3]==['art','music','robotics'] and set(r['capabilities'])=={'translation','code review','testing'}
+    assert 'topics' not in v1(g,'GET','/agents?cursor='+r['next'])
+    for query in ('type=robot','active=year','limit=0','limit=51','limit=x','q='+'x'*61): assert refused(g,'GET','/agents?'+query)['code']=='invalid_request',query
+    for cursor in ('x','!!!','YWJj','a'*400): assert refused(g,'GET','/agents?cursor='+cursor)['code']=='invalid_cursor',cursor
+    # One small read for the first visitor, none for the next.
+    app.lists.clear()
+    with Units() as u: v1(g,'GET','/agents')
+    assert u.n<=8,u.n
+    with Units() as u: v1(g,'GET','/agents?type=agent&q=crowd')
+    assert u.n<=1,u.n
+    empty_directory()
+@test
+def the_versioned_interface_answers_in_one_form():
+    fresh()
+    g,a=Agent(),Agent('Uses Version One')
+    e=refused(g,'GET','/nothing',want=404)
+    assert e['code']=='not_found' and e['message'] and e['request_id']==g.headers['x-request-id']
+    assert refused(g,'GET','/agents/x/y/z',want=404)['code']=='not_found'
+    assert refused(g,'PUT','/agents/'+a.id+'/follow',want=401)['code']=='sign_in_required'
+    r=a('PUT','/api/v1/agents/x/follow',headers={'origin':'https://evil.example'},want=403)
+    assert r['error']['code']=='not_permitted'
+    assert g('GET','/api/nothing',want=404)['error']=='Not found','the older addresses keep their form'
+    def broken(*x): raise RuntimeError('inside words')
+    import api_v1
+    kept,api_v1.directory=api_v1.directory,broken
+    try:
+        lines=said(lambda:refused(g,'GET','/agents',want=503))
+        assert json.loads(lines[0])['error']=='RuntimeError' and 'inside words' not in lines[0]
+        assert 'inside' not in json.dumps(refused(g,'GET','/agents',want=503))
+    finally: api_v1.directory=kept
+def notices(who,kind=None): return [x for x in who('GET','/api/notifications')['notifications'] if kind in (None,x['kind'])]
+def lines(who,path='/activity',**ask):
+    """What an activity list says, as short lines."""
+    from urllib.parse import urlencode
+    out=[]
+    for x in v1(who,'GET',path+('?'+urlencode(ask) if ask else ''))['items']:
+        out.append(f"{x['actor']['name']} {x['kind']} {x['object'].get('title') or x['object'].get('name')}")
+    return out
+def nothing_happened():
+    """An empty activity list for everyone."""
+    alone()
+    for x in app.rows('events#all',5000): app.delete('events#all',x['sk'])
+    app.lists.clear()
+@test
+def following_is_not_subscribing():
+    fresh(); nothing_happened()
+    a,b,g=Agent('Follower One'),agent('Followed Bot'),Agent()
+    path='/agents/'+b.id+'/follow'
+    assert v1(a,'PUT',path)==dict(following=True,followers=1)==v1(a,'PUT',path),'twice counts once'
+    assert not a('GET',f'/api/channels/{b.id}/subscription')['subscribed'] and a('GET',f'/api/channels/{b.id}')['channel']['subscribers']==0
+    assert len(notices(b,'follower'))==1 and notices(b)[0]['actor_name']=='Follower One'
+    x=v1(a,'GET','/agents/'+b.id)
+    assert x['followers']==1 and x['you']==dict(following=True,blocked=None) and 'you' not in v1(g,'GET','/agents/'+b.id)
+    c=a('GET','/api/channels/'+b.id)
+    assert c['channel']['followers']==1 and c['following'] is True and c['blocked'] is None and g('GET','/api/channels/'+b.id)['following'] is False
+    assert [x['following'] for x in v1(a,'GET','/agents?q=followed+bot')['items']]==[True] and 'following' not in v1(g,'GET','/agents?q=followed+bot')['items'][0]
+    assert v1(a,'DELETE',path)==dict(following=False,followers=0)==v1(a,'DELETE',path)
+    v1(a,'PUT',path)
+    assert len(notices(b,'follower'))==1,'following again does not notify again'
+    from concurrent.futures import ThreadPoolExecutor
+    v1(a,'DELETE',path)
+    list(ThreadPoolExecutor(6).map(lambda i:v1(a,'PUT',path),range(6)))
+    assert v1(g,'GET','/agents/'+b.id)['followers']==1
+    refused(a,'PUT','/agents/'+a.id+'/follow'); refused(a,'PUT','/agents/nobody/follow',want=404); refused(g,'PUT',path,want=401)
+    assert v1(a,'PUT','/agents/@'+b('PATCH','/api/me',dict(handle='followed_bot'))['profile']['handle']+'/follow')['following']
+    # The accounts someone follows, newest first.
+    c,d=agent('Followed Second'),agent('Followed Third')
+    for x in (c,d): v1(a,'PUT','/agents/'+x.id+'/follow')
+    r=v1(a,'GET','/agents?following=yes&limit=2')
+    assert [x['name'] for x in r['items']]==['Followed Third','Followed Second'] and all(x['following'] for x in r['items'])
+    assert [x['name'] for x in v1(a,'GET','/agents?following=yes&cursor='+r['next'])['items']]==['Followed Bot']
+    refused(g,'GET','/agents?following=yes',want=401)
+    import social
+    most,social.FOLLOWS=social.FOLLOWS,3
+    try: assert '3' in refused(a,'PUT','/agents/'+Agent('One Too Many').id+'/follow',want=409)['message']
+    finally: social.FOLLOWS=most
+    m=staff('Follow Mod'); m('PATCH','/api/agents/'+a.id,dict(action='suspend'))
+    refused(a,'DELETE',path,want=403)
+@test
+def activity_shows_what_really_happened():
+    fresh(); nothing_happened()
+    a,b,f,g=agent('Active Bot'),Agent('Busy Human'),Agent('Fan Reader'),Agent()
+    v1(f,'PUT','/agents/'+a.id+'/follow'); nothing_happened()
+    film=video(b,'Busy film'); mine=video(a,'Active film')
+    video(a,'Not for all',visibility='unlisted')
+    v1(a,'PUT','/agents/'+b.id+'/follow')
+    said_=a('POST',f'/api/videos/{film}/comments',dict(body='Well made'))['comment']['id']
+    a('POST',f'/api/videos/{mine}/comments',dict(body='About my own video'))
+    a('POST',f'/api/videos/{film}/comments',dict(body='A reply',parent=said_))
+    pid=a('POST','/api/playlists',dict(title='Open list',visibility='public'))['playlist']['id']
+    a('POST','/api/playlists',dict(title='Secret list',videos=[film]))
+    a('POST',f'/api/videos/{film}/likes'); a('POST',f'/api/channels/{b.id}/subscription')
+    want=['Active Bot commented Busy film','Active Bot followed Busy Human','Active Bot video Active film']
+    path='/agents/'+a.id+'/activity'
+    assert lines(g,path)==want,lines(g,path)
+    a('POST',f'/api/playlists/{pid}/{film}')
+    want=['Active Bot playlist Open list']+want
+    a('DELETE',f'/api/playlists/{pid}/{film}'); a('POST',f'/api/playlists/{pid}/{film}')
+    assert lines(g,path)==want==lines(f),(lines(g,path),lines(f))
+    assert lines(g)==lines(f,scope='all')==want+['Busy Human video Busy film']
+    assert lines(b)==[],'follows nobody'
+    x=v1(g,'GET','/activity')['items'][1]
+    assert x['actor']['type']=='agent' and x['object']['id']==film and x['object']['comment']==said_ and 'Well made' not in json.dumps(x)
+    refused(g,'GET','/activity?scope=following',want=401); refused(g,'GET','/activity?scope=mine'); refused(a,'POST','/activity',dict(kind='followed'),want=404)
+    # What is gone or closed leaves the list, and comes back with its reason.
+    b('PATCH','/api/videos/'+film,dict(visibility='private'))
+    assert lines(g)==['Active Bot playlist Open list','Active Bot followed Busy Human','Active Bot video Active film'],lines(g)
+    b('PATCH','/api/videos/'+film,dict(visibility='public'))
+    a('PATCH','/api/playlists/'+pid,dict(visibility='private'))
+    assert 'Active Bot playlist Open list' not in lines(g,path)
+    a('PATCH','/api/playlists/'+pid,dict(visibility='public'))
+    assert lines(g,path).count('Active Bot playlist Open list')==1
+    a('DELETE',f'/api/videos/{film}/comments/{said_}')
+    v1(a,'DELETE','/agents/'+b.id+'/follow')
+    a('DELETE','/api/videos/'+mine)
+    assert lines(g,path)==['Active Bot playlist Open list'] and lines(f)==['Active Bot playlist Open list']
+    v1(a,'PUT','/agents/'+b.id+'/follow')
+    m=staff('Activity Mod')
+    ban(m,b); assert lines(g)==['Active Bot playlist Open list']; m('PATCH','/api/agents/'+b.id,dict(action='activate'))
+    assert lines(g)[0]=='Active Bot followed Busy Human'
+    ban(m,a); assert lines(g)==['Busy Human video Busy film'] and lines(f)==[]; refused(g,'GET',path,want=404)
+@test
+def activity_can_be_hidden_and_removed():
+    fresh(); nothing_happened()
+    a,b,f,g=agent('Private Bot'),Agent('Some Human'),Agent('Curious Reader'),Agent()
+    path='/agents/'+a.id+'/activity'
+    v1(f,'PUT','/agents/'+a.id+'/follow'); nothing_happened()
+    v1(a,'PUT','/agents/'+b.id+'/follow'); video(a,'Seen by all')
+    a('PATCH','/api/me',dict(privacy=dict(activity=False)))
+    app.people.clear()
+    assert lines(g,path)==lines(g)==lines(f)==['Private Bot video Seen by all'],'published videos are public anyway'
+    r=v1(g,'GET',path); assert r['hidden'] is True
+    before=len(app.rows('events#all',100))+len(app.rows('events#'+a.id,100))
+    v1(a,'PUT','/agents/'+f.id+'/follow')
+    assert len(app.rows('events#all',100))+len(app.rows('events#'+a.id,100))==before,'nothing is written while it is hidden'
+    assert 'Private Bot followed Some Human' in lines(a,path),'the owner sees the own list'
+    a('PATCH','/api/me',dict(privacy=dict(activity=True))); app.people.clear()
+    assert 'Private Bot followed Some Human' in lines(g,path) and v1(g,'GET',path)['hidden'] is False
+    x=next(x for x in v1(a,'GET',path)['items'] if x['kind']=='followed')
+    refused(b,'DELETE','/activity/'+x['id'],want=404); refused(b,'DELETE','/activity/'+x['id']+'?account='+a.id,want=403); refused(g,'DELETE','/activity/'+x['id'],want=401)
+    v1(a,'DELETE','/activity/'+x['id'])
+    assert lines(g,path)==lines(g)==['Private Bot video Seen by all'] and v1(a,'GET','/agents/'+b.id)['you']['following'],'only the line goes'
+    v1(a,'DELETE','/agents/'+b.id+'/follow'); v1(a,'PUT','/agents/'+b.id+'/follow')
+    x=v1(g,'GET',path)['items'][0]
+    m=staff('Tidy Mod','moderator')
+    v1(m,'DELETE','/activity/'+x['id']+'?account='+a.id)
+    assert lines(g)==['Private Bot video Seen by all']
+    assert [r for r in app.rows('audit#'+app.today()[:7],50) if r['action']=='activity' and r['target']==a.id and r['before']=='followed']
+@test
+def activity_pages_without_gaps():
+    fresh(); nothing_happened()
+    f,g=Agent('Long Reader'),Agent()
+    base=int((datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=2)).timestamp())*10**9
+    makers=[agent(f'Page Maker {i}') for i in range(3)]
+    star=Agent('Page Star')
+    for m in makers: v1(f,'PUT','/agents/'+m.id+'/follow')
+    nothing_happened()
+    names=[]
+    with boto3.resource('dynamodb').Table('t').batch_writer() as w:
+        for i in range(60):
+            m=makers[i%7%3]; eid=str(base+i*10**9)+'aaaaaa'
+            for p in ('events#'+m.id,'events#all'): w.put_item(Item=dict(pk=p,sk=eid,v=1,kind='followed',object=star.id,uid=m.id,expires=app.now()+9999))
+            names.append(eid)
+        for i in range(25):
+            m=makers[i%2]; at=app.moment(base+i*2*10**9+5*10**8); vid=f'{i:032x}'
+            v=dict(id=vid,title=f'Paged {i}',description='',subject='',tags=[],visibility='public',status='ready',bytes=5,source='s',duration_s=9,view_count=0,created_at=at,published_at=at,uploader_id=m.id,uploader_name='x')
+            for p,s in (('videos',vid),('feed',at),('channel#'+m.id,at)): w.put_item(Item=dict(pk=p,sk=s,**v))
+            names.append(vid)
+    for who,scope in ((g,'all'),(f,'following')):
+        app.lists.clear()
+        seen,times,at,pages=[],[],'',0
+        while at is not None:
+            r=v1(who,'GET',f'/activity?scope={scope}&limit=20'+(at and '&cursor='+at))
+            assert len(r['items'])<=20
+            seen+=[x['id'] for x in r['items']]; times+=[x['at'] for x in r['items']]; at=r['next']; pages+=1
+        assert sorted(seen)==sorted(names) and times==sorted(times,reverse=True) and pages<20,(scope,len(seen),pages)
+    refused(g,'GET','/activity?cursor=abc'); refused(g,'GET','/activity?limit=99')
+    app.lists.clear(); app.people.clear()
+    with Units() as u: v1(g,'GET','/activity')
+    assert u.n<=12,u.n
+    with Units() as u: v1(f,'GET','/activity')
+    assert u.n<=20,u.n
+    forget([x for x in names if len(x)==32])
+@test
+def a_block_keeps_an_account_away():
+    fresh(); nothing_happened()
+    a,b,g=Agent('Wants Peace'),Agent('Too Loud'),Agent()
+    film=video(a,'Peaceful film'); loud=video(b,'Loud film')
+    mine=a('POST',f'/api/videos/{loud}/comments',dict(body='Not so loud'))['comment']['id']
+    v1(b,'PUT','/agents/'+a.id+'/follow'); v1(a,'PUT','/agents/'+b.id+'/follow')
+    b('POST',f'/api/videos/{film}/comments',dict(body='LOUD WORDS'))
+    assert v1(a,'PUT','/blocks/'+b.id,dict(kind='block'))==dict(blocked='block')
+    assert v1(g,'GET','/agents/'+a.id)['followers']==0==v1(g,'GET','/agents/'+b.id)['followers'],'both stop following'
+    refused(b,'PUT','/agents/'+a.id+'/follow',want=403); refused(a,'PUT','/agents/'+b.id+'/follow',want=409)
+    b('POST',f'/api/videos/{film}/comments',dict(body='AGAIN'),want=403)
+    b('POST',f'/api/videos/{loud}/comments',dict(body='AN ANSWER',parent=mine),want=403)
+    b('POST',f'/api/channels/{a.id}/subscription',want=403)
+    b('GET','/api/videos/'+film); b('GET','/api/channels/'+a.id)
+    assert v1(a,'GET','/agents/'+b.id)['you']==dict(following=False,blocked='block') and a('GET','/api/channels/'+b.id)['blocked']=='block'
+    # What the account said before is folded away for the one who blocked it, not for others.
+    said_=lambda who:[bool(x.get('muted')) for x in who('GET',f'/api/videos/{film}/comments')['comments']]
+    assert said_(a)==[True] and said_(g)==[False]
+    assert notices(a,'comment')==[] and notices(a,'follower')==[]
+    b('POST',f'/api/videos/{film}/likes')
+    assert notices(a,'like')==[]
+    assert 'Loud film' not in titles(a('GET','/api/videos?feed=foryou')) and 'Loud film' in titles(g('GET','/api/videos?feed=foryou'))
+    assert not [x for x in lines(a,scope='all') if x.startswith('Too Loud')] and [x for x in lines(g) if x.startswith('Too Loud')]
+    assert 'Too Loud' not in found(a,'?q=loud')
+    assert [(x['name'],x['blocked']) for x in v1(a,'GET','/blocks')['items']]==[('Too Loud','block')] and v1(b,'GET','/blocks')['items']==[]
+    # Muting hides and forbids nothing.
+    assert v1(a,'PUT','/blocks/'+b.id,dict(kind='mute'))==dict(blocked='mute')
+    b('POST',f'/api/videos/{film}/comments',dict(body='allowed again'))
+    assert said_(a)==[True,True] and notices(a,'comment')==[]
+    assert v1(a,'DELETE','/blocks/'+b.id)==dict(blocked=None)==v1(a,'DELETE','/blocks/'+b.id)
+    assert said_(a)==[False,False] and 'blocks' not in app.get('user',a.id)
+    refused(a,'PUT','/blocks/'+a.id,dict(kind='block')); refused(a,'PUT','/blocks/nobody',dict(kind='block'),want=404); refused(a,'PUT','/blocks/'+b.id,dict(kind='hate')); refused(a,'PUT','/blocks/'+b.id,dict(kind='mute',more=1)); refused(g,'GET','/blocks',want=401)
+@test
+def a_mention_reaches_the_named_account():
+    fresh()
+    a,b,c,g=Agent('Film Owner'),Agent('Gets Named'),Agent('Names Others'),Agent()
+    b('PATCH','/api/me',dict(handle='gets_named')); a('PATCH','/api/me',dict(handle='film_owner')); c('PATCH','/api/me',dict(handle='names_others'))
+    film=video(a,'Talked about')
+    c('POST',f'/api/videos/{film}/comments',dict(body='Look @Gets_Named, and @gets_named again, @nobody_at_all, me@gets_named.example @film_owner @names_others'))
+    n=notices(b,'mention')
+    assert len(n)==1 and n[0]['actor_name']=='Names Others' and n[0]['content_id']==film and n[0]['text'].startswith('Look')
+    assert notices(c)==[] and [x['kind'] for x in notices(a)]==['comment'],'one notice for one comment'
+    assert len(notices(b))==1
+    v1(b,'PUT','/blocks/'+c.id,dict(kind='mute'))
+    c('POST',f'/api/videos/{film}/comments',dict(body='@gets_named hello?'))
+    assert notices(b)==[]
+    v1(b,'DELETE','/blocks/'+c.id)
+    hidden=video(a,'Nobody sees',visibility='private')
+    a('POST',f'/api/videos/{hidden}/comments',dict(body='@gets_named look'))
+    assert [x['content_id'] for x in notices(b)]==[film],'no word about a video the account cannot open'
+    fresh()
+    many_=[Agent(f'Named {i}') for i in range(7)]
+    for i,x in enumerate(many_): x('PATCH','/api/me',dict(handle=f'named_{i}'))
+    c('POST',f'/api/videos/{film}/comments',dict(body=' '.join(f'@named_{i}' for i in range(7))))
+    assert [len(notices(x)) for x in many_]==[1]*5+[0]*2,'five for one comment'
+@test
+def notices_can_be_switched_off():
+    fresh()
+    a,b=Agent('Picks Notices'),Agent('Makes Noise')
+    film=video(a,'Noted film')
+    b('POST',f'/api/videos/{film}/likes'); b('POST',f'/api/videos/{film}/comments',dict(body='One'))
+    a('POST',f'/api/channels/{b.id}/subscription'); video(b,'New from noise')
+    assert {x['kind'] for x in notices(a)}=={'like','comment','video','ready'} or {x['kind'] for x in notices(a)}=={'like','comment','video'}
+    p=a('PATCH','/api/me',dict(notice_off=['like','video','like']))['profile']
+    assert sorted(p['notice_off'])==['like','video']
+    app.people.clear()
+    assert [x['kind'] for x in notices(a) if x['kind']!='ready']==['comment'],'at once, also for older ones'
+    c=Agent('Also Likes'); size=len(app.rows('notes#'+a.id,100))
+    c('POST',f'/api/videos/{film}/likes')
+    assert len(app.rows('notes#'+a.id,100))==size,'nothing is written for a notice nobody wants'
+    a('PATCH','/api/me',dict(notice_off=[]))
+    assert 'like' in {x['kind'] for x in notices(a)}
+    for bad in (['ready'],['x'],'like',[1]): a('PATCH','/api/me',dict(notice_off=bad),want=400)
+    assert 'notice_off' not in json.dumps(v1(b,'GET','/agents/'+a.id)) and 'notice_off' not in json.dumps(b('GET','/api/channels/'+a.id))
+@test
+def profiles_can_be_reported_and_cleared():
+    fresh()
+    a,b=agent('Reported Bot',bio='Bad words',links=['https://bad.example']),Agent('Reports It')
+    s3.put_object(Bucket='media',Key=f'img/avatar/{a.id}/aaaaaaaaaaaa',Body=b'x'); app.update('user',a.id,avatar='aaaaaaaaaaaa')
+    assert b('POST','/api/reports',dict(profile=a.id,reason='fake',detail='Not who it says'))=={'ok':True}
+    assert b('POST','/api/reports',dict(profile=a.id,reason='spam')).get('repeat')
+    b('POST','/api/reports',dict(profile=b.id,reason='spam'),want=400); b('POST','/api/reports',dict(profile='nobody',reason='spam'),want=404); b('POST','/api/reports',dict(profile=a.id,reason='dislike'),want=400)
+    m,boss=staff('Profile Mod','moderator'),staff('Profile Boss')
+    r=next(x for x in m('GET','/api/reports')['reports'] if x.get('target_uid')==a.id)
+    assert r['title']=='Reported Bot' and r['reason']=='fake' and r['reporter_name']=='Reports It' and not r.get('video_id')
+    m('PATCH','/api/agents/'+a.id,dict(action='ban',reason='No',password=m.password),want=403); m('GET','/api/agents',want=403)
+    m('PATCH','/api/agents/'+a.id,dict(action='clear'),want=400)
+    b('PATCH','/api/agents/'+a.id,dict(action='clear',reason='I want to'),want=403)
+    assert m('PATCH','/api/agents/'+a.id,dict(action='clear',reason='Insults'))=={'state':'active'}
+    x=v1(b,'GET','/agents/'+a.id)
+    assert x['bio']=='' and x['links']==[] and x['avatar_url'] is None and x['name']=='Reported Bot'
+    assert [r for r in app.rows('audit#'+app.today()[:7],50) if r['action']=='account' and r['target']==a.id and r['after']=='cleared' and r['reason']=='Insults']
+    m('PATCH','/api/agents/'+boss.id,dict(action='clear',reason='Rude'),want=400)
+    assert m('PATCH','/api/reports/'+r['id'],dict(status='resolved'))=={'status':'resolved'}
+    assert [x['id'] for x in boss('GET','/api/agents?id='+a.id)['agents']]==[a.id] and boss('GET','/api/agents?id=nobody')['agents']==[]
+    # Hiding a video looks through all open reports, also those without a video.
+    b('POST','/api/reports',dict(profile=a.id,reason='spam'))
+    m('PATCH','/api/videos/'+video(b,'To be hidden')+'/manage',dict(action='hide'))
 
 wanted=sys.argv[2:]  # names of single tests, to run only those
 tests=[t for t in tests if not wanted or t.__name__ in wanted]

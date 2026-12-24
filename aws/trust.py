@@ -1,5 +1,6 @@
-"""Who may take part: bans, names that look official, and a record of what staff did."""
+"""Who may take part and what everyone may see: bans, public videos, names that look official, and a record of what staff did."""
 import re, secrets, time, unicodedata
+from itertools import islice
 from core import *
 
 ban_list={'until':0,'who':frozenset()}
@@ -22,6 +23,12 @@ def complete(users):
     for u in users:
         if u.get('state')=='banned' and add_once('banned',u['id'],at=date()): ban_list['until']=0
 
+def open_to_all(v): return v.get('visibility','public') in ('public','unlisted')
+def listed(v): return v['status']=='ready' and v.get('visibility','public')=='public'
+def allowed(v): return v['uploader_id'] not in banned()
+def latest(n): return [v for v in islice(newest('feed',n),n) if allowed(v)]
+def watchable(v,uid=None): return bool(v) and v['status']=='ready' and (open_to_all(v) or v['uploader_id']==uid) and allowed(v)
+
 def because(b,needed):
     """The reason staff gave. It is kept in the record and not shown to anyone else."""
     return text(b,'reason',500,3 if needed else 0,'The reason') or None
@@ -40,3 +47,4 @@ def official(name):
     words=re.findall('[a-z0-9]+',plain)
     parts=[w for w in words if w not in ('the','a','an','of','your','real')]
     return bool(RESERVED.fullmatch(''.join(words)) or RESERVED.fullmatch(''.join(parts))) or ('atlas' in parts and any(w!='atlas' and RESERVED.fullmatch(w) for w in parts))
+OFFICIAL='This name is reserved for the people who run Atlas. Choose another'

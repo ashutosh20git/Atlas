@@ -13,7 +13,7 @@ BASELINE = 'eebb5fc09994ef19085983fc2b27d18926cc5435'
 LAST = 'b401c9baba66916f9034f81c5e498c854eec6447'
 
 # Everything the Lambda function needs. A new module in aws/ is added here.
-MODULES = ['index.py', 'core.py', 'media.py', 'trust.py']
+MODULES = ['index.py', 'core.py', 'media.py', 'trust.py', 'social.py', 'api_v1.py']
 ASSETS = ['index.html', 'app.js', 'app.css', 'atlas.svg', 'atlas-preview.png']
 
 def package():

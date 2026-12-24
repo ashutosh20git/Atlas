@@ -64,6 +64,9 @@ def place(ip):
 def now(): return int(time.time())
 def today(): return time.strftime('%Y-%m-%d',time.gmtime(now()))
 def date(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def ago(days): return (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=days)).isoformat()
+def moment(ns): return datetime.datetime.fromtimestamp(ns//10**9,datetime.timezone.utc).replace(microsecond=ns//1000%10**6).isoformat()
+def nanos(at): return (datetime.datetime.fromisoformat(at)-datetime.datetime(1970,1,1,tzinfo=datetime.timezone.utc))//datetime.timedelta(microseconds=1)*1000
 def digest(x): return hashlib.sha256(x.encode()).hexdigest()
 def key(p,s='-'): return dict(pk=p,sk=s)
 def get(p,s='-',exact=True): return db.get_item(Key=key(p,s),ConsistentRead=exact).get('Item',{})
@@ -139,6 +142,14 @@ def plus(p,s,field,n=1,must=True,**extra):
     try: db.update_item(**args)
     except Conflict: return False
     return True
+def together(*ops):
+    """Several writes that all happen or none does. False when something changed in the meantime. Costs twice as much as single writes."""
+    try: db.meta.client.transact_write_items(TransactItems=[{kind:dict(TableName=db.name,**x)} for kind,x in ops])
+    except ClientError as err:
+        if err.response['Error']['Code']!='TransactionCanceledException': raise
+        return False
+    return True
+def amount(p): return db.query(KeyConditionExpression=Key('pk').eq(p),Select='COUNT')['Count']
 def tally(p):
     """Number of rows in a partition, kept in a counter after the first read."""
     saved=get('count',p)
@@ -152,7 +163,7 @@ def tally(p):
     add_once('count',p,n=n)
     return n
 def shift(p,n): plus('count',p,'n',n)
-def public(d): return {k:v for k,v in d.items() if k not in ('pk','sk','upload','source','email','fans_synced','mine_synced','rev','was_private','chunk','signed_out')}
+def public(d): return {k:v for k,v in d.items() if k not in ('pk','sk','upload','source','email','fans_synced','mine_synced','rev','was_private','chunk','signed_out','listed_on')}
 def log(error=None,**x):
     """One line that can be found by its request id. The words of an error are left out, because they can hold what someone typed."""
     if error:

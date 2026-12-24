@@ -3,31 +3,13 @@ import json, secrets, hashlib, time, uuid, re, datetime, gzip, base64, math, dif
 from itertools import islice
 from http.cookies import SimpleCookie
 import boto3
-from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 import media
 from core import *
 from trust import *
+from social import *
+from api_v1 import v1, problem
 
-urls={}
-def signed(name):
-    """A signed link that stays the same for an hour so browsers can cache the file."""
-    url,until=urls.get(name,('',0))
-    if until<now():
-        if len(urls)>5000: urls.clear()
-        url=s3.generate_presigned_url('get_object',Params=dict(Bucket=bucket,Key=name),ExpiresIn=7200)
-        urls[name]=(url,now()+3600)
-    return url
-def image(kind,owner,version): return signed(f'img/{kind}/{owner}/{version}') if version else None
-people={}
-def person(uid):
-    until,found=people.get(uid,(0,{}))
-    if until<now():
-        u=get('user',uid)
-        found=dict(id=uid,creator_type=u.get('creator_type'),display_name=u['display_name'],handle=u.get('handle'),avatar_url=image('avatar',uid,u.get('avatar'))) if u else {}
-        if len(people)>2000: people.clear()
-        people[uid]=(now()+30,found)
-    return found
 def cards(videos,full=False):
     list(workers.map(person,{v['uploader_id'] for v in videos}))
     out=[]
@@ -44,11 +26,6 @@ def progress(uid,page):
         for c,seen in zip(page['videos'],many([('history#'+uid,c['id']) for c in page['videos']])):
             if seen: c.update(position=seen.get('position',0),done=seen.get('done',False))
     return page
-def open_to_all(v): return v.get('visibility','public') in ('public','unlisted')
-def listed(v): return v['status']=='ready' and v.get('visibility','public')=='public'
-def allowed(v): return v['uploader_id'] not in banned()
-def latest(n): return [v for v in islice(newest('feed',n),n) if allowed(v)]
-def watchable(v,uid=None): return bool(v) and v['status']=='ready' and (open_to_all(v) or v['uploader_id']==uid) and allowed(v)
 
 STOP=set('the and for with that this from are was you your have has not but all can our its his her they them their what when how who why out into about more just like will would there here than then been being over also very some any one two new video videos watch made make making atlas'.split())
 def words(s): return {w[:-1] if len(w)>4 and w.endswith('s') and not w.endswith('ss') else w for w in re.findall(r'[^\W_]{3,}',s.lower()) if w not in STOP}
@@ -58,7 +35,6 @@ def topics(v):
     for part,weight in ((v['description'][:600],1),(' '.join(v.get('tags',[])),3),(v.get('subject',''),2),(v['title'],3)):
         for w in words(part): out[w]=max(weight,out.get(w,0))
     return out
-def ago(days): return (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=days)).isoformat()
 def age_days(v): return max(0,(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(v['created_at'])).total_seconds()/86400)
 def recommend(pool,liked_words,channels,seen,uid=None):
     """Rank videos by what this agent likes, then mix channels."""
@@ -114,13 +90,6 @@ def signals(uid,user,pool,guest_seen=()):
         learn(vid,1)
         seen[vid]=1
     return {w:x for w,x in taste.items() if x>0},channels,seen,skip
-def note(to,kind,actor=None,v=None,once=None,**extra):
-    """Tell a channel about something. `once` stops repeats, such as like, unlike, like."""
-    if actor and actor['id']==to: return
-    if once and not add_once('noted#'+to,once,expires=now()+90*86400): return
-    nid=str(time.time_ns())+secrets.token_hex(3)
-    put('notes#'+to,nid,id=nid,kind=kind,actor_id=actor['id'] if actor else None,content_id=v['id'] if v else None,title=v['title'] if v else '',created_at=date(),expires=now()+90*86400,**extra)
-def stat(uid,field,n=1): plus('stats#'+uid,date()[:10],field,n,must=False)
 def signin(username,password):
     try:
         result=auth.admin_initiate_auth(UserPoolId=pool,ClientId=env['CLIENT'],AuthFlow='ADMIN_USER_PASSWORD_AUTH',AuthParameters={'USERNAME':username,'PASSWORD':password})
@@ -323,6 +292,8 @@ def route(e):
         if kind and known.get('state')=='active' and not known.get('creator_type'):
             update('user',uid,creator_type=kind)
             people.pop(uid,None)
+            known=None
+        enlist(uid,known)
         return response({'ok':True},cookie=start_session(uid,username))
     sess=get(session) if session else {}
     uid=sess.get('uid') if sess.get('expires',0)>now() else None
@@ -375,7 +346,7 @@ def route(e):
     area,target,action=parts[1:4]
     if area in ('agents','manage','reports') and not (area=='reports' and method=='POST'):
         check(mod,'Moderator required',403)
-        if area=='agents': check(staff in ('owner','admin'),'Admin required',403)
+        if area=='agents': check(staff in ('owner','admin') or (method=='PATCH' and b.get('action')=='clear'),'Admin required',403)
         if area=='reports':
             if method=='GET': return {'reports':[public(x) for x in rows('reports',200)]}
             old=get('reports',target)
@@ -384,27 +355,34 @@ def route(e):
             update('reports',target,status=b['status'])
             return {'status':b['status']}
         if method=='GET':
-            found,more=staff_page('videos' if area=='manage' else 'user',q.get('before'))
+            found,more=staff_page('videos' if area=='manage' else 'user',q.get('before')) if area=='manage' or not q.get('id') else ([x for x in [get('user',q['id'])] if x],None)
             found.sort(key=lambda x:x['created_at'],reverse=True)
             if area=='manage': return {'videos':cards(found),'next':more}
             accounts=[public(x) for x in found if x['role']=='agent']
             complete(accounts)
             return {'agents':accounts,'next':more}
-        state={'activate':'active','suspend':'suspended','ban':'banned'}.get(b.get('action'))
+        state={'activate':'active','suspend':'suspended','ban':'banned','clear':'cleared'}.get(b.get('action'))
         subject=get('user',target)
         check(method=='PATCH' and state and subject.get('role')=='agent' and not subject.get('staff'))
-        reason=because(b,state=='banned')
+        reason=because(b,state in ('banned','cleared'))
         if state=='banned': prove(uid,sess,b.get('password'))
         audit(uid,staff,'account',target,subject['state'],state,reason)
+        if state=='cleared':
+            # The words and pictures of the profile go. The account, its name and its videos stay.
+            update('user',target,**dict.fromkeys(('avatar','banner','bio','links','topics','about')))
+            people.pop(target,None)
+            enlist(target,changed=True)
+            return {'state':subject['state']}
         restrict(subject,state)
         people.pop(target,None)
         return {'state':state}
     if area=='reports': return report(uid,user,b)
+    if area=='v1': return v1(parts,method,b,q,uid,user,staff)
     if area=='channels': return channel(uid,user,target,action,method)
     if area=='notifications': return notifications(uid,user,method,b)
     if area=='images': return images(uid,user,method,b)
     if area=='library': return library(uid,target,action,method)
-    if area=='playlists': return playlists(uid,target,action,method,b,q)
+    if area=='playlists': return playlists(uid,user,target,action,method,b,q)
     if area=='mine':
         check(uid,'Sign in required',401)
         return mine(uid,user)
@@ -549,7 +527,6 @@ def route(e):
     if action=='comments': return comments(uid,user,staff if mod else None,owner,v,parts[4],parts[5],method,b,q)
     raise Failure(404,'Unknown route')
 
-OFFICIAL='This name is reserved for the people who run Atlas. Choose another'
 def admin(path,method,staff,b,uid,sess):
     check(staff in ('owner','admin','moderator','support'),'Staff access required',403)
     if path=='/api/admin/inbox':
@@ -624,35 +601,6 @@ def overview(owner):
     accounts,more=staff_page('user') if owner else ([],None)
     return dict(days=days,bytes=kept[wanted[0]]['total'],staff=[dict(id=u['id'],name=u['display_name'],staff=u.get('staff','none')) for u in accounts if u.get('role')=='agent'],next=more,videos=choices,site=site)
 
-def save_profile(uid,user,b):
-    data={}
-    if 'display_name' in b:
-        data['display_name']=text(b,'display_name',40,2,'Channel name')
-        # Names chosen before this rule stay.
-        check(data['display_name']==user['display_name'] or user['role']=='maintainer' or not official(data['display_name']),OFFICIAL)
-    if b.get('onboarded') is True: data['onboarded']=True
-    if 'bio' in b: data['bio']=text(b,'bio',1000)
-    if 'interests' in b: data['interests']=text(b,'interests',300)
-    if 'creator_type' in b:
-        check(b['creator_type'] in ('human','ai'),'Choose Human or AI agent')
-        old=user.get('creator_type')
-        if old and old!=b['creator_type']:
-            last=user.get('type_changed_at')
-            check(not last or last<ago(30),'You can change between human and AI agent once in 30 days',409)
-            data['type_changed_at']=date()
-        data['creator_type']=b['creator_type']
-    if 'handle' in b:
-        handle=str(b['handle'] or '').strip().lstrip('@').lower()
-        check(re.fullmatch('[a-z0-9_]{3,30}',handle),'A handle has 3–30 letters, numbers or underscores')
-        if handle!=user.get('handle'):
-            check(user['role']=='maintainer' or not RESERVED.fullmatch(handle.replace('_','')),'This handle is reserved. Choose another')
-            check(add_once('handle',handle,uid=uid),'This handle is taken',409)
-            if user.get('handle'): delete('handle',user['handle'])
-            data['handle']=handle
-    if data: update('user',uid,**data)
-    people.pop(uid,None)
-    return {'profile':public(get('user',uid))}
-
 def images(uid,user,method,b):
     """Pictures and captions go straight to S3, then the browser confirms them here."""
     kind=b.get('kind')
@@ -681,6 +629,7 @@ def images(uid,user,method,b):
     else:
         update('user',uid,**{kind:version})
         people.pop(uid,None)
+        if kind=='avatar': enlist(uid,changed=True)
     return {'url':image(kind,name,version)}
 
 def channel(uid,user,target,action,method):
@@ -690,6 +639,7 @@ def channel(uid,user,target,action,method):
         check(uid and uid!=target and found and (method!='POST' or found['state']!='banned'),'Channel unavailable',404)
         fans='fans#'+target
         if method=='POST':
+            check(not shut_out(target,uid),'You cannot subscribe to this channel',403)
             add_once('sub#'+uid,target,created_at=date())
             if add_once(fans,uid,at=date()):
                 shift(fans,1)
@@ -702,15 +652,16 @@ def channel(uid,user,target,action,method):
     check(found and found['state']!='banned' and method=='GET','Channel not found',404)
     if action=='playlists': return {'playlists':[playlist_card(x) for x in many([('playlists',r['sk']) for r in rows('playlists#'+target)]) if x and x['visibility']=='public']}
     check(not action,'Unknown route',404)
-    videos=db.query(KeyConditionExpression=Key('pk').eq('channel#'+target),Select='COUNT')['Count']
-    return {'channel':{**person(target),'bio':found.get('bio',''),'banner_url':image('banner',target,found.get('banner')),'created_at':found['created_at'],'type_changed_at':found.get('type_changed_at'),'subscribers':tally('fans#'+target),'videos':videos},'subscribed':bool(uid and get('sub#'+uid,target))}
+    you=between(user,target) if uid else dict(following=False,blocked=None)
+    return {**you,'channel':{**person(target),**stated(found),'followers':tally('followers#'+target),'active_on':None if hides(found) else found.get('listed_on'),'banner_url':image('banner',target,found.get('banner')),'created_at':found['created_at'],'type_changed_at':found.get('type_changed_at'),'subscribers':tally('fans#'+target),'videos':amount('channel#'+target)},'subscribed':bool(uid and get('sub#'+uid,target))}
 
 def notifications(uid,user,method,b):
     check(uid,'Sign in required',401)
     if method=='PATCH':
         put('read#'+uid,b.get('id') or '*',at=date())
         return {}
-    subs=[s for s in rows('sub#'+uid) if s['sk'] not in banned()]
+    off,away=user.get('notice_off',[]),set(avoided(user))|banned()
+    subs=[s for s in rows('sub#'+uid) if s['sk'] not in away]
     if not user.get('fans_synced'):
         # Subscriptions made before subscriber counts existed.
         for sub in subs:
@@ -718,11 +669,12 @@ def notifications(uid,user,method,b):
         update('user',uid,fans_synced=True)
     read=get('read#'+uid,'*').get('at','')
     notices=[]
+    if 'video' in off: subs=[]
     for sub,videos in zip(subs,workers.map(lambda s: list(islice(newest('channel#'+s['sk'],10),10)),subs)):
         for v in videos:
             if v['created_at']>=sub['created_at']:
                 notices.append(dict(kind='video',id=v['id'],content_id=v['id'],title=v['title'],subject=v.get('subject',''),created_at=v['created_at'],actor_id=v['uploader_id'],poster_url=image('poster',v['id'],v.get('poster'))))
-    notices+=[public(x) for x in rows('notes#'+uid,30) if x.get('actor_id') not in banned()]
+    notices+=[public(x) for x in rows('notes#'+uid,30) if x.get('actor_id') not in away and x['kind'] not in off]
     notices=sorted(notices,key=lambda x:x['created_at'],reverse=True)[:30]
     opened=many([('read#'+uid,x['id']) for x in notices if x['created_at']>read])
     marks={x['sk']:x['at'] for x in opened if x}
@@ -771,7 +723,7 @@ def arrange(pid,change):
             return
         except Conflict: time.sleep(.05)
     raise Failure(409,'The playlist is changing. Try again')
-def playlists(uid,pid,vid,method,b,q):
+def playlists(uid,user,pid,vid,method,b,q):
     kinds=('public','unlisted','private')
     if not pid:
         check(uid,'Sign in required',401)
@@ -783,7 +735,9 @@ def playlists(uid,pid,vid,method,b,q):
             pid=str(uuid.uuid4())
             put('playlists',pid,owner=uid,title=title,description=text(b,'description',1000),visibility=b.get('visibility','private'),items=items,updated_at=date())
             put('playlists#'+uid,pid)
-            return {'playlist':playlist_card(get('playlists',pid))}
+            made=get('playlists',pid)
+            announce(user,made)
+            return {'playlist':playlist_card(made)}
         own=sorted([x for x in many([('playlists',r['sk']) for r in rows('playlists#'+uid)]) if x],key=lambda x:x['updated_at'],reverse=True)
         return {'playlists':[{**playlist_card(x),'has':q.get('video') in x['items']} for x in own]}
     x=get('playlists',pid)
@@ -818,7 +772,9 @@ def playlists(uid,pid,vid,method,b,q):
             # A new order. Videos the sender did not name, such as hidden ones, stay at the end.
             order=playlist_items(b)
             arrange(pid,lambda items:[i for i in order if i in items]+[i for i in items if i not in order])
-    return {'playlist':playlist_card(get('playlists',pid))}
+    x=get('playlists',pid)
+    announce(user,x)
+    return {'playlist':playlist_card(x)}
 
 def mine(uid,user):
     if not user.get('mine_synced'):
@@ -834,20 +790,22 @@ def mine(uid,user):
     return {'videos':out,'days':days,'totals':{'views':sum(int(v['view_count']) for v in own),'likes':sum(x['likes'] for x in out),'subscribers':tally('fans#'+uid)},'today':dict(minutes=int(get('encode#'+uid,today(),exact=False).get('minutes',0)),limit=allowance(user))}
 
 def report(uid,user,b):
-    v=get('videos',str(b.get('video')))
-    check(watchable(v,uid),'Video unavailable',404)
+    who=whois(str(b['profile'])) if b.get('profile') else None
+    v=get('videos',str(b.get('video'))) if not who else {}
+    check(who or watchable(v,uid),'Video unavailable',404)
+    check(not who or who['id']!=uid,'You cannot report yourself')
     reason=b.get('reason')
-    check(reason in ('spam','harmful','rights','private','other'),'Choose a reason')
+    check(reason in ('spam','harmful','rights','private','other') or (who and reason=='fake'),'Choose a reason')
     note_text=text(b,'detail',500)
     comment=None
-    if b.get('comment'):
+    if b.get('comment') and not who:
         comment=get(('replies#'+str(b['parent'])) if b.get('parent') else 'comments#'+v['id'],str(b['comment']))
         check(comment,'Comment unavailable',404)
-    about=comment['id'] if comment else v['id']
+    about=who['id'] if who else comment['id'] if comment else v['id']
     if get('reports',get('reported#'+uid,about).get('report','-')).get('status')=='open': return {'ok':True,'repeat':True}
     limit('reports'+uid,20,86400)
     rid=str(time.time_ns())+secrets.token_hex(3)
-    put('reports',rid,id=rid,video_id=v['id'],title=v['title'],comment_id=comment['id'] if comment else None,parent_id=str(b['parent']) if comment and b.get('parent') else None,comment=comment['body'][:500] if comment else None,reason=reason,detail=note_text,reporter_id=uid,reporter_name=user['display_name'],created_at=date(),status='open')
+    put('reports',rid,id=rid,video_id=v.get('id'),target_uid=who['id'] if who else None,title=who['display_name'] if who else v['title'],comment_id=comment['id'] if comment else None,parent_id=str(b['parent']) if comment and b.get('parent') else None,comment=comment['body'][:500] if comment else None,reason=reason,detail=note_text,reporter_id=uid,reporter_name=user['display_name'],created_at=date(),status='open')
     put('reported#'+uid,about,report=rid)
     return {'ok':True}
 
@@ -861,7 +819,8 @@ def catalog(uid,user,q):
         found=sorted([v for page in workers.map(lambda s: list(islice(newest('channel#'+s['sk'],most+1,before),most+1)),subs) for v in page],key=lambda v:v['created_at'],reverse=True)
         return {'videos':cards(found[:most]),'next':found[most-1]['created_at'] if len(found)>most else None,'channels':[person(s['sk']) for s in subs if person(s['sk'])]}
     if feed=='foryou':
-        candidates=latest(400)
+        away=avoided(user)
+        candidates=[v for v in latest(400) if v['uploader_id'] not in away]
         taste,channels,seen,skip=signals(uid,user,candidates,[x for x in q.get('seen','').split(',') if x][:30])
         ranked=recommend([v for v in candidates if v['id'] not in skip],taste,channels,seen,uid)
         start=int(before) if before and before.isdigit() else 0
@@ -926,17 +885,19 @@ def comments(uid,user,staff,owner,v,cid,action,method,b,q):
     target=v['id']
     top='comments#'+target
     parent=q.get('parent') or b.get('parent')
-    if parent: check(get(top,parent),'Comment unavailable',404)
+    above=get(top,parent) if parent else {}
+    check(above or not parent,'Comment unavailable',404)
     p='replies#'+parent if parent else top
     def shown(items):
         list(workers.map(person,{x['author_id'] for x in items}))
         mine={x['sk'] for x in rows('clikes#'+target+'#'+uid,1000)} if uid and items else set()
-        out=[]
+        out,away=[],avoided(user)
         for x in items:
             who=person(x['author_id'])
             # The words stay for moderators to judge. The channel behind them is closed.
             gone={'author_gone':True} if x['author_id'] in banned() else {}
-            out.append({**public(x),**gone,'author_name':who.get('display_name',x['author_name']),'author_avatar':None if gone else who.get('avatar_url'),'likes':max(0,int(x.get('likes',0))),'replies':max(0,int(x.get('replies',0))),'liked':x['sk'] in mine})
+            if x['author_id'] in away: gone['muted']=True
+            out.append({**public(x),**gone,'author_name':who.get('display_name',x['author_name']),'author_avatar':None if gone.get('author_gone') else who.get('avatar_url'),'likes':max(0,int(x.get('likes',0))),'replies':max(0,int(x.get('replies',0))),'liked':x['sk'] in mine})
         return out
     if not cid and method=='GET':
         before=q.get('before')
@@ -956,6 +917,7 @@ def comments(uid,user,staff,owner,v,cid,action,method,b,q):
         body=str(b['body']).strip()
         check(0<len(body)<=2000)
         limit('comments'+uid,5)
+        check(not any(x.get('kind')=='block' for x in many([('block#'+to,uid) for to in {v['uploader_id'],above.get('author_id',uid)}-{uid}])),'You cannot comment here',403)
         tally(top)
         new=str(time.time_ns())+secrets.token_hex(4)
         item=dict(id=new,author_id=uid,author_name=user['display_name'],body=body,created_at=date())
@@ -963,8 +925,10 @@ def comments(uid,user,staff,owner,v,cid,action,method,b,q):
         shift(top,1)
         if parent:
             plus(top,parent,'replies')
-            note(get(top,parent).get('author_id',uid),'reply',user,v,text=body[:120])
-        note(v['uploader_id'],'comment',user,v,text=body[:120]) if not parent or get(top,parent).get('author_id')!=v['uploader_id'] else None
+            note(above['author_id'],'reply',user,v,text=body[:120])
+        elif uid!=v['uploader_id'] and listed(v): happened(user,'commented',target,new)
+        if above.get('author_id')!=v['uploader_id']: note(v['uploader_id'],'comment',user,v,text=body[:120])
+        mention(user,body,v,{v['uploader_id'],above.get('author_id')})
         return {'comment':shown([{**key(p,new),**item}])[0]}
     x=get(p,cid)
     check(x,'Comment unavailable',404)
@@ -994,6 +958,7 @@ def comments(uid,user,staff,owner,v,cid,action,method,b,q):
             if v.get('pinned')==cid: save(v,pinned=None)
         tally(top)
         if drop(p,cid): shift(top,-gone)
+        if not parent and x['author_id']!=v['uploader_id']: unhappen(x['author_id'],cid)
         if parent: plus(top,parent,'replies',-1)
         return {}
     raise Failure(404,'Unknown route')
@@ -1038,6 +1003,7 @@ def save(v,**changes):
         try:
             boto3.client('dynamodb').transact_write_items(TransactItems=ops)
             for p in lists_of: lists.pop(p,None)
+            if listed(item) and not v.get('published_at'): enlist(v['uploader_id'])
             return
         except ClientError as err:
             if err.response['Error']['Code']!='TransactionCanceledException' or attempt==5: raise
@@ -1215,15 +1181,16 @@ def handler(event,context):
             except Exception as err: log(id=rid,error=err)
         return {}
     where=dict(id=rid,method=event['requestContext']['http']['method'],path=event['rawPath'][:200])
+    def refuse(code,message,name=None): return response(problem(code,message,rid,name) if event['rawPath'].startswith('/api/v1/') else {'error':message},code)
     try:
         result=route(event)
         if 'statusCode' not in result: result=response(result)
-    except Failure as err: result=response({'error':err.args[1]},err.args[0])
+    except Failure as err: result=refuse(*err.args)
     except (ValueError,TypeError,KeyError,IndexError) as err:
         log(**where,error=err)
-        result=response({'error':'Invalid request'},400)
+        result=refuse(400,'Invalid request')
     except Exception as err:
         log(**where,error=err)
-        result=response({'error':'Service temporarily unavailable'},503)
+        result=refuse(503,'Service temporarily unavailable')
     result['headers']={**result['headers'],'x-request-id':rid,'x-content-type-options':'nosniff','strict-transport-security':'max-age=31536000'}
     return result
