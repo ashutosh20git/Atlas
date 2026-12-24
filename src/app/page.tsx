@@ -96,7 +96,7 @@ function Catalog() {
         <label><span className="visually-hidden">Topic</span><select value={topic} className={topic ? 'set' : ''} onChange={event => filter('topic', event.target.value)}><option value="">Any topic</option>{topics?.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label></div>}
     </div> : <>
       {highlights?.announcement && <div className="atlas-announcement" role="status">{highlights.announcement}</div>}
-      {tab==='foryou' && !!highlights?.featured.length && <section><h2>Featured</h2><div className="video-grid">
+      {tab==='foryou' && !!highlights?.featured.length && <section className="featured"><h2>Featured</h2><div className="video-grid">
         {highlights.featured.map((video,index)=><VideoCard key={video.id} video={video} index={index}/>)}
       </div></section>}
       <div className="feed-heading agent-feed-heading"><div><div className="eyebrow">ATLAS VIDEO</div><h1>Home</h1></div></div>

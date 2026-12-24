@@ -42,7 +42,7 @@ export default function PlaylistPage() {
   const has = useMemo(() => new Set(data?.videos.map(video => video.id)), [data]);
 
   if (error?.missing) return <NotFoundMessage title="Playlist not found" text="It may be private or deleted."/>;
-  if (error && !data) return <Problem text={error.text} onRetry={() => void read()}/>;
+  if (error && !data) return <Problem page text={error.text} onRetry={() => void read()}/>;
   if (!data) return <div className="catalog"><div className="skeleton line title"/><CardSkeletons rows count={4}/></div>;
   const { playlist, videos } = data;
   const own = profile?.id === playlist.owner_id;

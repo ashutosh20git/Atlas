@@ -52,7 +52,7 @@ function Edit({ id }: { id: string }) {
   }, [changed, confirm]);
 
   if (problem?.missing || (video && profile && video.uploader_id !== profile.id)) return <NotFoundMessage title="Video not found" text="You can only edit your own videos."/>;
-  if (problem) return <Problem text={problem.text} onRetry={() => setAttempt(value => value + 1)}/>;
+  if (problem) return <Problem page text={problem.text} onRetry={() => setAttempt(value => value + 1)}/>;
   if (!video || !details) return <div className="form-page"><div className="skeleton line title"/><div className="skeleton block"/></div>;
 
   async function save(event: React.FormEvent) {

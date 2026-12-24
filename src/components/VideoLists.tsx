@@ -19,7 +19,7 @@ export function Personal({ title, why, children }: { title: string; why: string;
   useTitle(title);
   if (!live) return <NotFoundMessage title="Page not found" text="Check the address, or go back to the videos."/>;
   if (profile === undefined) return <div className="catalog"><h1 className="page-title">{title}</h1><CardSkeletons rows count={4}/></div>;
-  if (!profile) return <Empty icon={<LogIn size={28}/>} title={title} text={why}><SignInLink className="primary-button">Sign in</SignInLink></Empty>;
+  if (!profile) return <Empty page icon={<LogIn size={28}/>} title={title} text={why}><SignInLink className="primary-button">Sign in</SignInLink></Empty>;
   return <>{children}</>;
 }
 

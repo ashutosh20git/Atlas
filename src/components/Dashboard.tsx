@@ -67,7 +67,7 @@ export function Dashboard() {
     } catch(err) {toast(reason(err,'Could not load more accounts.'));}
   }
   if(profile===undefined) return <div className="skeleton block"/>;
-  if(!support) return <div className="empty">This page requires staff access.</div>;
+  if(!support) return <div className="empty-state"><h1>Dashboard</h1><p>This page requires staff access.</p></div>;
   return <div className="manage-page dashboard">
     <div className="eyebrow">ATLAS · {owner?'OWNER':profile?.staff?.toUpperCase()}</div>
     <h1>Dashboard</h1>

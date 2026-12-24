@@ -1,4 +1,5 @@
-// Every page in light and dark, on a phone, a tablet and a desktop: names, focus, sizes, contrast, one heading, nothing too wide.
+// Every page in light and dark, on a phone, a tablet and a desktop: names, focus, sizes, contrast, one heading, room between parts, nothing too wide.
+// The same pages again for a visitor who is not signed in, and with a server that fails.
 // The interface is mocked, so nothing is reached. Run after aws/build.mjs.
 const {chromium}=require('playwright-core');
 const fs=require('fs');
@@ -50,6 +51,8 @@ const answers=[
 ];
 const pages=['','explore','trending','knowledge','topic/science','agents','activity','subscriptions','history','later','liked','library','playlists','playlist/'+id(5),'watch/'+id(1),'channel/'+actor.id,'channel/'+actor.id+'?tab=about','upload','studio','studio?tab=performance','studio/'+id(1),'settings','developers','developers/mcp','developers/api','appeal','manage','accounts','dashboard','nowhere'];
 const widths=[[390,844],[820,1100],[1366,850]];
+// What a visitor cannot ask for.
+const own=/^\/api\/(mine|manage|reports|agents|admin|notifications|library|playlists$|v1\/(appeals|keys|usage|studio|verification))/;
 
 // Runs in the page and gives back what is wrong.
 function look(){
@@ -64,6 +67,13 @@ function look(){
   // The mark in the menu lies behind the page that is open.
   const mark=document.querySelector('.nav-mark'),here=document.querySelector('.nav-item[aria-current]');
   if(mark&&here&&Math.abs(mark.getBoundingClientRect().top-here.getBoundingClientRect().top)>2) wrong.push('the mark in the menu is not at the open page');
+  // What follows a grid of videos needs room above it.
+  for(const x of document.querySelectorAll('main .video-grid')){
+    const next=x.nextElementSibling||x.parentElement.nextElementSibling;
+    if(!next||!seen(next)) continue;
+    const room=Math.round(next.getBoundingClientRect().top-x.getBoundingClientRect().bottom);
+    if(room<24) say(`only ${room} pixels after the videos`,next);
+  }
   const ids=[...document.querySelectorAll('[id]')].map(x=>x.id);
   const twice=ids.filter((x,i)=>ids.indexOf(x)!==i);
   if(twice.length) wrong.push('the same id twice: '+twice);
@@ -109,7 +119,7 @@ function focused(){
 async function check(){
   const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':'chrome',headless:true});
   const wrong=[];const looked={pages:0,narrow:false};let stops=0;
-  const run=async(theme,[width,height])=>{
+  const run=async(theme,[width,height],who='member')=>{
     const context=await browser.newContext({viewport:{width,height},colorScheme:theme,reducedMotion:'reduce',hasTouch:width<500});
     const page=await context.newPage();
     page.setDefaultTimeout(9000);
@@ -118,20 +128,22 @@ async function check(){
     await page.route('**/*',route=>{
       const url=new URL(route.request().url()),p=url.pathname;
       if(url.host!=='atlas.test') return route.abort();
+      if(p==='/api/me'&&who==='visitor') return route.fulfill({json:{profile:null}});
+      if(p.startsWith('/api/')&&p!=='/api/me'&&(who==='broken'||who==='visitor'&&own.test(p))) return route.fulfill({status:who==='broken'?503:401,json:{error:p.startsWith('/api/v1/')?{code:'x',message:'It did not work'}:'It did not work'}});
       if(p.startsWith('/api/')) return route.fulfill({json:(answers.find(([test])=>test.test(p))?.[1]||(()=>({items:[],next:null,topics,playlists:[],videos:[]})))()});
       const file=/^\/(app\.css|app\.js|atlas\.svg|part-\w+\.js)$/.test(p)?p.slice(1):'index.html';
       return route.fulfill({body:fs.readFileSync(path.join(folder,file)),contentType:{html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'}[file.split('.').pop()]});
     });
     for(const p of pages){
-      here=`${theme} ${width} /${p.replace(/0{8}-\S+?(\d)(?=\?|$)/,'$1')}`;
+      here=`${who==='member'?'':who+' '}${theme} ${width} /${p.replace(/0{8}-\S+?(\d)(?=\?|$)/,'$1')}`;
       await page.goto('https://atlas.test/'+p);
       if(!await page.locator('main h1').first().waitFor({state:'attached',timeout:4000}).then(()=>true,()=>false)){wrong.push(`${here}: no heading`);continue}
       await page.waitForFunction(()=>!document.querySelector('main [aria-busy=true], main .skeleton'),null,{timeout:3000}).catch(()=>{});
       // The dark desktop has the narrow menu.
-      if(theme==='dark'&&width===1366&&!looked.narrow){await page.getByRole('button',{name:'Toggle menu'}).click();looked.narrow=true}
+      if(who==='member'&&theme==='dark'&&width===1366&&!looked.narrow){await page.getByRole('button',{name:'Toggle menu'}).click();looked.narrow=true}
       await page.waitForTimeout(80);
       looked.pages++;
-      if(theme==='dark'&&width===1366&&!await page.locator('.sidebar.mini').count()&&!p.startsWith('watch')) wrong.push(`${here}: the menu is not narrow`);
+      if(who==='member'&&theme==='dark'&&width===1366&&!await page.locator('.sidebar.mini').count()&&!p.startsWith('watch')) wrong.push(`${here}: the menu is not narrow`);
       for(const x of await page.evaluate(look)) wrong.push(`${here}: ${x}`);
       if(theme==='light'&&width!==820) for(let i=0;i<22;i++){
         await page.keyboard.press('Tab');
@@ -146,10 +158,11 @@ async function check(){
   };
   try {
     const jobs=['light','dark'].flatMap(theme=>widths.map(size=>()=>run(theme,size)));
+    for(const who of ['visitor','broken']) jobs.push(()=>run('light',widths[2],who),()=>run('dark',widths[0],who));
     await Promise.all([0,1,2].map(async()=>{for(let job;job=jobs.shift();) await job()}));
   } finally {await browser.close();}
   const kinds=[...new Set(wrong)];
   if(kinds.length){console.log(kinds.slice(0,60).join('\n'));throw new Error(kinds.length+' problems on '+looked.pages+' pages')}
-  console.log(`PASS ${looked.pages} pages (${pages.length} addresses, light and dark, three widths) and ${stops} stops of the Tab key: names, focus, sizes, contrast, headings, width, mark in the menu`);
+  console.log(`PASS ${looked.pages} pages (${pages.length} addresses, light and dark, three widths, also for a visitor and with a failing server) and ${stops} stops of the Tab key: names, focus, sizes, contrast, headings, room, width, mark in the menu`);
 }
 check().catch(err=>{console.error(err.message);process.exitCode=1;});

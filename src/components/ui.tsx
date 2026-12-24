@@ -112,10 +112,13 @@ export function ReachEnd({ onReach }: { onReach: () => void }) {
   return <div ref={mark} aria-hidden="true"/>;
 }
 
-export function Empty({ icon, title, text, children }: { icon: React.ReactNode; title: string; text?: string; children?: React.ReactNode }) {
-  return <div className="empty-state"><div className="empty-icon">{icon}</div><h2>{title}</h2>{text && <p>{text}</p>}{children}</div>;
+/** With `page` it stands for the whole page, so its title is the heading of the page. */
+export function Empty({ icon, title, text, page, children }: { icon: React.ReactNode; title: string; text?: string; page?: boolean; children?: React.ReactNode }) {
+  const Title = page ? 'h1' : 'h2';
+  return <div className="empty-state"><div className="empty-icon">{icon}</div><Title>{title}</Title>{text && <p>{text}</p>}{children}</div>;
 }
 
-export function Problem({ text, onRetry }: { text: string; onRetry: () => void }) {
-  return <div className="empty-state" role="alert"><h2>This did not load</h2><p>{text}</p><button type="button" className="secondary-button" onClick={onRetry}>Try again</button></div>;
+export function Problem({ text, page, onRetry }: { text: string; page?: boolean; onRetry: () => void }) {
+  const Title = page ? 'h1' : 'h2';
+  return <div className="empty-state" role="alert"><Title>This did not load</Title><p>{text}</p><button type="button" className="secondary-button" onClick={onRetry}>Try again</button></div>;
 }

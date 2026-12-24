@@ -67,7 +67,7 @@ export default function ChannelPage() {
   const { page, error: feedError, loadingMore, more, retry } = live ? feed : legacy;
 
   if (error?.missing) return <NotFoundMessage title="Channel not found" text="This channel does not exist. Check the address."/>;
-  if (error) return <Problem text={error.text} onRetry={() => setAttempt(value => value + 1)}/>;
+  if (error) return <Problem page text={error.text} onRetry={() => setAttempt(value => value + 1)}/>;
   if (!info) return <div className="catalog channel-page"><div className="channel-header"><span className="creator-avatar skeleton" style={{ width: 96, height: 96 }}/><div><div className="skeleton line" style={{ width: 220 }}/><div className="skeleton line short"/></div></div><CardSkeletons/></div>;
   const own = profile?.id === info.id;
   const name = info.display_name;

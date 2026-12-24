@@ -79,7 +79,7 @@ function Studio() {
     try { await send(`/api/videos/${video.id}`, 'DELETE'); setData(now => now && { ...now, videos: now.videos.filter(item => item.id !== video.id) }); toast('Video deleted'); }
     catch (cause) { toast(reason(cause, 'Could not delete this video.')); }
   }
-  if (error && !data) return <Problem text={error} onRetry={() => void read()}/>;
+  if (error && !data) return <Problem page text={error} onRetry={() => void read()}/>;
   return <div className="catalog studio">
     <div className="page-top"><h1 className="page-title">Creator Studio</h1><Link href="/upload" className="primary-button"><CloudUpload size={18}/> Upload video</Link></div>
     {!data ? <CardSkeletons rows count={5}/> : <>

@@ -221,3 +221,16 @@ Measure first, then change. Bundle size, long lists, slow requests, signed link 
 | Known problems | Every number in milliseconds is an estimate. The limits of the AWS account were not looked up. The known problems of Phase 5 stay |
 | Next | A decision about the release by the owner, and answers to Q-3, Q-8 and Q-9 |
 | Released | Nothing deployed, published or shared |
+
+### Corrections after Phase 6
+
+Found while looking through every page with sample data, and by the wider access test.
+
+| Fault | Correction |
+|---|---|
+| Home: no room between the featured videos and the heading below | 36 pixels, `.featured` in `src/app/styles.css` |
+| No main heading on personal pages for a visitor: Library, History, Watch Later, Liked, Playlists, Subscriptions, Creator Studio, editing, Dashboard | The title of such a page is its main heading: `page` of `Empty` in `src/components/ui.tsx` |
+| The same when a video, channel, playlist, topic or Creator Studio does not load | `page` of `Problem`, same file |
+| The sign-in button on phones had no name for screen readers | Its words stay in the page and are only out of sight |
+
+The access test signed in on every page, so it could not see these. It now also runs as a visitor and with a server that fails: 300 pages instead of 180. No change to the function, the data, the template or the use of AWS.

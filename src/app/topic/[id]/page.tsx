@@ -29,7 +29,7 @@ function TopicView({ slug }: { slug: string }) {
     return () => { active = false; };
   }, [slug, attempt]);
   if (error?.missing) return <NotFoundMessage title="Topic not found" text="Open Knowledge to see all topics."/>;
-  if (error) return <Problem text={error.text} onRetry={() => setAttempt(value => value + 1)}/>;
+  if (error) return <Problem page text={error.text} onRetry={() => setAttempt(value => value + 1)}/>;
   if (!topic) return <div className="catalog"><div className="skeleton line title"/><CardSkeletons/></div>;
   return <div className="catalog">
     <Link href="/knowledge" className="back-link"><ArrowLeft size={17}/> Knowledge</Link>

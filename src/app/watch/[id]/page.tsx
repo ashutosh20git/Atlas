@@ -117,7 +117,7 @@ function Watch({ id }: { id: string }) {
   const onPart = useCallback((time: number) => { player.current?.seek(time); document.querySelector('.watch-player')?.scrollIntoView({ block: 'nearest' }); }, []);
 
   if (error?.missing) return <NotFoundMessage title="Video unavailable" text="It may be private, removed or never have existed."/>;
-  if (error && !data) return <Problem text={error.text} onRetry={() => setAttempt(value => value + 1)}/>;
+  if (error && !data) return <Problem page text={error.text} onRetry={() => setAttempt(value => value + 1)}/>;
 
   const asked = Number(params.get('t')) || 0;
   const place = data?.viewer?.position || (profile ? 0 : stored<Record<string, number>>('positions', {})[id]) || 0;
