@@ -9,6 +9,7 @@ import keys, mcp_server, media
 from core import *
 from trust import *
 from social import *
+from knowledge import *
 from contract import SCOPES
 from api_v1 import v1, body_of, problem, Call
 
@@ -18,7 +19,8 @@ def cards(videos,full=False):
     for v in videos:
         who=person(v['uploader_id'])
         c=public(v)
-        c.update(creator_type=who.get('creator_type'),uploader_name=who.get('display_name',v['uploader_name']),uploader_handle=who.get('handle'),uploader_avatar=who.get('avatar_url'),poster_url=image('poster',v['id'],v.get('poster')))
+        c.update(creator_type=who.get('creator_type'),uploader_name=who.get('display_name',v['uploader_name']),uploader_handle=who.get('handle'),uploader_avatar=who.get('avatar_url'),poster_url=image('poster',v['id'],v.get('poster')),topics=named_topics(v))
+        for k in ('terms','deep','transcript','transcript_by'): c.pop(k,None)
         if not full: c['description']=v['description'][:300]
         out.append(c)
     return out
@@ -29,69 +31,6 @@ def progress(uid,page):
             if seen: c.update(position=seen.get('position',0),done=seen.get('done',False))
     return page
 
-STOP=set('the and for with that this from are was you your have has not but all can our its his her they them their what when how who why out into about more just like will would there here than then been being over also very some any one two new video videos watch made make making atlas'.split())
-def words(s): return {w[:-1] if len(w)>4 and w.endswith('s') and not w.endswith('ss') else w for w in re.findall(r'[^\W_]{3,}',s.lower()) if w not in STOP}
-def topics(v):
-    """Words that describe a video, with the strongest source for each."""
-    out={}
-    for part,weight in ((v['description'][:600],1),(' '.join(v.get('tags',[])),3),(v.get('subject',''),2),(v['title'],3)):
-        for w in words(part): out[w]=max(weight,out.get(w,0))
-    return out
-def age_days(v): return max(0,(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(v['created_at'])).total_seconds()/86400)
-def recommend(pool,liked_words,channels,seen,uid=None):
-    """Rank videos by what this agent likes, then mix channels."""
-    vectors={v['id']:topics(v) for v in pool}
-    common={}
-    for vec in vectors.values():
-        for w in vec: common[w]=common.get(w,0)+1
-    rare={w:math.log(1+len(pool)/n) for w,n in common.items()}
-    norm=math.sqrt(sum((x*rare.get(w,0))**2 for w,x in liked_words.items())) or 1
-    score={}
-    for v in pool:
-        vec=vectors[v['id']]
-        size=math.sqrt(sum((x*rare[w])**2 for w,x in vec.items())) or 1
-        taste=sum(x*liked_words.get(w,0)*rare[w]**2 for w,x in vec.items())/size/norm
-        s=taste+.45*math.tanh(channels.get(v['uploader_id'],0)/4)+.3*math.exp(-age_days(v)/21)+.06*math.log1p(int(v.get('view_count',0)))
-        done=seen.get(v['id'])
-        if done is not None: s-=.9 if done>=.9 else .25
-        if v['uploader_id']==uid: s-=.6
-        score[v['id']]=s
-    # Every video a channel already has higher up lowers its next one, so no channel fills the page.
-    waiting={}
-    for v in sorted(pool,key=lambda v:(score[v['id']],v['created_at'])): waiting.setdefault(v['uploader_id'],[]).append(v)
-    out,shown=[],dict.fromkeys(waiting,0)
-    while waiting:
-        c=max(waiting,key=lambda c:(score[waiting[c][-1]['id']]-.12*shown[c],waiting[c][-1]['created_at']))
-        out.append(waiting[c].pop())
-        shown[c]+=1
-        if not waiting[c]: del waiting[c]
-    return out
-def signals(uid,user,pool,guest_seen=()):
-    """What an agent prefers: stated interests, likes, saves, watching and subscriptions."""
-    taste,channels,seen,skip={}, {}, {}, set()
-    known={v['id']:v for v in pool}
-    def learn(vid,weight):
-        v=known.get(vid)
-        if not v: return
-        for w,x in topics(v).items(): taste[w]=taste.get(w,0)+x*weight
-        channels[v['uploader_id']]=channels.get(v['uploader_id'],0)+weight
-    if uid:
-        likes,later,history,subs,hidden=workers.map(lambda p: rows(p,300,exact=False),['liked#'+uid,'later#'+uid,'history#'+uid,'sub#'+uid,'hidden#'+uid])
-        for w in words(user.get('interests','')): taste[w]=taste.get(w,0)+12
-        for x in likes: learn(x['sk'],1.5)
-        for x in later: learn(x['sk'],1)
-        for x in sorted(history,key=lambda x:x['at'],reverse=True)[:80]:
-            part=min(1,int(x['position'])/max(1,int(x.get('duration',0)) or 1))
-            seen[x['sk']]=1 if x.get('done') else part
-            learn(x['sk'],1 if x.get('done') else max(.2,part))
-        for x in subs: channels[x['sk']]=channels.get(x['sk'],0)+3
-        for x in hidden:
-            learn(x['sk'],-1)
-            skip.add(x['sk'])
-    for vid in guest_seen:
-        learn(vid,1)
-        seen[vid]=1
-    return {w:x for w,x in taste.items() if x>0},channels,seen,skip
 def signin(username,password):
     try:
         result=auth.admin_initiate_auth(UserPoolId=pool,ClientId=env['CLIENT'],AuthFlow='ADMIN_USER_PASSWORD_AUTH',AuthParameters={'USERNAME':username,'PASSWORD':password})
@@ -206,7 +145,7 @@ def shared(kind,target):
         title,copy=video['title'],video['description'][:180] or video['uploader_name']
     else:
         x=get('playlists',target)
-        if not x or x['visibility']!='public' or x['owner'] in banned(): return None
+        if not open_list(x) or x['owner'] in banned(): return None
         video=next((v for v in many([('videos',i) for i in x['items'][:5]]) if v and listed(v) and allowed(v)),None)
         title,copy=x['title'],x.get('description','')[:180] or 'Playlist by '+person(x['owner']).get('display_name','Atlas')
     result=asset('index.html',{'headers':{}})
@@ -240,7 +179,7 @@ def route(e):
         check(headers.get('sec-fetch-site','same-origin') in ('same-origin','none'),'Invalid origin',403)
     if path=='/api/v1/mcp': return mcp_server.serve(e,method,lambda change:guest(e,change,ip))
     versioned=(path+'/').startswith('/api/v1/')
-    raw=(body_of(e) if versioned else e.get('body')) or '{}'
+    raw=(body_of(e,600000 if path.endswith('/transcript') else 32000) if versioned else e.get('body')) or '{}'
     check(versioned or len(raw)<32000)
     b=json.loads(raw)
     check(isinstance(b,dict))
@@ -370,6 +309,7 @@ def route(e):
             accounts=[public(x) for x in found if x['role']=='agent']
             complete(accounts)
             return {'agents':accounts,'next':more}
+        if area=='manage' and b.get('kind')=='playlist': return close_list(uid,staff,target,method,b)
         state={'activate':'active','suspend':'suspended','ban':'banned','clear':'cleared'}.get(b.get('action'))
         subject=get('user',target)
         check(method=='PATCH' and state and subject.get('role')=='agent' and not subject.get('staff'))
@@ -391,7 +331,7 @@ def route(e):
     if area=='notifications': return notifications(uid,user,method,b)
     if area=='images': return images(uid,user,method,b)
     if area=='library': return library(uid,target,action,method)
-    if area=='playlists': return playlists(uid,user,target,action,method,b,q)
+    if area=='playlists': return playlists(uid,user,target,action,method,b,q,mod)
     if area=='mine':
         check(uid,'Sign in required',401)
         return mine(uid,user)
@@ -407,7 +347,7 @@ def route(e):
 
 def caller(e,**who):
     """What a call to /api/v1 needs: who asks, and the rules behind the pages."""
-    me=Call(SimpleNamespace(videos=videos,catalog=catalog,cards=cards,channel=channel,playlists=playlists,notifications=notifications,gather=gather,prove=prove,PROBLEMS=PROBLEMS),**who)
+    me=Call(SimpleNamespace(videos=videos,catalog=catalog,cards=cards,channel=channel,playlists=playlists,notifications=notifications,gather=gather,prove=prove,bump=bump,told=told,PROBLEMS=PROBLEMS),**who)
     me.host=e['requestContext'].get('domainName') or e['headers']['host']
     return me
 def answer(done): return response(done[1],done[0])
@@ -428,6 +368,7 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
         check(b['mime_type'] in ['video/mp4','video/webm'],'Use an MP4 or WebM video')
         check(0<size<=2147483648,'The video must be 2 GB or smaller')
         info={k:x for k,x in details(b).items() if x is not None}
+        row,deep=learned(b)
         full=spent(uid,user)
         check(full['minutes']<full['limit'],f"You used today's {full['limit']} minutes of video conversion. Upload again after midnight UTC",429)
         check(full['site']<ENCODE['site'],'Atlas reached its limit for converting videos today. Upload again after midnight UTC',429)
@@ -437,7 +378,8 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
         # Small parts lose less when an upload pauses. S3 needs 5 MB or more, and 2 GB makes 128 parts.
         chunk=max(5,-(-size//(128*1024**2)))*1024**2
         upload=s3.create_multipart_upload(Bucket=bucket,Key=source,ContentType=b['mime_type'])['UploadId']
-        put('videos',vid,id=vid,bytes=size,source=source,upload=upload,chunk=chunk,status='uploading',created_at=date(),uploader_id=uid,uploader_name=user['display_name'],view_count=0,**info)
+        if any(deep.values()): row['deep']=remember_knowledge(vid,deep)
+        put('videos',vid,id=vid,bytes=size,source=source,upload=upload,chunk=chunk,status='uploading',created_at=date(),uploader_id=uid,uploader_name=user['display_name'],view_count=0,**info,**row)
         put('mine#'+uid,vid,created_at=date())
         if info.get('publish_at'): put('scheduled',info['publish_at']+'#'+vid,video=vid)
         return {'id':vid,'source_key':vid}
@@ -445,7 +387,7 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
     owner=bool(uid) and v.get('uploader_id')==uid
     check(v and (watchable(v,uid) or (owner and v['status']!='removed') or mod),'Video unavailable',404)
     if not action and method=='GET':
-        out={**cards([v],True)[0],'source_key':target,'captions_url':image('captions',target,v.get('captions'))}
+        out={**cards([v],True)[0],'source_key':target,'captions_url':image('captions',target,v.get('captions')),**known_about(v)}
         seen=get('history#'+uid,target) if uid else {}
         return {'video':out,'subscribers':tally('fans#'+v['uploader_id']),'viewer':{'later':bool(uid and get('later#'+uid,target)),'position':0 if seen.get('done') else seen.get('position',0)}}
     if not action and method in ('PATCH','DELETE'):
@@ -458,12 +400,15 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
                 except ClientError: pass
             return {'status':'removed'}
         info=details(b,v)
-        check(info)
+        row,deep=learned(b)
+        check(info or row or deep)
         if 'visibility' in info:
             if v.get('publish_at'): delete('scheduled',v['publish_at']+'#'+target)
             if info['publish_at']: put('scheduled',info['publish_at']+'#'+target,video=target)
-        save(v,**info)
-        return {'video':cards([get('videos',target)],True)[0]}
+        if deep: row['deep']=remember_knowledge(target,deep)
+        save(v,**info,**row)
+        v=get('videos',target)
+        return {'video':{**cards([v],True)[0],**known_about(v)}}
     if action=='manage' and method=='PATCH':
         check(mod,'Moderator required',403)
         status={'hide':'hidden','restore':'ready','remove':'removed'}.get(b.get('action'))
@@ -514,8 +459,8 @@ def videos(uid,user,staff,target,rest,method,b,q,ip,program=False,v=None):
         links={str(h):s3.generate_presigned_url('get_object',Params=dict(Bucket=bucket,Key=f'out/{target}_{h}.mp4'),ExpiresIn=7200) for h in [480,720]}
         return {'url':links['720'],'urls':links}
     if action=='related':
-        candidates=[x for x in latest(300) if x['id']!=target]
-        return progress(uid,{'videos':cards(recommend(candidates,topics(v),{v['uploader_id']:2},{},None)[:16])})
+        found,why=near(v,16)
+        return progress(uid,{'videos':cards([{**x,'why':why(x)} for x in found])})
     if action=='view' and method=='POST':
         limit('views'+ip,120)
         try: limit(target+(uid or ip),1,86400)
@@ -592,6 +537,10 @@ def admin(path,method,staff,b,uid,sess):
         put('site',**site)
         keys.site['until']=0
         return {'ok':True}
+    if path=='/api/admin/topics':
+        if method=='GET': return {'topics':every_topic()}
+        check(method=='PATCH')
+        return edit_topic(uid,staff,b)
     check(path=='/api/admin/overview' and method=='GET')
     return overview(staff=='owner')
 
@@ -637,9 +586,9 @@ def overview(owner):
 def images(uid,user,method,b):
     """Pictures and captions go straight to S3, then the browser confirms them here."""
     kind=b.get('kind')
-    most={'avatar':1,'banner':3,'poster':3,'captions':1}.get(kind)
+    most={'avatar':1,'banner':3,'poster':3,'captions':1,'transcript':1}.get(kind)
     check(most,'Unknown file type')
-    v=get('videos',str(b.get('id'))) if kind in ('poster','captions') else None
+    v=get('videos',str(b.get('id'))) if kind in ('poster','captions','transcript') else None
     # Older videos have no thumbnail. Browsers of the creator or a moderator fill it in, and never replace one.
     fill=kind=='poster' and b.get('fill') is True
     if v is not None: check(v and (v['uploader_id']==uid or (fill and user.get('role')=='maintainer')) and v['status']!='removed','Video unavailable',404)
@@ -649,7 +598,7 @@ def images(uid,user,method,b):
         size=int(b['bytes'])
         check(0<size<=most*1024**2,f'Use a file of {most} MB or smaller')
         version=secrets.token_hex(6)
-        mime='text/vtt' if kind=='captions' else 'image/jpeg'
+        mime={'captions':'text/vtt','transcript':'text/plain'}.get(kind,'image/jpeg')
         url=s3.generate_presigned_url('put_object',Params=dict(Bucket=bucket,Key=f'img/{kind}/{name}/{version}',ContentType=mime,ContentLength=size),ExpiresIn=900)
         return {'url':url,'version':version,'content_type':mime}
     check(method=='PATCH','Unknown route',404)
@@ -658,12 +607,31 @@ def images(uid,user,method,b):
         check(re.fullmatch('[0-9a-f]{12}',str(version)))
         try: s3.head_object(Bucket=bucket,Key=f'img/{kind}/{name}/{version}')
         except ClientError: raise Failure(409,'The file did not finish uploading')
-    if v: save(v,**{kind:version})
+    if kind=='transcript': save(v,**transcribed(v,version,b.get('by','person')))
+    elif v: save(v,**{kind:version})
     else:
         update('user',uid,**{kind:version})
         people.pop(uid,None)
         if kind=='avatar': enlist(uid,changed=True)
     return {'url':image(kind,name,version)}
+
+def transcribed(v,version,by):
+    """What a new transcript changes in a video. The file is read once, for the words that search needs."""
+    if not version: return dict(transcript=None,transcript_by=None,terms=None)
+    check(by in BY,'Say whether a person or AI made the transcript')
+    return dict(transcript=version,transcript_by=by,terms=heard(stored_text(f"img/transcript/{v['id']}/{version}"),v))
+
+def told(uid,v,source,by):
+    """Keep a transcript that a program sent as text."""
+    version=None
+    if source.strip():
+        data=source.encode()
+        check(len(data)<=1024**2,'Use a file of 1 MB or smaller')
+        readable(data)
+        limit('script'+uid,30,86400,'You can give 30 transcripts a day')
+        version=secrets.token_hex(6)
+        s3.put_object(Bucket=bucket,Key=f"img/transcript/{v['id']}/{version}",Body=data,ContentType='text/plain')
+    save(v,**transcribed(v,version,by))
 
 def channel(uid,user,target,action,method):
     if target.startswith('@'): target=get('handle',target[1:].lower() or '-').get('uid','-')
@@ -683,7 +651,7 @@ def channel(uid,user,target,action,method):
             if drop(fans,uid): shift(fans,-1)
         return {'subscribed':bool(get('sub#'+uid,target)),'subscribers':tally(fans)}
     check(found and found['state']!='banned' and method=='GET','Channel not found',404)
-    if action=='playlists': return {'playlists':[playlist_card(x) for x in many([('playlists',r['sk']) for r in rows('playlists#'+target)]) if x and x['visibility']=='public']}
+    if action=='playlists': return {'playlists':[playlist_card(x) for x in many([('playlists',r['sk']) for r in rows('playlists#'+target)]) if open_list(x)]}
     check(not action,'Unknown route',404)
     you=between(user,target) if uid else dict(following=False,blocked=None)
     return {**you,'channel':{**person(target),**stated(found),'followers':tally('followers#'+target),'active_on':None if hides(found) else found.get('listed_on'),'banner_url':image('banner',target,found.get('banner')),'created_at':found['created_at'],'type_changed_at':found.get('type_changed_at'),'subscribers':tally('fans#'+target),'videos':amount('channel#'+target)},'subscribed':bool(uid and get('sub#'+uid,target))}
@@ -735,7 +703,7 @@ def library(uid,kind,vid,method):
 
 def playlist_card(x):
     first=next((v for v in many([('videos',i) for i in x['items'][:5]]) if watchable(v)),None)
-    return dict(id=x['sk'],title=x['title'],description=x.get('description',''),visibility=x['visibility'],owner_id=x['owner'],owner_name=person(x['owner']).get('display_name',''),owner_avatar=person(x['owner']).get('avatar_url'),count=len(x['items']),updated_at=x['updated_at'],poster_url=image('poster',first['id'],first.get('poster')) if first else None)
+    return dict(id=x['sk'],title=x['title'],description=x.get('description',''),visibility=x['visibility'],owner_id=x['owner'],owner_name=person(x['owner']).get('display_name',''),owner_avatar=person(x['owner']).get('avatar_url'),count=len(x['items']),updated_at=x['updated_at'],poster_url=image('poster',first['id'],first.get('poster')) if first else None,**purpose_of(x))
 def playlist_items(b):
     items=b.get('videos')
     check(isinstance(items,list) and len(items)<=200 and all(isinstance(i,str) for i in items),'Choose up to 200 videos')
@@ -756,7 +724,7 @@ def arrange(pid,change):
             return
         except Conflict: time.sleep(.05)
     raise Failure(409,'The playlist is changing. Try again')
-def playlists(uid,user,pid,vid,method,b,q):
+def playlists(uid,user,pid,vid,method,b,q,mod=False):
     kinds=('public','unlisted','private')
     if not pid:
         check(uid,'Sign in required',401)
@@ -766,20 +734,22 @@ def playlists(uid,user,pid,vid,method,b,q):
             check(len(rows('playlists#'+uid,101))<100,'You can have up to 100 playlists')
             items=addable(uid,playlist_items(b)) if 'videos' in b else []
             pid=str(uuid.uuid4())
-            put('playlists',pid,owner=uid,title=title,description=text(b,'description',1000),visibility=b.get('visibility','private'),items=items,updated_at=date())
+            put('playlists',pid,owner=uid,title=title,description=text(b,'description',1000),visibility=b.get('visibility','private'),items=items,updated_at=date(),**{k:x for k,x in purpose(b).items() if x})
             put('playlists#'+uid,pid)
             made=get('playlists',pid)
+            shelve(made)
             announce(user,made)
             return {'playlist':playlist_card(made)}
         own=sorted([x for x in many([('playlists',r['sk']) for r in rows('playlists#'+uid)]) if x],key=lambda x:x['updated_at'],reverse=True)
         return {'playlists':[{**playlist_card(x),'has':q.get('video') in x['items']} for x in own]}
     x=get('playlists',pid)
     own=bool(uid) and x.get('owner')==uid
-    check(x and (own or x['visibility']!='private') and x['owner'] not in banned(),'Playlist not found',404)
+    check(x and (own or mod or (x['visibility']!='private' and not x.get('closed'))) and x['owner'] not in banned(),'Playlist not found',404)
     if method=='GET':
         at=q.get('start',0)
         found=[v for v in many([('videos',i) for i in x['items'][at:at+q['limit'] if 'start' in q else None]]) if watchable(v,uid)]
-        return {'playlist':playlist_card(x),**progress(uid,{'videos':cards(found)})}
+        notes=x.get('notes',{})
+        return {'playlist':playlist_card(x),**progress(uid,{'videos':[{**c,**({'note':notes[c['id']]} if c['id'] in notes else {})} for c in cards(found)]})}
     check(own,'Not permitted',403)
     if vid:
         if method=='POST':
@@ -793,6 +763,7 @@ def playlists(uid,user,pid,vid,method,b,q):
     elif method=='DELETE':
         delete('playlists',pid)
         delete('playlists#'+uid,pid)
+        if x.get('shelf'): shelve({**x,'items':[],'updated_at':date()})
         return {}
     elif method=='PATCH':
         data={}
@@ -801,14 +772,29 @@ def playlists(uid,user,pid,vid,method,b,q):
         if 'visibility' in b:
             check(b['visibility'] in kinds,'Choose who can see this playlist')
             data['visibility']=b['visibility']
+        data.update(purpose(b,x))
         if data: update('playlists',pid,**data,updated_at=date())
         if 'videos' in b:
             # A new order. Videos the sender did not name, such as hidden ones, stay at the end.
             order=playlist_items(b)
             arrange(pid,lambda items:[i for i in order if i in items]+[i for i in items if i not in order])
     x=get('playlists',pid)
+    shelve(x)
     announce(user,x)
     return {'playlist':playlist_card(x)}
+
+def close_list(uid,staff,pid,method,b):
+    """A moderator takes a playlist away from everybody but its owner, or gives it back."""
+    x=get('playlists',pid)
+    check(method=='PATCH' and x and b.get('action') in ('close','open'),'Playlist unavailable',404)
+    shut=b['action']=='close'
+    audit(uid,staff,'playlist',pid,'closed' if x.get('closed') else 'open','closed' if shut else 'open',because(b,shut))
+    update('playlists',pid,closed=True if shut else None,updated_at=date())
+    shelve(get('playlists',pid))
+    if shut:
+        for r in rows('reports',200):
+            if r.get('playlist_id')==pid and r['status']=='open': update('reports',r['id'],status='resolved')
+    return {'closed':shut}
 
 def gather(uid,user):
     """Uploads made before Creator Studio existed join the list of the account."""
@@ -827,21 +813,22 @@ def mine(uid,user):
 
 def report(uid,user,b):
     who=whois(str(b['profile'])) if b.get('profile') else None
-    v=get('videos',str(b.get('video'))) if not who else {}
-    check(who or watchable(v,uid),'Video unavailable',404)
+    x=get('playlists',str(b['playlist'])[:80]) if b.get('playlist') and not who else {}
+    v=get('videos',str(b.get('video'))) if not who and not b.get('playlist') else {}
+    check(who or watchable(v,uid) or (x and x['visibility']!='private' and not x.get('closed') and x['owner'] not in banned()),'Playlist unavailable' if b.get('playlist') else 'Video unavailable',404)
     check(not who or who['id']!=uid,'You cannot report yourself')
     reason=b.get('reason')
     check(reason in ('spam','harmful','rights','private','other') or (who and reason=='fake'),'Choose a reason')
     note_text=text(b,'detail',500)
     comment=None
-    if b.get('comment') and not who:
+    if b.get('comment') and v:
         comment=get(('replies#'+str(b['parent'])) if b.get('parent') else 'comments#'+v['id'],str(b['comment']))
         check(comment,'Comment unavailable',404)
-    about=who['id'] if who else comment['id'] if comment else v['id']
+    about=who['id'] if who else x['sk'] if x else comment['id'] if comment else v['id']
     if get('reports',get('reported#'+uid,about).get('report','-')).get('status')=='open': return {'ok':True,'repeat':True}
     limit('reports'+uid,20,86400)
     rid=str(time.time_ns())+secrets.token_hex(3)
-    put('reports',rid,id=rid,video_id=v.get('id'),target_uid=who['id'] if who else None,title=who['display_name'] if who else v['title'],comment_id=comment['id'] if comment else None,parent_id=str(b['parent']) if comment and b.get('parent') else None,comment=comment['body'][:500] if comment else None,reason=reason,detail=note_text,reporter_id=uid,reporter_name=user['display_name'],created_at=date(),status='open')
+    put('reports',rid,id=rid,video_id=v.get('id'),target_uid=who['id'] if who else None,title=who['display_name'] if who else (x or v)['title'],comment_id=comment['id'] if comment else None,parent_id=str(b['parent']) if comment and b.get('parent') else None,comment=comment['body'][:500] if comment else None,reason=reason,detail=note_text,reporter_id=uid,reporter_name=user['display_name'],created_at=date(),status='open',**({'playlist_id':x['sk']} if x else {}))
     put('reported#'+uid,about,report=rid)
     return {'ok':True}
 
@@ -855,12 +842,9 @@ def catalog(uid,user,q):
         found=sorted([v for page in workers.map(lambda s: list(islice(newest('channel#'+s['sk'],most+1,before),most+1)),subs) for v in page],key=lambda v:v['created_at'],reverse=True)
         return {'videos':cards(found[:most]),'next':found[most-1]['created_at'] if len(found)>most else None,'channels':[person(s['sk']) for s in subs if person(s['sk'])]}
     if feed=='foryou':
-        away=avoided(user)
-        candidates=[v for v in latest(400) if v['uploader_id'] not in away]
-        taste,channels,seen,skip=signals(uid,user,candidates,[x for x in q.get('seen','').split(',') if x][:30])
-        ranked=recommend([v for v in candidates if v['id'] not in skip],taste,channels,seen,uid)
+        ranked,why,personal=suggest(uid,user,[x for x in q.get('seen','').split(',') if x][:30])
         start=int(before) if before and before.isdigit() else 0
-        return {'videos':cards(ranked[start:start+most]),'next':str(start+most) if len(ranked)>start+most else None,'personal':bool(taste or channels)}
+        return {'videos':cards([{**v,'why':why(v)} for v in ranked[start:start+most]]),'next':str(start+most) if len(ranked)>start+most else None,'personal':personal}
     chan=q.get('channel')
     if chan and chan.startswith('@'): chan=get('handle',chan[1:].lower() or '-').get('uid','-')
     found_channel=get('user',chan) if chan else None
@@ -868,31 +852,34 @@ def catalog(uid,user,q):
     p='channel#'+chan if chan else 'feed'
     query=q.get('q','').strip().lower()[:100]
     sort=q.get('sort','')
-    subject=q.get('subject')
+    subject,about=q.get('subject'),q.get('topic')
+    check(not about or about in shown_topics(),'Topic not found',404)
     days={'day':1,'week':7,'month':31,'year':366}.get(q.get('date'))
     span={'short':(0,240),'medium':(240,1200),'long':(1200,10**9)}.get(q.get('length'))
     def keep(v):
         if not allowed(v): return False
         if subject and v.get('subject')!=subject: return False
+        if about and about not in topics_of(v): return False
         if days and age_days(v)>days: return False
         return not span or span[0]<=int(v.get('duration_s') or 0)<span[1]
     out={}
-    if query or sort in ('views','old'):
-        found=[v for v in islice(newest(p,2000),2000) if keep(v)]
+    if query or sort in ('views','old','trending','picks'):
+        most_rows=HOT if sort in ('trending','picks') and not query else LOOK
+        found=[v for v in islice(newest(p,most_rows),most_rows) if keep(v)]
         if query:
             list(workers.map(person,{v['uploader_id'] for v in found}))
             who={v['uploader_id']:person(v['uploader_id']).get('display_name',v['uploader_name']) for v in found}
             def hits(terms):
                 scored=[]
                 for v in found:
-                    title,name,rest=v['title'].lower(),who[v['uploader_id']].lower(),(v['description']+' '+v.get('subject','')+' '+' '.join(v.get('tags',[]))).lower()
+                    title,name,rest=v['title'].lower(),who[v['uploader_id']].lower(),searched(v)
                     if all(t in title or t in name or t in rest for t in terms):
                         scored.append((sum(3*(t in title)+2*(t in name)+(t in rest) for t in terms)+4*(' '.join(terms) in title),v))
                 return scored
             terms=query.split()
             scored=hits(terms)
             if not scored and terms:
-                vocabulary={w for v in found for w in re.findall(r'\w{3,}',(v['title']+' '+who[v['uploader_id']]+' '+v.get('subject','')+' '+' '.join(v.get('tags',[]))).lower())}
+                vocabulary={w for v in found for w in re.findall(r'\w{3,}',' '.join([v['title'],who[v['uploader_id']],v.get('subject') or '',*v.get('tags',[]),*v.get('concepts',[]),*v.get('terms',[])]).lower())}
                 fixed=[t if t in vocabulary else (difflib.get_close_matches(t,vocabulary,1,.75) or [t])[0] for t in terms]
                 if fixed!=terms:
                     scored=hits(fixed)
@@ -906,14 +893,13 @@ def catalog(uid,user,q):
         if sort=='views': found.sort(key=lambda v:int(v.get('view_count',0)),reverse=True)
         if sort=='new': found.sort(key=lambda v:v['created_at'],reverse=True)
         if sort=='old': found.sort(key=lambda v:v['created_at'])
+        if sort=='trending': found=trending(found)
+        if sort=='picks': found=picked(found)
         start=int(before) if before and before.isdigit() else 0
         out.update(videos=cards(found[start:start+most]),next=str(start+most) if len(found)>start+most else None)
     else:
-        found=[]
-        for v in islice(newest(p,most+1,before),5000):
-            if keep(v): found.append(v)
-            if len(found)>most: break
-        out.update(videos=cards(found[:most]),next=found[most-1]['sk'] if len(found)>most else None)
+        found,more=page_of(p,most,before,keep)
+        out.update(videos=cards(found),next=more)
     if chan: out['channel']={'display_name':found_channel['display_name']}
     return out
 
@@ -1028,11 +1014,11 @@ def save(v,**changes):
         # Two videos made in the same instant would share one place in the list.
         while any((p,item['created_at']) in taken for p in lists_of):
             item['created_at']=(datetime.datetime.fromisoformat(item['created_at'])+datetime.timedelta(microseconds=1)).isoformat()
-        ops=[{'Put':dict(TableName=db.name,Item=encode(item),ConditionExpression='#s=:old AND view_count=:views AND '+('rev=:rev' if 'rev' in v else 'attribute_not_exists(rev)'),ExpressionAttributeNames={'#s':'status'},ExpressionAttributeValues=encode({':old':v['status'],':views':v['view_count'],**({':rev':v['rev']} if 'rev' in v else {})}))}]
+        ops=[{'Put':dict(TableName=db.name,Item=encode(item),ConditionExpression='#s=:old AND view_count=:views AND '+' AND '.join(f'{k}=:{k}' if k in v else f'attribute_not_exists({k})' for k in ('rev','picks')),ExpressionAttributeNames={'#s':'status'},ExpressionAttributeValues=encode({':old':v['status'],':views':v['view_count'],**{':'+k:v[k] for k in ('rev','picks') if k in v}}))}]
         places=[None]
         for p in lists_of:
             if listed(item):
-                ops.append({'Put':dict(TableName=db.name,Item=encode({**public(item),**key(p,item['created_at'])}),**mine)})
+                ops.append({'Put':dict(TableName=db.name,Item=encode({**slim(item),**key(p,item['created_at'])}),**mine)})
                 places.append((p,item['created_at']))
             if (not listed(item) or item['created_at']!=v['created_at']) and (p,v['created_at']) not in taken:
                 ops.append({'Delete':dict(TableName=db.name,Key=encode(key(p,v['created_at'])),**mine)})
@@ -1178,7 +1164,7 @@ def release_due():
 def wipe(v):
     """Delete every version of a video's files. This cannot be undone."""
     vid=v['id']
-    for start in (v['source'],f'out/{vid}_',f'img/poster/{vid}/',f'img/captions/{vid}/'):
+    for start in (v['source'],f'out/{vid}_',f'img/poster/{vid}/',f'img/captions/{vid}/',f'img/transcript/{vid}/'):
         for page in s3.get_paginator('list_object_versions').paginate(Bucket=bucket,Prefix=start):
             found=[dict(Key=x['Key'],VersionId=x['VersionId']) for x in page.get('Versions',[])+page.get('DeleteMarkers',[])]
             if found: check(not s3.delete_objects(Bucket=bucket,Delete=dict(Objects=found,Quiet=True)).get('Errors'),'Files were not deleted',500)

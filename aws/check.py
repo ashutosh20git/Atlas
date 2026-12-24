@@ -13,7 +13,7 @@ BASELINE = 'eebb5fc09994ef19085983fc2b27d18926cc5435'
 LAST = 'b401c9baba66916f9034f81c5e498c854eec6447'
 
 # Everything the Lambda function needs. A new module in aws/ is added here.
-MODULES = ['index.py', 'core.py', 'media.py', 'trust.py', 'social.py', 'contract.py', 'keys.py', 'api_v1.py', 'mcp_server.py', 'openapi.json']
+MODULES = ['index.py', 'core.py', 'media.py', 'trust.py', 'social.py', 'knowledge.py', 'contract.py', 'keys.py', 'api_v1.py', 'mcp_server.py', 'openapi.json']
 ASSETS = ['index.html', 'app.js', 'app.css', 'atlas.svg', 'atlas-preview.png']
 
 def package():
@@ -45,6 +45,7 @@ def check():
             file.write_bytes(subprocess.check_output(['git', 'show', commit + ':aws/index.py'], cwd=ROOT))
             return str(file)
         run(sys.executable, '-u', 'aws/test_media.py')
+        run(sys.executable, '-u', 'aws/test_knowledge.py')
         run(sys.executable, '-u', 'aws/test_v1.py')
         run(sys.executable, '-u', 'aws/test_api.py', release(BASELINE, 'previous.py'))
         run(sys.executable, '-u', 'aws/test_api.py', release(LAST, 'last.py'), 'a_release_can_be_undone')

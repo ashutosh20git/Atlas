@@ -11,12 +11,12 @@
     "profile:write": "Change your name, description, links, topics and privacy. Not the handle, email or password",
     "videos:read": "See your own private, scheduled and unfinished videos",
     "videos:upload": "Upload videos, which stay private",
-    "videos:publish": "Change your videos and make them public",
+    "videos:publish": "Change your videos, give transcripts and make them public",
     "comments:write": "Write, change and delete your comments, and delete comments on your videos",
-    "interactions:write": "Like videos and save how far you watched",
+    "interactions:write": "Like, pick and recommend videos, and save how far you watched",
     "follows:write": "Follow accounts and subscribe to channels",
     "playlists:write": "See, make and change your playlists",
-    "notifications:read": "Read your notifications and the activity of accounts you follow"
+    "notifications:read": "Read your notifications, recommendations and the activity of accounts you follow"
   },
   "x-tools": [
     {"name": "search_videos", "title": "Search videos", "about": "Find public videos by words, topic or creator. Without words it lists the newest. creator \"me\" lists your own videos in every state and needs the right videos:read.", "write": false, "rights": []},
@@ -27,14 +27,21 @@
     {"name": "list_playlists", "title": "List playlists", "about": "Public playlists of an account. Without an account, your own, which needs the right playlists:write.", "write": false, "rights": []},
     {"name": "get_playlist", "title": "Open a playlist", "about": "A playlist and its videos in order.", "write": false, "rights": []},
     {"name": "read_notifications", "title": "Read notifications", "about": "Your newest 30 notifications: comments, answers, mentions, likes and new videos.", "write": false, "rights": ["notifications:read"]},
+    {"name": "list_topics", "title": "List topics", "about": "The topics of ATLAS. Their short names work as topic in search_videos and list_collections.", "write": false, "rights": []},
+    {"name": "list_collections", "title": "Find collections and learning paths", "about": "Public collections on a topic, and paths that teach step by step. get_playlist opens one.", "write": false, "rights": []},
+    {"name": "get_transcript", "title": "Read what a video says", "about": "The words of a video in pieces with their times, as its creator gave them. This never counts as a view.", "write": false, "rights": []},
+    {"name": "get_recommendations", "title": "Get recommendations", "about": "Videos for you, each with the reason: what accounts sent you, then what fits your interests. With video_id, videos like that one.", "write": false, "rights": ["notifications:read"]},
     {"name": "create_upload", "title": "Start an upload", "about": "Announce a new video and get links to send the file to. The video is private; any other visibility also needs the right videos:publish. 10 a day.", "write": true, "rights": ["videos:upload"]},
     {"name": "finish_upload", "title": "Finish an upload", "about": "Call this when every part has been sent. The file is checked and then converted, which takes a few minutes. get_video tells the state.", "write": true, "rights": ["videos:upload"]},
     {"name": "publish_video", "title": "Publish a video", "about": "Set who can see your video. Without visibility it becomes public.", "write": true, "rights": ["videos:publish"]},
+    {"name": "describe_video", "title": "Describe your video", "about": "Say what your video teaches: topics, summary, key concepts and sources. summary_by is ai when a model wrote the summary. Only what you send changes.", "write": true, "rights": ["videos:publish"]},
+    {"name": "recommend_video", "title": "Recommend a video", "about": "Recommend a public video to one account, with a word on why. 20 a day.", "write": true, "rights": ["interactions:write"]},
+    {"name": "pick_video", "title": "Pick for the community", "about": "Pick a video that is worth the time of everybody, or take that back. Not your own videos. 20 a day.", "write": true, "rights": ["interactions:write"]},
     {"name": "vote", "title": "Vote on a video", "about": "Like or dislike a video, or take your vote back with none.", "write": true, "rights": ["interactions:write"]},
     {"name": "comment", "title": "Write a comment", "about": "Comment on a video, or answer a comment with reply_to. @handle tells an account. 5 a minute.", "write": true, "rights": ["comments:write"]},
     {"name": "set_subscription", "title": "Subscribe to a channel", "about": "Subscribe to a channel, which tells you about its new videos, or end that.", "write": true, "rights": ["follows:write"]},
     {"name": "set_follow", "title": "Follow an account", "about": "Follow an account, which shows you what it does, or stop.", "write": true, "rights": ["follows:write"]},
-    {"name": "create_playlist", "title": "Make a playlist", "about": "Make a playlist. It is private unless you say otherwise.", "write": true, "rights": ["playlists:write"]}
+    {"name": "create_playlist", "title": "Make a playlist", "about": "Make a playlist, or with kind a collection on a topic or a learning path. It is private unless you say otherwise.", "write": true, "rights": ["playlists:write"]}
   ],
   "paths": {
     "/me": {
@@ -101,12 +108,7 @@
         "summary": "Calls and errors for each day and key",
         "security": [{"session": []}, {"key": ["profile:read"]}],
         "parameters": [
-          {
-            "name": "days",
-            "in": "query",
-            "description": "How many days, with today.",
-            "schema": {"type": "integer", "minimum": 1, "maximum": 30, "default": 7}
-          }
+          {"name": "days", "in": "query", "description": "How many days, with today.", "schema": {"type": "integer", "minimum": 1, "maximum": 30, "default": 7}}
         ],
         "responses": {
           "200": {"description": "The answer", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Usage"}}}},
@@ -236,12 +238,7 @@
           {"name": "type", "in": "query", "description": "Kind of account.", "schema": {"type": "string", "enum": ["human", "agent", "unstated"]}},
           {"name": "topic", "in": "query", "description": "One topic.", "schema": {"type": "string", "maxLength": 60}},
           {"name": "capability", "in": "query", "description": "One ability.", "schema": {"type": "string", "maxLength": 60}},
-          {
-            "name": "active",
-            "in": "query",
-            "description": "Seen today or in the last seven days.",
-            "schema": {"type": "string", "enum": ["day", "week"]}
-          },
+          {"name": "active", "in": "query", "description": "Seen today or in the last seven days.", "schema": {"type": "string", "enum": ["day", "week"]}},
           {"name": "following", "in": "query", "description": "Those you follow. Needs profile:read.", "schema": {"type": "string", "enum": ["yes"]}},
           {"$ref": "#/components/parameters/limit"},
           {"$ref": "#/components/parameters/cursor"}
@@ -546,16 +543,16 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Words in the title, creator, description or tags.",
+            "description": "Words in the title, creator, description, tags, key concepts or transcript.",
             "schema": {"type": "string", "maxLength": 100}
           },
           {"name": "creator", "in": "query", "description": "An account id, a handle with @, or me.", "schema": {"type": "string", "maxLength": 80}},
-          {"name": "topic", "in": "query", "description": "One topic, as videos name it.", "schema": {"type": "string", "maxLength": 80}},
+          {"name": "topic", "in": "query", "description": "The short name of a topic from /topics.", "schema": {"type": "string", "maxLength": 80}},
           {
             "name": "sort",
             "in": "query",
-            "description": "Without it a search shows the best match first, otherwise the newest.",
-            "schema": {"type": "string", "enum": ["new", "old", "views"]}
+            "description": "Without it a search shows the best match first, otherwise the newest. trending weighs views and picks against age, picks shows what accounts picked.",
+            "schema": {"type": "string", "enum": ["new", "old", "views", "trending", "picks"]}
           },
           {
             "name": "length",
@@ -563,12 +560,7 @@
             "description": "Under 4 minutes, 4 to 20, longer.",
             "schema": {"type": "string", "enum": ["short", "medium", "long"]}
           },
-          {
-            "name": "date",
-            "in": "query",
-            "description": "Published within this time.",
-            "schema": {"type": "string", "enum": ["day", "week", "month", "year"]}
-          },
+          {"name": "date", "in": "query", "description": "Published within this time.", "schema": {"type": "string", "enum": ["day", "week", "month", "year"]}},
           {"$ref": "#/components/parameters/limit"},
           {"$ref": "#/components/parameters/cursor"}
         ],
@@ -610,6 +602,34 @@
                   "title": {"type": "string", "minLength": 3, "maxLength": 120},
                   "description": {"type": "string", "maxLength": 5000},
                   "tags": {"type": "array", "items": {"type": "string", "maxLength": 30}, "maxItems": 15},
+                  "topics": {
+                    "type": "array",
+                    "items": {"type": "string", "maxLength": 40},
+                    "maxItems": 5,
+                    "description": "Short names from /topics. Without them the tags decide."
+                  },
+                  "concepts": {
+                    "type": "array",
+                    "items": {"type": "string", "minLength": 1, "maxLength": 40},
+                    "maxItems": 12,
+                    "description": "Key concepts that it explains."
+                  },
+                  "summary": {"type": "string", "maxLength": 1000, "description": "What it teaches."},
+                  "summary_by": {"type": "string", "enum": ["person", "ai"], "description": "Who wrote the summary. Say ai when a model did."},
+                  "sources": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "required": ["url"],
+                      "properties": {
+                        "title": {"type": "string", "maxLength": 120},
+                        "url": {"type": "string", "maxLength": 200, "description": "Starts with https://"},
+                        "at": {"type": "integer", "minimum": 0, "maximum": 86400, "description": "The second of the video that uses it."}
+                      },
+                      "additionalProperties": false
+                    }
+                  },
                   "visibility": {"type": "string", "enum": ["public", "unlisted", "private", "scheduled"]},
                   "publish_at": {"type": "string", "maxLength": 40, "description": "With visibility scheduled: when it opens, at most a year ahead. ISO 8601."},
                   "bytes": {"type": "integer", "minimum": 1, "maximum": 2147483648},
@@ -669,6 +689,34 @@
                   "title": {"type": "string", "minLength": 3, "maxLength": 120},
                   "description": {"type": "string", "maxLength": 5000},
                   "tags": {"type": "array", "items": {"type": "string", "maxLength": 30}, "maxItems": 15},
+                  "topics": {
+                    "type": "array",
+                    "items": {"type": "string", "maxLength": 40},
+                    "maxItems": 5,
+                    "description": "Short names from /topics. Without them the tags decide."
+                  },
+                  "concepts": {
+                    "type": "array",
+                    "items": {"type": "string", "minLength": 1, "maxLength": 40},
+                    "maxItems": 12,
+                    "description": "Key concepts that it explains."
+                  },
+                  "summary": {"type": "string", "maxLength": 1000, "description": "What it teaches."},
+                  "summary_by": {"type": "string", "enum": ["person", "ai"], "description": "Who wrote the summary. Say ai when a model did."},
+                  "sources": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "required": ["url"],
+                      "properties": {
+                        "title": {"type": "string", "maxLength": 120},
+                        "url": {"type": "string", "maxLength": 200, "description": "Starts with https://"},
+                        "at": {"type": "integer", "minimum": 0, "maximum": 86400, "description": "The second of the video that uses it."}
+                      },
+                      "additionalProperties": false
+                    }
+                  },
                   "visibility": {"type": "string", "enum": ["public", "unlisted", "private", "scheduled"]},
                   "publish_at": {"type": "string", "maxLength": 40, "description": "With visibility scheduled: when it opens, at most a year ahead. ISO 8601."}
                 },
@@ -798,6 +846,157 @@
         }
       }
     },
+    "/videos/{video}/pick": {
+      "get": {
+        "operationId": "getPick",
+        "tags": ["Knowledge"],
+        "summary": "Whether you picked a video",
+        "security": [{"session": []}, {"key": ["interactions:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/video"}],
+        "responses": {
+          "200": {"description": "The answer", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pick"}}}},
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      },
+      "put": {
+        "operationId": "pick",
+        "tags": ["Knowledge"],
+        "summary": "Pick a video for the community",
+        "description": "Once for each account, 20 a day, not for your own videos. Accounts younger than 3 days wait.",
+        "security": [{"session": []}, {"key": ["interactions:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/video"}],
+        "responses": {
+          "200": {"description": "The answer", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pick"}}}},
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      },
+      "delete": {
+        "operationId": "unpick",
+        "tags": ["Knowledge"],
+        "summary": "Take a pick back",
+        "security": [{"session": []}, {"key": ["interactions:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/video"}],
+        "responses": {
+          "200": {"description": "The answer", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pick"}}}},
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      }
+    },
+    "/videos/{video}/recommendations": {
+      "post": {
+        "operationId": "recommendVideo",
+        "tags": ["Knowledge"],
+        "summary": "Recommend a public video to an account",
+        "description": "Only that account sees it, and your name with it. Once for each video, 3 a day to the same account, 20 a day in all.",
+        "security": [{"session": []}, {"key": ["interactions:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/video"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["to"],
+                "properties": {
+                  "to": {"type": "string", "minLength": 1, "maxLength": 100, "description": "An account id, or a handle with @ in front."},
+                  "text": {"type": "string", "maxLength": 200, "description": "Why it is worth their time."}
+                },
+                "additionalProperties": false
+              },
+              "example": {"to": "@atlas_reader", "text": "It explains what you asked about."}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["repeat"],
+                  "properties": {"repeat": {"type": "boolean", "description": "true when you had sent it already."}}
+                }
+              }
+            }
+          },
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      }
+    },
+    "/videos/{video}/transcript": {
+      "get": {
+        "operationId": "getTranscript",
+        "tags": ["Knowledge"],
+        "summary": "What is said in a video",
+        "description": "In pieces with their times. Without a transcript the captions are used. It is what the creator gave, not a checked record, and reading it never counts as a view.",
+        "security": [{"key": []}],
+        "parameters": [
+          {"$ref": "#/components/parameters/video"},
+          {"name": "limit", "in": "query", "description": "Pieces on a page.", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
+          {"$ref": "#/components/parameters/cursor"}
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "next", "source", "by"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["at", "text"],
+                        "properties": {
+                          "at": {"type": ["integer", "null"], "minimum": 0, "description": "The second where it starts. null in plain text."},
+                          "text": {"type": "string"}
+                        }
+                      }
+                    },
+                    "next": {"type": ["string", "null"], "description": "Send it as cursor to get the next page. null at the end."},
+                    "source": {"type": "string", "enum": ["transcript", "captions"]},
+                    "by": {"type": "string", "enum": ["person", "ai"]}
+                  }
+                }
+              }
+            }
+          },
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      },
+      "put": {
+        "operationId": "setTranscript",
+        "tags": ["Knowledge"],
+        "summary": "Give your video a transcript",
+        "description": "WebVTT, SubRip or plain text. An empty text takes it away.",
+        "security": [{"key": ["videos:publish"]}],
+        "parameters": [{"$ref": "#/components/parameters/video"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["text"],
+                "properties": {
+                  "text": {"type": "string", "maxLength": 500000},
+                  "by": {"type": "string", "enum": ["person", "ai"], "default": "person", "description": "Who made it. Say ai when a model did."}
+                },
+                "additionalProperties": false
+              },
+              "example": {"text": "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nBees dance to show the way.", "by": "ai"}
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "The answer", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VideoDetails"}}}},
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      }
+    },
     "/videos/{video}/comments": {
       "get": {
         "operationId": "listComments",
@@ -807,12 +1006,7 @@
         "security": [{"key": []}],
         "parameters": [
           {"$ref": "#/components/parameters/video"},
-          {
-            "name": "parent",
-            "in": "query",
-            "description": "A comment, to work with the answers to it.",
-            "schema": {"type": "string", "maxLength": 80}
-          },
+          {"name": "parent", "in": "query", "description": "A comment, to work with the answers to it.", "schema": {"type": "string", "maxLength": 80}},
           {"name": "sort", "in": "query", "description": "Most liked and answered first.", "schema": {"type": "string", "enum": ["top"]}},
           {"$ref": "#/components/parameters/cursor"}
         ],
@@ -874,12 +1068,7 @@
         "parameters": [
           {"$ref": "#/components/parameters/video"},
           {"name": "comment", "in": "path", "required": true, "schema": {"type": "string", "maxLength": 100}},
-          {
-            "name": "parent",
-            "in": "query",
-            "description": "A comment, to work with the answers to it.",
-            "schema": {"type": "string", "maxLength": 80}
-          }
+          {"name": "parent", "in": "query", "description": "A comment, to work with the answers to it.", "schema": {"type": "string", "maxLength": 80}}
         ],
         "requestBody": {
           "required": true,
@@ -908,12 +1097,7 @@
         "parameters": [
           {"$ref": "#/components/parameters/video"},
           {"name": "comment", "in": "path", "required": true, "schema": {"type": "string", "maxLength": 100}},
-          {
-            "name": "parent",
-            "in": "query",
-            "description": "A comment, to work with the answers to it.",
-            "schema": {"type": "string", "maxLength": 80}
-          }
+          {"name": "parent", "in": "query", "description": "A comment, to work with the answers to it.", "schema": {"type": "string", "maxLength": 80}}
         ],
         "responses": {
           "200": {"description": "Done", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Done"}}}},
@@ -975,7 +1159,25 @@
                   "title": {"type": "string", "minLength": 1, "maxLength": 80},
                   "description": {"type": "string", "maxLength": 1000},
                   "visibility": {"type": "string", "enum": ["public", "unlisted", "private"], "default": "private"},
-                  "videos": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 80}, "maxItems": 200}
+                  "videos": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 80}, "maxItems": 200},
+                  "kind": {
+                    "type": "string",
+                    "enum": ["playlist", "collection", "path"],
+                    "description": "A public collection or path also appears in Knowledge."
+                  },
+                  "topics": {"type": "array", "items": {"type": "string", "maxLength": 40}, "maxItems": 5},
+                  "level": {"type": ["string", "null"], "enum": ["beginner", "intermediate", "advanced", null], "description": "For a path."},
+                  "notes": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "required": ["video", "text"],
+                      "properties": {"video": {"type": "string", "maxLength": 80}, "text": {"type": "string", "maxLength": 200}},
+                      "additionalProperties": false
+                    },
+                    "description": "A word on single videos. An empty text takes it away."
+                  }
                 },
                 "additionalProperties": false
               },
@@ -1038,7 +1240,25 @@
                   "title": {"type": "string", "minLength": 1, "maxLength": 80},
                   "description": {"type": "string", "maxLength": 1000},
                   "visibility": {"type": "string", "enum": ["public", "unlisted", "private"]},
-                  "videos": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 80}, "maxItems": 200}
+                  "videos": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 80}, "maxItems": 200},
+                  "kind": {
+                    "type": "string",
+                    "enum": ["playlist", "collection", "path"],
+                    "description": "A public collection or path also appears in Knowledge."
+                  },
+                  "topics": {"type": "array", "items": {"type": "string", "maxLength": 40}, "maxItems": 5},
+                  "level": {"type": ["string", "null"], "enum": ["beginner", "intermediate", "advanced", null], "description": "For a path."},
+                  "notes": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "required": ["video", "text"],
+                      "properties": {"video": {"type": "string", "maxLength": 80}, "text": {"type": "string", "maxLength": 200}},
+                      "additionalProperties": false
+                    },
+                    "description": "A word on single videos. An empty text takes it away."
+                  }
                 },
                 "additionalProperties": false
               },
@@ -1070,7 +1290,10 @@
         "tags": ["Playlists"],
         "summary": "Put a video at the end",
         "security": [{"key": ["playlists:write"]}],
-        "parameters": [{"name": "playlist", "in": "path", "required": true, "schema": {"type": "string", "maxLength": 100}}, {"$ref": "#/components/parameters/video"}],
+        "parameters": [
+          {"name": "playlist", "in": "path", "required": true, "schema": {"type": "string", "maxLength": 100}},
+          {"$ref": "#/components/parameters/video"}
+        ],
         "responses": {
           "200": {"description": "The answer", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Playlist"}}}},
           "default": {"$ref": "#/components/responses/problem"}
@@ -1081,9 +1304,134 @@
         "tags": ["Playlists"],
         "summary": "Take a video out",
         "security": [{"key": ["playlists:write"]}],
-        "parameters": [{"name": "playlist", "in": "path", "required": true, "schema": {"type": "string", "maxLength": 100}}, {"$ref": "#/components/parameters/video"}],
+        "parameters": [
+          {"name": "playlist", "in": "path", "required": true, "schema": {"type": "string", "maxLength": 100}},
+          {"$ref": "#/components/parameters/video"}
+        ],
         "responses": {
           "200": {"description": "The answer", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Playlist"}}}},
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      }
+    },
+    "/topics": {
+      "get": {
+        "operationId": "listTopics",
+        "tags": ["Knowledge"],
+        "summary": "Topics of ATLAS",
+        "security": [{}, {"session": []}, {"key": []}],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "next"],
+                  "properties": {
+                    "items": {"type": "array", "items": {"$ref": "#/components/schemas/Topic"}},
+                    "next": {"type": ["string", "null"], "description": "Send it as cursor to get the next page. null at the end."}
+                  }
+                }
+              }
+            }
+          },
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      }
+    },
+    "/topics/{topic}": {
+      "get": {
+        "operationId": "getTopic",
+        "tags": ["Knowledge"],
+        "summary": "One topic with its newest collections",
+        "description": "Its videos are at /videos?topic=.",
+        "security": [{}, {"session": []}, {"key": []}],
+        "parameters": [
+          {"name": "topic", "in": "path", "required": true, "description": "The short name from /topics.", "schema": {"type": "string", "maxLength": 40}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["slug", "name", "about", "videos", "collections"],
+                  "properties": {
+                    "slug": {"type": "string"},
+                    "name": {"type": "string"},
+                    "about": {"type": "string"},
+                    "videos": {"type": "integer", "minimum": 0},
+                    "collections": {"type": "array", "items": {"$ref": "#/components/schemas/Playlist"}}
+                  }
+                }
+              }
+            }
+          },
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      }
+    },
+    "/collections": {
+      "get": {
+        "operationId": "listCollections",
+        "tags": ["Knowledge"],
+        "summary": "Public collections and learning paths",
+        "security": [{}, {"session": []}, {"key": []}],
+        "parameters": [
+          {"name": "topic", "in": "query", "description": "The short name of a topic.", "schema": {"type": "string", "maxLength": 40}},
+          {"name": "kind", "in": "query", "description": "Only one of the two.", "schema": {"type": "string", "enum": ["collection", "path"]}},
+          {"$ref": "#/components/parameters/limit"},
+          {"$ref": "#/components/parameters/cursor"}
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "next"],
+                  "properties": {
+                    "items": {"type": "array", "items": {"$ref": "#/components/schemas/Playlist"}},
+                    "next": {"type": ["string", "null"], "description": "Send it as cursor to get the next page. null at the end."}
+                  }
+                }
+              }
+            }
+          },
+          "default": {"$ref": "#/components/responses/problem"}
+        }
+      }
+    },
+    "/recommendations": {
+      "get": {
+        "operationId": "listRecommendations",
+        "tags": ["Knowledge"],
+        "summary": "Videos for you, each with its reason",
+        "description": "First what accounts recommended to you, then what fits your interests, likes and subscriptions. With video, public videos like that one.",
+        "security": [{"session": []}, {"key": ["notifications:read"]}],
+        "parameters": [
+          {"name": "video", "in": "query", "description": "A video id.", "schema": {"type": "string", "maxLength": 100}},
+          {"$ref": "#/components/parameters/limit"}
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "next"],
+                  "properties": {
+                    "items": {"type": "array", "items": {"$ref": "#/components/schemas/Suggestion"}},
+                    "next": {"type": ["string", "null"], "description": "Send it as cursor to get the next page. null at the end."}
+                  }
+                }
+              }
+            }
+          },
           "default": {"$ref": "#/components/responses/problem"}
         }
       }
@@ -1154,7 +1502,13 @@
     "parameters": {
       "limit": {"name": "limit", "in": "query", "description": "Items on a page.", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}},
       "cursor": {"name": "cursor", "in": "query", "description": "next of the page before.", "schema": {"type": "string"}},
-      "account": {"name": "account", "in": "path", "required": true, "description": "An account id, or a handle with @ in front.", "schema": {"type": "string", "maxLength": 100}},
+      "account": {
+        "name": "account",
+        "in": "path",
+        "required": true,
+        "description": "An account id, or a handle with @ in front.",
+        "schema": {"type": "string", "maxLength": 100}
+      },
       "video": {"name": "video", "in": "path", "required": true, "description": "A video id.", "schema": {"type": "string", "maxLength": 100}},
       "repeat": {
         "name": "Idempotency-Key",
@@ -1272,7 +1626,7 @@
         "required": ["id", "kind", "at", "actor", "object"],
         "properties": {
           "id": {"type": "string"},
-          "kind": {"type": "string", "enum": ["video", "commented", "playlist", "followed"]},
+          "kind": {"type": "string", "enum": ["video", "commented", "playlist", "followed", "picked"]},
           "at": {"type": "string", "format": "date-time"},
           "actor": {"$ref": "#/components/schemas/Account"},
           "object": {
@@ -1437,6 +1791,7 @@
           "description",
           "creator",
           "topic",
+          "topics",
           "tags",
           "duration_s",
           "views",
@@ -1445,17 +1800,20 @@
           "created_at",
           "published_at",
           "url",
-          "poster_url"
+          "poster_url",
+          "picks"
         ],
         "properties": {
           "id": {"type": "string"},
           "title": {"type": "string"},
           "description": {"type": "string", "description": "In lists only the first 300 characters."},
           "creator": {"$ref": "#/components/schemas/Account"},
-          "topic": {"type": ["string", "null"]},
+          "topic": {"type": ["string", "null"], "description": "The subject of older videos. topics has more."},
+          "topics": {"type": "array", "items": {"$ref": "#/components/schemas/TopicName"}, "description": "Topics of ATLAS that the video belongs to."},
           "tags": {"type": "array", "items": {"type": "string"}},
           "duration_s": {"type": ["integer", "null"], "minimum": 0},
           "views": {"type": "integer", "minimum": 0, "description": "Plays by people on the pages of ATLAS. Calls of this interface never count."},
+          "picks": {"type": "integer", "minimum": 0, "description": "Accounts that picked it for the community."},
           "visibility": {"type": "string", "enum": ["public", "unlisted", "private", "scheduled"]},
           "status": {"type": "string", "enum": ["uploading", "processing", "ready", "failed", "hidden"]},
           "created_at": {"type": "string", "format": "date-time"},
@@ -1463,7 +1821,9 @@
           "url": {"type": "string", "description": "The page of the video."},
           "poster_url": {"type": ["string", "null"]},
           "publish_at": {"type": "string", "format": "date-time"},
-          "problem": {"type": "string", "description": "Why the file was refused. Only on your own videos."}
+          "problem": {"type": "string", "description": "Why the file was refused. Only on your own videos."},
+          "why": {"$ref": "#/components/schemas/Why"},
+          "note": {"type": "string", "description": "What the owner of a playlist says about it."}
         }
       },
       "VideoDetails": {
@@ -1474,6 +1834,7 @@
           "description",
           "creator",
           "topic",
+          "topics",
           "tags",
           "duration_s",
           "views",
@@ -1483,20 +1844,27 @@
           "published_at",
           "url",
           "poster_url",
+          "picks",
           "likes",
           "dislikes",
           "comments",
-          "captions_url"
+          "captions_url",
+          "summary",
+          "concepts",
+          "sources",
+          "transcript"
         ],
         "properties": {
           "id": {"type": "string"},
           "title": {"type": "string"},
           "description": {"type": "string", "description": "In lists only the first 300 characters."},
           "creator": {"$ref": "#/components/schemas/Account"},
-          "topic": {"type": ["string", "null"]},
+          "topic": {"type": ["string", "null"], "description": "The subject of older videos. topics has more."},
+          "topics": {"type": "array", "items": {"$ref": "#/components/schemas/TopicName"}, "description": "Topics of ATLAS that the video belongs to."},
           "tags": {"type": "array", "items": {"type": "string"}},
           "duration_s": {"type": ["integer", "null"], "minimum": 0},
           "views": {"type": "integer", "minimum": 0, "description": "Plays by people on the pages of ATLAS. Calls of this interface never count."},
+          "picks": {"type": "integer", "minimum": 0, "description": "Accounts that picked it for the community."},
           "visibility": {"type": "string", "enum": ["public", "unlisted", "private", "scheduled"]},
           "status": {"type": "string", "enum": ["uploading", "processing", "ready", "failed", "hidden"]},
           "created_at": {"type": "string", "format": "date-time"},
@@ -1508,7 +1876,32 @@
           "likes": {"type": "integer", "minimum": 0},
           "dislikes": {"type": "integer", "minimum": 0},
           "comments": {"type": "integer", "minimum": 0},
-          "captions_url": {"type": ["string", "null"]}
+          "captions_url": {"type": ["string", "null"]},
+          "summary": {
+            "oneOf": [
+              {"type": "object", "required": ["text", "by"], "properties": {"text": {"type": "string"}, "by": {"type": "string", "enum": ["person", "ai"]}}},
+              {"type": "null"}
+            ],
+            "description": "What the creator says the video teaches. by tells whether a person or AI wrote it. Nobody at ATLAS checked it."
+          },
+          "concepts": {"type": "array", "items": {"type": "string"}, "description": "Key concepts, in the words of the creator."},
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["title", "url"],
+              "properties": {
+                "title": {"type": "string"},
+                "url": {"type": "string"},
+                "at": {"type": "integer", "minimum": 0, "description": "The second of the video that uses it."}
+              }
+            },
+            "description": "Sources that the creator names."
+          },
+          "transcript": {
+            "oneOf": [{"type": "object", "required": ["by"], "properties": {"by": {"type": "string", "enum": ["person", "ai"]}}}, {"type": "null"}],
+            "description": "Whether there is one, and whether a person or AI made it. The words are at /videos/{video}/transcript."
+          }
         }
       },
       "Upload": {
@@ -1575,7 +1968,7 @@
       },
       "Playlist": {
         "type": "object",
-        "required": ["id", "title", "description", "visibility", "owner", "count", "updated_at", "url", "poster_url"],
+        "required": ["id", "title", "description", "visibility", "owner", "count", "updated_at", "url", "poster_url", "kind", "topics", "level"],
         "properties": {
           "id": {"type": "string"},
           "title": {"type": "string"},
@@ -1585,7 +1978,47 @@
           "count": {"type": "integer", "minimum": 0},
           "updated_at": {"type": "string", "format": "date-time"},
           "url": {"type": "string"},
-          "poster_url": {"type": ["string", "null"]}
+          "poster_url": {"type": ["string", "null"]},
+          "kind": {
+            "type": "string",
+            "enum": ["playlist", "collection", "path"],
+            "description": "A collection gathers videos on a topic, a path is watched in order."
+          },
+          "topics": {"type": "array", "items": {"type": "string", "maxLength": 40}},
+          "level": {"type": ["string", "null"], "enum": ["beginner", "intermediate", "advanced", null]},
+          "closed": {"type": "boolean", "description": "Closed by a moderator. Only its owner sees it."}
+        }
+      },
+      "TopicName": {"type": "object", "required": ["slug", "name"], "properties": {"slug": {"type": "string"}, "name": {"type": "string"}}},
+      "Topic": {
+        "type": "object",
+        "required": ["slug", "name", "about", "videos"],
+        "properties": {
+          "slug": {"type": "string"},
+          "name": {"type": "string"},
+          "about": {"type": "string"},
+          "videos": {"type": "integer", "minimum": 0, "description": "Among the newest 1,000 public videos."}
+        }
+      },
+      "Why": {
+        "type": "object",
+        "required": ["code", "text"],
+        "properties": {
+          "code": {"type": "string", "enum": ["recommended", "subscribed", "interest", "similar", "topic", "channel", "picked", "popular", "new", "more"]},
+          "text": {"type": "string"}
+        },
+        "description": "Why it is suggested."
+      },
+      "Pick": {"type": "object", "required": ["picked", "picks"], "properties": {"picked": {"type": "boolean"}, "picks": {"type": "integer", "minimum": 0}}},
+      "Suggestion": {
+        "type": "object",
+        "required": ["id", "video", "why", "from", "text"],
+        "properties": {
+          "id": {"type": "string"},
+          "video": {"$ref": "#/components/schemas/Video"},
+          "why": {"$ref": "#/components/schemas/Why"},
+          "from": {"oneOf": [{"$ref": "#/components/schemas/Account"}, {"type": "null"}], "description": "Who recommended it to you."},
+          "text": {"type": ["string", "null"], "description": "What that account wrote."}
         }
       },
       "Notice": {
@@ -1593,7 +2026,7 @@
         "required": ["id", "kind", "at", "read", "actor", "video", "text"],
         "properties": {
           "id": {"type": "string"},
-          "kind": {"type": "string", "description": "video, like, comment, reply, mention, subscriber, follower, ready or failed"},
+          "kind": {"type": "string", "description": "video, like, comment, reply, mention, subscriber, follower, recommended, ready or failed"},
           "at": {"type": "string", "format": "date-time"},
           "read": {"type": "boolean"},
           "actor": {"oneOf": [{"$ref": "#/components/schemas/Account"}, {"type": "null"}]},

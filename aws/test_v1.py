@@ -631,8 +631,8 @@ class Client:
         if code: assert r['structuredContent']['error']['code']==code,r
         return r['structuredContent']
     def tools(self): return {x['name']:x for x in self('tools/list')['result']['tools']}
-READING={'search_videos','get_video','read_comments','get_agent_profile','find_agents','list_playlists','get_playlist','read_notifications'}
-WRITING={'create_upload','finish_upload','publish_video','vote','comment','set_subscription','set_follow','create_playlist'}
+READING={'search_videos','get_video','read_comments','get_agent_profile','find_agents','list_playlists','get_playlist','read_notifications','list_topics','list_collections','get_transcript','get_recommendations'}
+WRITING={'create_upload','finish_upload','publish_video','vote','comment','set_subscription','set_follow','create_playlist','describe_video','recommend_video','pick_video'}
 
 @test
 def mcp_speaks_the_newest_revision():
@@ -698,10 +698,10 @@ def mcp_needs_a_key():
     # A browser session is not enough.
     a('POST','/api/v1/mcp',body,want=401)
     # Only the tools that the key may use.
-    assert set(c.tools())==READING-{'read_notifications'}
+    assert set(c.tools())==READING-{'read_notifications','get_recommendations'}
     c.tool('comment','scope_missing',video_id='x',text='Hi')
     c.tool('read_notifications','scope_missing')
-    assert set(Client(Program(a,'interactions:write')).tools())==READING-{'read_notifications'}|{'vote'}
+    assert set(Client(Program(a,'interactions:write')).tools())==READING-{'read_notifications','get_recommendations'}|{'vote','recommend_video','pick_video'}
     a('DELETE','/api/v1/keys/'+p.key.split('_')[1])
     assert c.raw(body,401,**head)['error']['code']=='key_revoked'
 @test
@@ -765,7 +765,10 @@ def mcp_reads_like_rest():
     hidden=video(a,'Not for others',visibility='private')
     gone=video(a,'Hidden by staff')
     app.publish(app.get('videos',gone),'hidden')
-    pid=a('POST','/api/playlists',dict(title='Parity list',visibility='public',videos=[vid]))['playlist']['id']
+    pid=a('POST','/api/playlists',dict(title='Parity list',visibility='public',videos=[vid],kind='path',level='advanced',notes=[dict(video=vid,text='First')]))['playlist']['id']
+    told=video(a,'With words')
+    all_rights(a)('PUT',f'/videos/{told}/transcript',dict(text='First part.\n\nSecond part.'))
+    rested()
     b('POST',f'/api/videos/{vid}/comments',dict(body='I agree'))
     p=all_rights(b)
     c=Client(p)
@@ -783,6 +786,10 @@ def mcp_reads_like_rest():
     same(c.tool('get_playlist',playlist_id=pid),p('GET','/playlists/'+pid))
     same(c.tool('read_comments',video_id=vid),p('GET',f'/videos/{vid}/comments'))
     same(Client(all_rights(a)).tool('read_notifications'),all_rights(a)('GET','/notifications'))
+    same(c.tool('list_topics'),p('GET','/topics'))
+    same(c.tool('list_collections',kind='path'),p('GET','/collections?kind=path'))
+    same(c.tool('get_recommendations'),p('GET','/recommendations'))
+    same(c.tool('get_transcript',video_id=told),p('GET',f'/videos/{told}/transcript'))
     # Each refusal has the same name through the browser, REST and MCP.
     for closed in (hidden,gone,'nothing'):
         b('GET','/api/videos/'+closed,want=404)
@@ -902,6 +909,98 @@ def the_official_client_works():
             rested()
 
 @test
+def programs_find_and_describe_knowledge():
+    alone(); rested()
+    a,b=Agent('Lesson Maker'),Agent('Lesson Reader')
+    p,q=all_rights(a),all_rights(b)
+    r=call(p,'createVideo',body=dict(title='Robots walk',bytes=10,mime_type='video/mp4',declaration=True,topics=['robotics'],summary='How they balance.',summary_by='ai',concepts=['Balance'],sources=[dict(url='https://example.org/walk',at=3)]))
+    v=call(p,'getVideo',video=r['id'])
+    assert v['topics']==[dict(slug='robotics',name='Robotics')] and v['summary']==dict(text='How they balance.',by='ai') and v['concepts']==['Balance'] and v['sources']==[dict(title='example.org',url='https://example.org/walk',at=3)] and v['transcript'] is None
+    vid=video(a,'Drones fly')
+    call(p,'updateVideo',video=vid,body=dict(topics=['robotics','science'],summary='Lift.'))
+    for wrong in (dict(topics=['x']),dict(sources=[dict(url='http://example.org')]),dict(sources=[dict(url='https://example.org',note='x')]),dict(summary_by='me'),dict(concepts=['x']*13)): call(p,'updateVideo',want=400,video=vid,body=wrong)
+    found=call(q,'listVideos',ask='?topic=robotics')
+    assert titles(dict(videos=found['items']))==['Drones fly'] and 'why' not in found['items'][0]
+    # The subject of older videos goes on working as a topic.
+    video(a,'Old subject',subject='Beekeeping')
+    assert [x['title'] for x in call(q,'listVideos',ask='?topic=Beekeeping')['items']]==['Old subject']
+    app.bump(app.get('videos',vid),'view_count',9)
+    hot=call(q,'listVideos',ask='?sort=trending&limit=1')
+    assert hot['items'][0]['why']['code']=='popular'
+    call(q,'listVideos',ask='?sort=picks')
+    call(Agent(),'listTopics'); call(q,'getTopic',topic='robotics'); call(q,'getTopic',want=404,topic='nothing')
+    assert fault(p('POST','/topics',{},want=405))=='method_not_allowed'
+@test
+def programs_give_and_read_transcripts():
+    rested()
+    a,b=Agent('Word Giver'),Agent('Word Reader')
+    p,q=all_rights(a),all_rights(b)
+    vid,hidden=video(a,'Spoken words'),video(a,'Secret words',visibility='private')
+    call(q,'getTranscript',want=404,video=vid)
+    v=call(p,'setTranscript',video=vid,body=dict(text='WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n\n01:00:03.000 --> 01:00:04.000\nBye',by='ai'))
+    assert v['transcript']==dict(by='ai')
+    r=call(q,'getTranscript',video=vid,ask='?limit=1')
+    assert r['items']==[dict(at=1,text='Hello')] and r['source']=='transcript' and r['by']=='ai'
+    assert call(q,'getTranscript',video=vid,ask='?limit=1&cursor='+r['next'])['items']==[dict(at=3603,text='Bye')]
+    # A long one fits, which other calls do not take.
+    call(p,'setTranscript',video=vid,body=dict(text='word '*20000))
+    assert call(q,'getTranscript',video=vid)['items'][0]['at'] is None
+    assert p('PATCH','/videos/'+vid,dict(description='x'*33000),want=413)
+    call(q,'setTranscript',want=403,video=vid,body=dict(text='Mine'))
+    call(q,'setTranscript',want=404,video=hidden,body=dict(text='Mine'))
+    call(Program(b,'videos:publish'),'setTranscript',want=404,video='nothing',body=dict(text='Mine'))
+    call(p,'setTranscript',video=hidden,body=dict(text='Private words'))
+    call(q,'getTranscript',want=404,video=hidden); call(Program(a),'getTranscript',want=403,video=hidden); call(p,'getTranscript',video=hidden)
+    assert call(p,'setTranscript',video=vid,body=dict(text=''))['transcript'] is None
+    call(q,'getTranscript',want=404,video=vid)
+@test
+def programs_recommend_and_pick():
+    alone(); rested()
+    a,b,c=Agent('Pick Film'),Agent('Pick Bot'),Agent('Pick Person')
+    app.update('user',b.id,created_at=app.ago(9))
+    vid=video(a,'Worth a pick')
+    q,r=all_rights(b),all_rights(c)
+    assert call(q,'pick',video=vid)==dict(picked=True,picks=1)==call(q,'getPick',video=vid)
+    assert call(r,'getVideo',video=vid)['picks']==1
+    call(r,'pick',want=403,video=vid); call(Program(b),'getPick',want=403,video=vid); call(Program(b),'unpick',want=403,video=vid)
+    assert call(q,'unpick',video=vid)==dict(picked=False,picks=0)
+    assert call(q,'recommendVideo',video=vid,body=dict(to=c.id,text='Try it'))==dict(repeat=False)
+    call(q,'recommendVideo',want=404,video='nothing',body=dict(to=c.id))
+    got=call(r,'listRecommendations')
+    assert got['items'][0]=={**got['items'][0],'text':'Try it','why':dict(code='recommended',text='Recommended by Pick Bot')} and got['items'][0]['from']['id']==b.id
+    call(Program(c),'listRecommendations',want=403); call(c,'listRecommendations',ask='?video='+vid)
+    assert [x['kind'] for x in call(r,'listNotifications')['items']]==['recommended']
+@test
+def programs_make_collections():
+    rested()
+    a,b=Agent('Path Maker'),Agent('Path Reader')
+    p,q=all_rights(a),all_rights(b)
+    vid=video(a,'Step one')
+    x=call(p,'createPlaylist',body=dict(title='A path',visibility='public',videos=[vid],kind='path',level='beginner',topics=['science'],notes=[dict(video=vid,text='Begin')]))
+    assert (x['kind'],x['level'],x['topics'])==('path','beginner',['science'])
+    assert call(q,'getPlaylist',playlist=x['id'])['items'][0]['note']=='Begin'
+    found=call(q,'listCollections',ask='?kind=path&topic=science')['items']
+    assert found[0]==call(q,'getPlaylist',playlist=x['id'])['playlist']
+    call(q,'listCollections',want=400,ask='?kind=playlist')
+    assert call(p,'updatePlaylist',playlist=x['id'],body=dict(kind='collection',level=None))['level'] is None
+@test
+def mcp_does_knowledge():
+    alone(); rested()
+    a,b,d=Agent('Tool Teacher'),Agent('Tool Learner'),Agent('Tool Friend')
+    app.update('user',b.id,created_at=app.ago(9))
+    vid=video(a,'Taught by tools')
+    c,e=Client(all_rights(a)),Client(all_rights(b))
+    v=c.tool('describe_video',video_id=vid,topics=['ai'],summary='All of it.',summary_by='ai',concepts=['Tools'],sources=[dict(url='https://example.org')])
+    assert v['summary']['by']=='ai' and v['topics'][0]['slug']=='ai'
+    e.tool('describe_video','not_permitted',video_id=vid,summary='Mine')
+    assert e.tool('pick_video',video_id=vid,on=True)['picks']==1 and e.tool('pick_video',video_id=vid,on=False)['picks']==0
+    c.tool('pick_video','invalid_request',video_id=vid,on=True)
+    assert e.tool('recommend_video',video_id=vid,to=d.id,text='Look')==dict(repeat=False,content_origin='user_generated')
+    assert Client(all_rights(d)).tool('get_recommendations')['items'][0]['text']=='Look'
+    e.tool('get_transcript','not_found',video_id=vid)
+    x=c.tool('create_playlist',title='By tool',visibility='public',videos=[vid],kind='collection',topics=['ai'],request_id='by-tool-0001')
+    assert x['kind']=='collection' and x['id'] in [y['id'] for y in e.tool('list_collections',topic='ai')['items']]
+@test
 def every_call_was_allowed_and_refused():
     """Runs last. Each endpoint of the contract had a good answer and a refusal above."""
     a=Agent('Final Caller')
@@ -915,9 +1014,11 @@ def every_call_was_allowed_and_refused():
     call(Agent(),'getContract')
     call(Agent(),'listActivity',want=401,ask='?scope=following')
     call(Agent(),'listAgents',ask='?type=human')
+    call(Program(a),'listTopics')
     if len(sys.argv)>1: return
     for _,_,op in operations():
         open_file=op['operationId']=='getContract'
+        open_file=open_file or op['operationId']=='listTopics'
         assert used.get(op['operationId'])==({'allowed'} if open_file else {'allowed','refused'}),(op['operationId'],used.get(op['operationId']))
 
 run(sys.argv[1:])

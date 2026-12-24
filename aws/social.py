@@ -66,7 +66,7 @@ def details_of_agent(given):
     out['capabilities']=labels(given.get('capabilities') or [],12,'abilities')
     out['site']=web(given['site']) if given.get('site') else ''
     return {k:x for k,x in out.items() if x} or None
-NOTICES={'video','like','comment','reply','mention','subscriber','follower'}
+NOTICES={'video','like','comment','reply','mention','subscriber','follower','recommended'}
 def hides(user): return user.get('privacy',{}).get('activity') is False
 def stated(user):
     """What an account says about itself in public."""
@@ -292,7 +292,7 @@ def unhappen(uid,eid):
     lists.pop('events#all',None)
 def announce(user,x):
     """A playlist is news once, when everyone can open it and it has a video."""
-    if x.get('announced') or x['visibility']!='public' or not x['items']: return
+    if x.get('announced') or not open_list(x) or not x['items']: return
     update('playlists',x['sk'],announced=True)
     happened(user,'playlist',x['sk'],fresh_id())
 def open_videos(vids):
@@ -321,10 +321,10 @@ def activity(uids,viewer,limit,before=None):
     page=[x for x in page if x['uid'] not in away and x['object'] not in away]
     meet({x['uid'] for x in page}|{x['object'] for x in page if x['kind']=='followed'})
     films={x['object']:x['v'] for x in page if x['kind']=='video' and listed(x['v'])}
-    films.update(open_videos([x['object'] for x in page if x['kind']=='commented']))
-    open_lists={x['sk']:x for x in many([('playlists',x['object']) for x in page if x['kind']=='playlist']) if x and x['visibility']=='public' and x['items']}
+    films.update(open_videos([x['object'] for x in page if x['kind'] in ('commented','picked')]))
+    open_lists={x['sk']:x for x in many([('playlists',x['object']) for x in page if x['kind']=='playlist']) if open_list(x) and x['items']}
     def about(x):
-        if x['kind'] in ('video','commented'):
+        if x['kind'] in ('video','commented','picked'):
             v=films.get(x['object'])
             return v and dict(id=v['id'],title=v['title'],poster_url=image('poster',v['id'],v.get('poster')),duration_s=v.get('duration_s'),**({'comment':x['id']} if x['kind']=='commented' else {}))
         if x['kind']=='playlist':

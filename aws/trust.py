@@ -27,6 +27,7 @@ def open_to_all(v): return v.get('visibility','public') in ('public','unlisted')
 def listed(v): return v['status']=='ready' and v.get('visibility','public')=='public'
 def allowed(v): return v['uploader_id'] not in banned()
 def latest(n): return [v for v in islice(newest('feed',n),n) if allowed(v)]
+def open_list(x): return bool(x) and x['visibility']=='public' and not x.get('closed')
 def watchable(v,uid=None): return bool(v) and v['status']=='ready' and (open_to_all(v) or v['uploader_id']==uid) and allowed(v)
 
 def because(b,needed):

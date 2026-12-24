@@ -5,17 +5,17 @@ input; the rules themselves are the ones behind the pages, in social.py and inde
 import base64
 import keys
 from contract import CALLS, SCOPES, find, fits, given
-from social import *
+from knowledge import *
 
 CODES={400:'invalid_request',401:'sign_in_required',403:'not_permitted',404:'not_found',405:'method_not_allowed',409:'conflict',413:'too_large',415:'unsupported_media',422:'unusable',429:'rate_limited'}
 def problem(code,message,rid,name=None): return {'error':{'code':name or CODES.get(code,'unavailable'),'message':message,'request_id':rid}}
 
-def body_of(e):
+def body_of(e,most=32000):
     """The body of a call as text."""
     raw=e.get('body') or ''
     if raw: check(e['headers'].get('content-type','application/json').lower().startswith('application/json'),'Send JSON with the header Content-Type: application/json',415)
     if e.get('isBase64Encoded'): raw=base64.b64decode(raw).decode()
-    check(len(raw)<=32000,'The body can have up to 32,000 characters',413)
+    check(len(raw)<=most,f'The body can have up to {most:,} characters',413)
     return raw
 def marker(cursor,form):
     """Where the page before ended. Callers only hand back what they were given."""
@@ -29,7 +29,7 @@ def paged(items,end,**more):
     return dict(items=items,next=base64.urlsafe_b64encode(end.encode()).decode().rstrip('=') if end else None,**more)
 def page(found): return paged(found.pop('items'),found.pop('next'),**found)
 MOMENT=r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?\+00:00'
-ENTRY,EVENT,PLACE,OWN=r'\d{4}-\d\d-\d\d#[\w-]{1,80}',r'\d{19}[0-9a-f]{6,8}',r'\d{1,4}',MOMENT+r'#[\w-]{1,80}'
+ENTRY,EVENT,PLACE,OWN=r'\d{4}-\d\d-\d\d#[\w-]{1,80}',r'\d{19}[0-9a-f]{6,8}',r'\d{1,6}',MOMENT+r'#[\w-]{1,80}'
 
 class Call:
     """One call: who asks, with which rights, and what for. rules holds the functions behind the pages."""
@@ -61,19 +61,22 @@ class Call:
 
 def film(c):
     """A video as programs see it."""
-    own={k:x for k,x in (('publish_at',c.get('publish_at')),('problem',c.get('problem'))) if x}
+    own={k:x for k,x in (('publish_at',c.get('publish_at')),('problem',c.get('problem')),('note',c.get('note'))) if x}
+    if c.get('why'): own['why']={k:c['why'][k] for k in ('code','text')}
     return dict(id=c['id'],title=c['title'],description=c['description'],creator=dict(id=c['uploader_id'],type=kind_of(c.get('creator_type')),name=c['uploader_name'],handle=c.get('uploader_handle'),avatar_url=c.get('uploader_avatar')),
-        topic=c.get('subject') or None,tags=c.get('tags',[]),duration_s=c.get('duration_s'),views=c.get('view_count',0),visibility=c.get('visibility','public'),status=c['status'],created_at=c['created_at'],published_at=c.get('published_at') or (c['created_at'] if listed(c) else None),url=f"{PUBLIC_ORIGIN}/watch/{c['id']}",poster_url=c.get('poster_url'),**own)
+        topic=c.get('subject') or None,tags=c.get('tags',[]),topics=c['topics'],duration_s=c.get('duration_s'),views=c.get('view_count',0),picks=max(0,c.get('picks',0)),visibility=c.get('visibility','public'),status=c['status'],created_at=c['created_at'],published_at=c.get('published_at') or (c['created_at'] if listed(c) else None),url=f"{PUBLIC_ORIGIN}/watch/{c['id']}",poster_url=c.get('poster_url'),**own)
 def details(me,v):
     c=me.rules.cards([v],True)[0]
     if c.get('problem'): c['problem']=me.rules.PROBLEMS.get(c['problem'],c['problem'])
     likes,dislikes,said=[tally(p+v['id']) for p in ('likes#','dislikes#','comments#')]
-    return dict(film(c),likes=likes,dislikes=dislikes,comments=said,captions_url=image('captions',v['id'],v.get('captions')))
+    deep=known_about(v)
+    if deep['transcript']: deep['transcript']={'by':deep['transcript']['by']}
+    return dict(film(c),**deep,likes=likes,dislikes=dislikes,comments=said,captions_url=image('captions',v['id'],v.get('captions')))
 def remark(x):
     """A comment as programs see it."""
     return dict(id=x['id'],body=x['body'],author=card(x['author_id']),created_at=x['created_at'],edited_at=x.get('edited_at'),likes=x['likes'],replies=x['replies'],pinned=x.get('pinned',False))
 def collection(x):
-    return dict(id=x['id'],title=x['title'],description=x['description'],visibility=x['visibility'],owner=card(x['owner_id']),count=x['count'],updated_at=x['updated_at'],url=f"{PUBLIC_ORIGIN}/playlist/{x['id']}",poster_url=x['poster_url'])
+    return dict(id=x['id'],title=x['title'],description=x['description'],visibility=x['visibility'],owner=card(x['owner_id']),count=x['count'],updated_at=x['updated_at'],url=f"{PUBLIC_ORIGIN}/playlist/{x['id']}",poster_url=x['poster_url'],**{k:x[k] for k in ('kind','topics','level','closed') if k in x})
 def slice_of(found,me):
     """A page of a short list that is here as a whole."""
     at,n=int(marker(me.q.get('cursor'),PLACE) or 0),me.q['limit']
@@ -152,8 +155,10 @@ def listVideos(me):
         for c in out:
             if c.get('problem'): c['problem']=me.rules.PROBLEMS.get(c['problem'],c['problem'])
         return paged([film(c) for c in out],order[n-1] if len(order)>n else None)
-    by_place=bool(q.get('q')) or q.get('sort') in ('views','old')
-    ask={'limit':str(n),'before':marker(q.get('cursor'),PLACE if by_place else MOMENT),'channel':q.get('creator'),'subject':q.get('topic'),**{k:q.get(k,'') for k in ('q','sort','length','date')}}
+    by_place=bool(q.get('q')) or q.get('sort') in ('views','old','trending','picks')
+    # Before there were topics, this was the subject that a video names.
+    about='topic' if q.get('topic') in shown_topics() else 'subject'
+    ask={'limit':str(n),'before':marker(q.get('cursor'),PLACE if by_place else MOMENT),'channel':q.get('creator'),about:q.get('topic'),**{k:q.get(k,'') for k in ('q','sort','length','date')}}
     found=me.rules.catalog(me.uid,me.user,ask)
     return paged([film(c) for c in found['videos']],found['next'],**({'corrected':found['corrected']} if 'corrected' in found else {}))
 def getVideo(me): return details(me,me.video())
@@ -176,6 +181,19 @@ def getPlayback(me):
     return dict(urls=links,expires_at=keys.after(7200))
 def saveProgress(me): return me.ask('progress','POST',me.b,v=me.video())
 def votes(r): return dict(vote='like' if r['liked'] else 'dislike' if r['disliked'] else None,likes=r['count'],dislikes=r['dislikes'])
+def getPick(me): return picked_by(me.uid,me.video())
+def pick_(me): return pick(me.user,me.video(),True,me.rules.bump)
+def unpick(me): return pick(me.user,me.video(),False,me.rules.bump)
+def recommendVideo(me): return send_to(me.user,me.video(),me.b)
+def getTranscript(me):
+    said=spoken(me.video())
+    part,end=slice_of(said.pop('items'),me)
+    return paged(part,end,**said)
+def setTranscript(me):
+    v=me.video()
+    check(v['uploader_id']==me.uid,'Not permitted',403)
+    me.rules.told(me.uid,v,me.b['text'],me.b.get('by','person'))
+    return details(me,get('videos',v['id']))
 def vote(me): return votes(me.ask('likes','POST',me.b,v=me.video()))
 def unvote(me): return votes(me.ask('likes','DELETE',v=me.video()))
 
@@ -215,6 +233,29 @@ def updatePlaylist(me): return collection(lists_(me,'PATCH',me.b)['playlist'])
 def deletePlaylist(me): return lists_(me,'DELETE')
 def addToPlaylist(me): return collection(lists_(me,'POST')['playlist'])
 def removeFromPlaylist(me): return collection(lists_(me,'DELETE')['playlist'])
+
+# Knowledge
+def listTopics(me): return dict(items=[topic_card(x) for x in shown_topics()],next=None)
+def getTopic(me):
+    slug=me.at['topic']
+    check(slug in shown_topics(),'Topic not found',404)
+    return dict(topic_card(slug),collections=[collection(x) for x in collections({'topic':slug},6)['items']])
+def listCollections(me):
+    found=collections(me.q,me.q['limit'],marker(me.q.get('cursor'),OWN))
+    return paged([collection(x) for x in found['items']],found['next'])
+def listRecommendations(me):
+    n=me.q['limit']
+    if me.q.get('video'):
+        me.at['video']=me.q['video']
+        found,why=near(me.video(),n)
+    else:
+        found,why,_=suggest(me.uid,me.user)
+        found=found[:n]
+    out=[]
+    for v,c in zip(found,me.rules.cards(found)):
+        x=why(v)
+        out.append(dict(id=v['id'],video=film(c),why={k:x[k] for k in ('code','text')},**{'from':x.get('account')},text=x.get('note')))
+    return dict(items=out,next=None)
 
 # Notifications
 def listNotifications(me):
