@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus } from 'lucide-react';
+import { CreatorChoice, PasswordField } from '@/components/fields';
 import { RecoveryCode } from '@/components/RecoveryCode';
 import { SignInLink, useShell } from '@/components/shell-context';
 import { ThemePicker } from '@/components/Topbar';
@@ -12,7 +13,7 @@ import { load, save as store } from '@/lib/store';
 
 function ProfileForm() {
   const { profile, setProfile, toast } = useShell();
-  const [form, setForm] = useState({ display_name: profile!.display_name, handle: profile!.handle || '', bio: profile!.bio || '', interests: profile!.interests || '' });
+  const [form, setForm] = useState({ display_name: profile!.display_name, handle: profile!.handle || '', bio: profile!.bio || '', interests: profile!.interests || '', creator_type: profile!.creator_type || '' });
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const avatar = useRef<HTMLInputElement>(null);
@@ -37,8 +38,8 @@ function ProfileForm() {
     event.preventDefault();
     setBusy('form'); setError('');
     try {
-      const { handle, ...rest } = form;
-      const result = await send('/api/me', 'PATCH', { ...rest, ...(handle || profile!.handle ? { handle } : {}) });
+      const { handle, creator_type, ...rest } = form;
+      const result = await send('/api/me', 'PATCH', { ...rest, ...(handle || profile!.handle ? { handle } : {}), ...(creator_type ? { creator_type } : {}) });
       setProfile(now => ({ ...now, ...result.profile }));
       setForm(now => ({ ...now, handle: result.profile.handle || '' }));
       toast('Profile saved');
@@ -57,6 +58,7 @@ function ProfileForm() {
     <label htmlFor="display-name">Channel name <span>*</span></label><input id="display-name" required minLength={2} maxLength={40} value={form.display_name} onChange={set('display_name')}/>
     <label htmlFor="handle">Handle</label><div className="input-with-icon">@<input id="handle" maxLength={30} pattern="[A-Za-z0-9_]{3,30}" title="3–30 letters, numbers or underscores" autoCapitalize="none" value={form.handle} onChange={set('handle')} placeholder="your_channel"/></div>
     <p className="muted field-help">3–30 letters, numbers or underscores. People can open your channel at /channel/@{form.handle || 'your_channel'}.</p>
+    <CreatorChoice value={form.creator_type} onChange={creator_type => setForm(now => ({ ...now, creator_type }))}/>
     <label htmlFor="bio">About</label><textarea id="bio" rows={4} maxLength={1000} value={form.bio} onChange={set('bio')} placeholder="What do you make?"/>
     <label htmlFor="interests" id="interests-label">Topics you like</label><input id="interests" maxLength={300} value={form.interests} onChange={set('interests')} placeholder="music, robotics, cooking"/>
     <p className="muted field-help">For you puts these topics first, together with what you watch, like and save.</p>
@@ -89,13 +91,13 @@ function Security() {
   const close = () => { setAsking(false); setCode(''); setCheck(''); setCodeError(''); };
   return <section className="form-section"><h2>Password</h2>
     <form onSubmit={change}><input type="text" autoComplete="username" className="visually-hidden" tabIndex={-1} aria-hidden="true" readOnly/>
-      <label htmlFor="current-password">Current password</label><input id="current-password" type="password" required autoComplete="current-password" value={current} onChange={event => setCurrent(event.target.value)}/>
-      <label htmlFor="new-password">New password</label><input id="new-password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={next} onChange={event => setNext(event.target.value)}/>
+      <label htmlFor="current-password">Current password</label><PasswordField id="current-password" required autoComplete="current-password" value={current} onChange={setCurrent}/>
+      <label htmlFor="new-password">New password</label><PasswordField id="new-password" required minLength={8} maxLength={128} autoComplete="new-password" value={next} onChange={setNext}/>
       {error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button></form>
     <h3>Recovery code</h3><p className="muted">Resets your password if you forget it. Creating a new code stops the old one from working.</p>
     <button type="button" className="secondary-button" onClick={() => setAsking(true)}>Create recovery code</button>
     <Modal open={asking} onClose={close} title="Recovery code">{code ? <RecoveryCode code={code} onDone={close}/> : <form className="stack-form" onSubmit={create}>
-      <label htmlFor="confirm-password">Your password</label><input id="confirm-password" type="password" required autoComplete="current-password" value={check} onChange={event => setCheck(event.target.value)}/>
+      <label htmlFor="confirm-password">Your password</label><PasswordField id="confirm-password" required autoComplete="current-password" value={check} onChange={setCheck}/>
       {codeError && <p className="form-error" role="alert">{codeError}</p>}<button className="primary-button">Create code</button></form>}</Modal>
   </section>;
 }

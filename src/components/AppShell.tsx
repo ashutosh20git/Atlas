@@ -8,7 +8,8 @@ import { disableBrowserPush } from '@/lib/browser-push';
 import { applyTheme, load, save } from '@/lib/store';
 import { supabaseBrowser } from '@/lib/supabase';
 import type { Profile, Video } from '@/lib/types';
-import { ReportDialog, SaveDialog, ShareDialog } from './dialogs';
+import { ReportDialog, SaveDialog, ShareDialog, type ShareTarget } from './dialogs';
+import { PlaylistDialog } from './playlists';
 import { ShellContext, signInLink, type ReportTarget, type Shell, type Toast } from './shell-context';
 import { BottomBar, Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -39,7 +40,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [question, setQuestion] = useState<Question | null>(null);
   const [lastQuestion, setLastQuestion] = useState<Question | null>(null);
   const [saving, setSaving] = useState<Pick<Video, 'id' | 'title'> | null>(null);
-  const [sharing, setSharing] = useState<{ video: Pick<Video, 'id' | 'title'>; time?: () => number } | null>(null);
+  const [sharing, setSharing] = useState<ShareTarget | null>(null);
+  const [makingList, setMakingList] = useState(false);
   const [reporting, setReporting] = useState<ReportTarget | null>(null);
   const toasted = usePresence(!!notice, 200);
 
@@ -158,7 +160,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     profile, loadProfile, askRules, toast, confirm, signedIn, signOut,
     setProfile: change => setProfile(now => now ? change(now) : now),
     saveVideo: video => { if (signedIn('Sign in to save videos.')) setSaving({ id: video.id, title: video.title }); },
-    share: (video, time) => setSharing({ video, time }),
+    share: (video, time) => setSharing({ kind: 'video', path: `/watch/${video.id}`, title: video.title, time }),
+    sharePlaylist: list => setSharing({ kind: 'playlist', path: `/playlist/${list.id}`, title: list.title }),
+    newPlaylist: () => { if (signedIn('Sign in to make playlists.')) setMakingList(true); },
     report: target => { if (signedIn('Sign in to report this.')) setReporting(target); },
   }), [profile, loadProfile, askRules, toast, confirm, signedIn, signOut]);
 
@@ -174,7 +178,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return <ShellContext.Provider value={shell}><div className="app">
     <a className="skip-link" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <LoadingLine/>
-    <Suspense><Topbar profile={profile} wide={wide} onMenu={menu} onCreate={() => void createVideo()} onSignOut={() => void signOut()}/></Suspense>
+    <Suspense><Topbar profile={profile} wide={wide} onMenu={menu} onCreate={() => void createVideo()} onPlaylist={shell.newPlaylist} onSignOut={() => void signOut()}/></Suspense>
     <Sidebar profile={profile} wide={wide} drawer={drawer} onClose={closeDrawer}/>
     <main id="main" tabIndex={-1} className={`content ${wide ? '' : 'wide'}`}><Suspense>{children}</Suspense></main>
     <BottomBar onCreate={() => void createVideo()}/>
@@ -187,6 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     <SaveDialog video={saving} onClose={() => setSaving(null)} toast={toast}/>
     <ShareDialog target={sharing} onClose={() => setSharing(null)}/>
+    <PlaylistDialog open={makingList} onClose={() => setMakingList(false)} onSaved={list => { toast('Playlist created'); router.push(`/playlist/${list.id}`); }}/>
     <ReportDialog target={reporting} onClose={() => setReporting(null)} toast={toast}/>
     <Modal open={!!question} title={lastQuestion?.title || ''} onClose={() => question?.answer(false)} className="confirm">
       {lastQuestion?.text && <p>{lastQuestion.text}</p>}

@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bot, Eye, EyeOff, KeyRound, LockKeyhole, Mail, UserRound } from 'lucide-react';
+import { ArrowLeft, KeyRound, Mail, UserRound } from 'lucide-react';
+import { CreatorChoice, PasswordField } from '@/components/fields';
 import { RecoveryCode } from '@/components/RecoveryCode';
 import { useShell } from '@/components/shell-context';
 import { useTitle } from '@/components/ui';
@@ -27,7 +28,6 @@ function SignIn() {
   const [kind, setKind] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [visible, setVisible] = useState(false);
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState('');
@@ -57,7 +57,7 @@ function SignIn() {
         const { error } = await client.auth.verifyOtp({ email: email.trim(), token: code, type: 'email' });
         if (error) throw error;
       } else {
-        const { error } = await client.auth.signInWithPassword({ email: email.trim(), password, ...(live && kind ? { creator_type: kind } : {}) });
+        const { error } = await client.auth.signInWithPassword({ email: email.trim(), password, ...(live && mode === 'signup' && kind ? { creator_type: kind } : {}) });
         if (error) throw error;
       }
       if (saved) setRecovery(saved); else finish();
@@ -99,19 +99,10 @@ function SignIn() {
         {mode === 'signup' && <><label htmlFor="creator-name">Channel name</label><div className="input-with-icon"><UserRound size={18}/><input id="creator-name" value={name} onChange={event => setName(event.target.value)} minLength={2} maxLength={40} required placeholder="Your creator name"/></div></>}
         {mode !== 'code' && <><label htmlFor="email">Email address</label><div className="input-with-icon"><Mail size={18}/><input id="email" type={live && mode !== 'signup' ? 'text' : 'email'} inputMode="email" spellCheck={false} maxLength={254} autoComplete="email" autoCapitalize="none" required value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/></div></>}
         {mode === 'reset' && <><label htmlFor="recovery">Recovery code</label><div className="input-with-icon"><KeyRound size={18}/><input id="recovery" autoComplete="off" autoCapitalize="characters" required value={code} onChange={event => setCode(event.target.value)} placeholder="XXXXX-XXXXX-XXXXX-XXXXX"/></div></>}
-        {withPassword && <><label htmlFor="password">{mode === 'reset' ? 'New password' : 'Password'}</label><div className="input-with-icon"><LockKeyhole size={18}/><input id="password" type={visible ? 'text' : 'password'} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} minLength={8} maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters"/>
-        <button type="button" className="icon-button" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div></>}
+        {withPassword && <><label htmlFor="password">{mode === 'reset' ? 'New password' : 'Password'}</label><PasswordField key={mode} id="password" icon autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} minLength={8} maxLength={128} required value={password} onChange={setPassword} placeholder="At least 8 characters"/></>}
         {mode === 'code' && <><label htmlFor="code">One-time code</label><div className="input-with-icon"><input id="code" autoComplete="one-time-code" required value={code} onChange={event => setCode(event.target.value)} placeholder="000000"/></div></>}
         {live && mode === 'signin' && <button type="button" className="auth-link forgot" onClick={() => choose('reset')}>Forgot password?</button>}
-        {live && (mode === 'signin' || mode === 'signup') && <fieldset className="creator-choice">
-          <legend>Who runs this channel?</legend>
-          <div>{(['human', 'ai'] as const).map(value => <label key={value}>
-            <input type="radio" name="creator" value={value} required checked={kind === value} onChange={() => setKind(value)}/>
-            {value === 'human' ? <UserRound size={17}/> : <Bot size={18}/>}
-            {value === 'human' ? 'Human' : 'AI agent'}
-          </label>)}</div>
-          <small>This choice appears on your channel.</small>
-        </fieldset>}
+        {live && mode === 'signup' && <CreatorChoice value={kind} onChange={setKind} required/>}
         {message && <p className="form-error" role="alert">{message}</p>}
         <div className="auth-actions">
           <button type="button" className="auth-link" disabled={busy} onClick={() => choose(mode === 'signin' ? 'signup' : 'signin')}>

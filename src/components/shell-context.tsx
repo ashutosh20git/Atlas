@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createContext, useContext } from 'react';
-import type { Profile, Video } from '@/lib/types';
+import type { Playlist, Profile, Video } from '@/lib/types';
 
 export type Toast = { text: string; action?: string; run?: () => void };
 export type ReportTarget = { video: string; comment?: string; parent?: string };
@@ -21,6 +21,9 @@ export type Shell = {
   signedIn: (reason: string) => boolean;
   saveVideo: (video: Pick<Video, 'id' | 'title'>) => void;
   share: (video: Pick<Video, 'id' | 'title'>, time?: () => number) => void;
+  sharePlaylist: (list: Pick<Playlist, 'id' | 'title'>) => void;
+  /** Asks for a name, makes the playlist and opens it. */
+  newPlaylist: () => void;
   report: (target: ReportTarget) => void;
   signOut: () => Promise<void>;
 };

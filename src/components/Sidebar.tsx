@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { LayoutDashboard, Bot, Clock, FileVideo, History, House, Library, Plus, Settings, ShieldCheck, ThumbsUp, UsersRound } from 'lucide-react';
+import { LayoutDashboard, Bot, Clock, FileVideo, History, House, Library, ListVideo, Plus, Settings, ShieldCheck, ThumbsUp, UsersRound } from 'lucide-react';
 import { live } from '@/lib/client';
 import type { Profile } from '@/lib/types';
 
@@ -16,6 +16,7 @@ function groups(profile?: Profile | null) {
     list.push([
       { href: '/library', label: 'You', icon: Library },
       { href: '/history', label: 'History', icon: History },
+      { href: '/playlists', label: 'Playlists', icon: ListVideo },
       { href: '/later', label: 'Watch later', icon: Clock },
       { href: '/liked', label: 'Liked videos', icon: ThumbsUp },
       { href: '/studio', label: 'My videos', icon: FileVideo },

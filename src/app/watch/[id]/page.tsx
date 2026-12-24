@@ -4,7 +4,7 @@ import { creatorLabel } from '@/lib/creator';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bookmark, Flag, ListVideo, LockKeyhole, MoreHorizontal, Pencil, Forward } from 'lucide-react';
+import { Bookmark, Flag, LockKeyhole, MoreHorizontal, Pencil, Forward, Repeat, Shuffle } from 'lucide-react';
 import { Comments } from '@/components/Comments';
 import { Description } from '@/components/Description';
 import { LikeButton } from '@/components/LikeButton';
@@ -17,6 +17,7 @@ import { CardSkeletons, VideoRow } from '@/components/VideoCard';
 import { api, ApiError, live, reason, tracked } from '@/lib/client';
 import { chapters, count } from '@/lib/format';
 import { preview, setPreview, trip } from '@/lib/guard';
+import { inOrder, readQueue, saveQueue, shuffled, type Queue } from '@/lib/queue';
 import { recordInterest } from '@/lib/interests';
 import { load as stored, save } from '@/lib/store';
 import type { Playlist, Video } from '@/lib/types';
@@ -33,7 +34,10 @@ function Watch({ id }: { id: string }) {
   const [subscribers, setSubscribers] = useState<number>();
   const [related, setRelated] = useState<Video[] | null>(null);
   const [list, setList] = useState<{ playlist: Playlist; videos: Video[] } | null>(null);
+  const [queue, setQueue] = useState<Queue>({ order: null, loop: false });
   const [theatre, setTheatre] = useState(false);
+  const page = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
   const player = useRef<PlayerHandle>(null);
   const early = useRef(preview(id));
   const video = data?.video;
@@ -72,19 +76,38 @@ function Watch({ id }: { id: string }) {
   useEffect(() => {
     if (!listId) return;
     let active = true;
+    setQueue(readQueue(listId));
     api(`/api/playlists/${encodeURIComponent(listId)}`).then(result => { if (active) setList(result); }).catch(() => {});
     return () => { active = false; };
   }, [listId]);
 
+  // In one column the playlist sits right below the player, not after the comments.
+  const drawn = !error?.missing && (!error || !!data);
+  useEffect(() => {
+    if (!page.current) return;
+    const watcher = new ResizeObserver(([entry]) => setNarrow(getComputedStyle(entry.target).gridTemplateColumns.split(' ').length < 2));
+    watcher.observe(page.current);
+    return () => watcher.disconnect();
+  }, [drawn]);
+
   const parts = useMemo(() => chapters(video?.description || ''), [video?.description]);
-  const at = list ? list.videos.findIndex(item => item.id === id) : -1;
-  const next = (at >= 0 && list!.videos[at + 1]) || related?.[0] || null;
-  const inList = at >= 0 && !!list!.videos[at + 1];
+  const queued = useMemo(() => list ? inOrder(list.videos, queue.order) : [], [list, queue.order]);
+  const at = queued.findIndex(item => item.id === id);
+  const following = at < 0 ? null : queued[at + 1] || (queue.loop ? queued[0] : null);
+  const next = following || related?.[0] || null;
+  const inList = !!following;
   const onNext = useCallback(() => {
     if (!next) return;
     setPreview(next.id, next);
     router.push(`/watch/${next.id}${inList ? `?list=${listId}` : ''}`);
   }, [next, inList, listId, router]);
+  const setPlaying = (change: Partial<Queue>) => { const value = { ...queue, ...change }; setQueue(value); saveQueue(listId!, value); };
+  // The list opens at the video that is playing.
+  const rows = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = rows.current?.querySelector<HTMLElement>('.video-row.active');
+    if (row) rows.current!.scrollTop = row.offsetTop - rows.current!.offsetTop - 8;
+  }, [at, queued.length]);
   const onTheatre = useCallback(() => setTheatre(now => { save('theatre', !now); return !now; }), []);
   const onTime = useCallback((time: number) => player.current?.seek(time), []);
 
@@ -108,16 +131,21 @@ function Watch({ id }: { id: string }) {
       : <p>This video is hidden.</p>}
       {(video.status === 'failed' || video.status === 'uploading') && <Link href="/upload" className="secondary-button">Go to upload</Link>}</div></div>;
 
+  const playing = list && <section className="queue" aria-label={`Playlist: ${list.playlist.title}`}>
+    <header><div><Link href={`/playlist/${list.playlist.id}`}><strong>{list.playlist.title}</strong></Link><small>{list.playlist.owner_name} · {at >= 0 ? `${at + 1} of ${queued.length}` : count(queued.length, 'video')}</small></div>
+      <button type="button" className="icon-button" aria-label="Loop playlist" title="Loop playlist" aria-pressed={queue.loop} onClick={() => setPlaying({ loop: !queue.loop })}><Repeat size={19}/></button>
+      <button type="button" className="icon-button" aria-label="Shuffle playlist" title="Shuffle playlist" aria-pressed={!!queue.order} onClick={() => setPlaying({ order: queue.order ? null : shuffled(list.videos.map(item => item.id), id) })}><Shuffle size={18}/></button></header>
+    <div className="row-list" ref={rows}>{queued.map((item, i) => <div className="queue-item" key={item.id}><b aria-hidden="true">{item.id === id ? '▶' : i + 1}</b><VideoRow video={item} query={`?list=${list.playlist.id}`} active={item.id === id}/></div>)}</div></section>;
+
   const side = <aside className="watch-side">
-    {list && <section className="queue" aria-label={`Playlist: ${list.playlist.title}`}><header><ListVideo size={18}/><div><Link href={`/playlist/${list.playlist.id}`}><strong>{list.playlist.title}</strong></Link><small>{at + 1} of {list.videos.length}</small></div></header>
-      <div className="row-list">{list.videos.map(item => <VideoRow key={item.id} video={item} query={`?list=${list.playlist.id}`} active={item.id === id}/>)}</div></section>}
+    {!narrow && playing}
     <h2 className="watch-side-head">Up next</h2>
     {!related && (!video || ready) ? <CardSkeletons rows count={5}/> : related?.length ? <div className="row-list">{related.map(item => <VideoRow key={item.id} video={item}/>)}</div>
       : <><p className="muted">Explore what other creators decided to make.</p><Link className="secondary-button" href="/">Browse videos</Link></>}
   </aside>;
 
-  return <div className={`watch-page ${theatre ? 'theatre' : ''}`}>
-    <div className="watch-player">{head}</div>
+  return <div ref={page} className={`watch-page ${theatre ? 'theatre' : ''}`}>
+    <div className="watch-player">{head}{narrow && playing}</div>
     <div className="watch-main">
       {title ? <h1>{title}</h1> : <div className="skeleton line title"/>}
       {video && video.visibility && video.visibility !== 'public' && <p className="visibility-note"><LockKeyhole size={15}/> {video.visibility === 'unlisted' ? 'Unlisted: anyone with the link can watch' : video.visibility === 'scheduled' ? `Scheduled for ${new Date(video.publish_at!).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : 'Private: only you can watch'}</p>}

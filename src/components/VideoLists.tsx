@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ListVideo, Lock, LogIn } from 'lucide-react';
+import { ListVideo, LogIn } from 'lucide-react';
 import { live, reason, send } from '@/lib/client';
 import { useFeed } from '@/lib/feed';
 import type { Playlist, Video } from '@/lib/types';
+import { audiences } from './fields';
 import { NotFoundMessage } from './NotFoundMessage';
 import { SignInLink, useShell } from './shell-context';
 import { Empty, Problem, useTitle } from './ui';
@@ -56,10 +57,10 @@ export function LibraryPage({ kind, icon }: { kind: keyof typeof kinds; icon: Re
 }
 
 export function PlaylistGrid({ playlists }: { playlists: Playlist[] }) {
-  return <div className="playlist-grid">{playlists.map(list => <Link key={list.id} href={`/playlist/${list.id}`} className="playlist-card">
+  return <div className="playlist-grid">{playlists.map(list => { const Audience = audiences[list.visibility].icon; return <Link key={list.id} href={`/playlist/${list.id}`} className="playlist-card">
     <PlaylistPicture list={list}/>
-    <strong>{list.title}</strong><small>{list.visibility === 'private' ? <><Lock size={12}/> Private</> : 'Public'} · {list.count} video{list.count === 1 ? '' : 's'}</small>
-  </Link>)}</div>;
+    <strong>{list.title}</strong><small><Audience size={12}/> {audiences[list.visibility].label} · {list.count} video{list.count === 1 ? '' : 's'}</small>
+  </Link>; })}</div>;
 }
 
 function PlaylistPicture({ list }: { list: Playlist }) {

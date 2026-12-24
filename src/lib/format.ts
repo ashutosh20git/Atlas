@@ -27,6 +27,12 @@ export function clock(value: number) {
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`;
 }
 
+/** The length of a playlist, such as 4 min or 1 h 5 min. */
+export function span(value: number) {
+  const minutes = Math.round(value / 60);
+  return value < 60 ? `${Math.round(value)} sec` : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
 /** Seconds from text such as 1:05 or 1:02:03. */
 export function seconds(text: string) {
   return text.split(':').reduce((total, part) => total * 60 + Number(part), 0);

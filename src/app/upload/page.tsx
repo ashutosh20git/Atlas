@@ -4,10 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Check, CheckCircle2, Info, Pause, Play, UploadCloud } from 'lucide-react';
 import * as tus from 'tus-js-client';
+import { PlaylistSelect } from '@/components/playlists';
 import { SignInLink, useShell } from '@/components/shell-context';
 import { useTitle } from '@/components/ui';
 import { blank, CaptionsPicker, detailsBody, TextFields, ThumbnailPicker, VisibilityFields, type Details } from '@/components/VideoFields';
-import { api, ApiError, live, putFile } from '@/lib/client';
+import { api, ApiError, live, putFile, send } from '@/lib/client';
 import { setGuard } from '@/lib/guard';
 import { makePoster } from '@/lib/poster';
 import { supabaseBrowser } from '@/lib/supabase';
@@ -21,7 +22,7 @@ type UploadRecord = {
 };
 
 type UploadDraft = UploadRecord & {
-  form?: Partial<Details> & { title: string; description: string; declaration: boolean };
+  form?: Partial<Details> & { title: string; description: string; declaration: boolean; playlist?: string };
 };
 
 type Stage = 'idle' | 'uploading' | 'paused' | 'finalizing' | 'done';
@@ -92,6 +93,7 @@ export default function UploadPage() {
   const { profile, askRules, confirm, toast } = useShell();
   const [file, setFile] = useState<File | null>(null);
   const [details, setDetails] = useState<Details>(blank);
+  const [playlist, setPlaylist] = useState('');
   const [declaration, setDeclaration] = useState(false);
   const [poster, setPoster] = useState<Blob | null>(null);
   const [captions, setCaptions] = useState<{ name: string; file: Blob } | null>(null);
@@ -163,9 +165,9 @@ export default function UploadPage() {
     const saved = profile ? readDraft(draftKey(profile.id, selected)) : null;
     setResumeAvailable(!!saved);
     if (saved?.form) {
-      const { declaration: agreed, ...form } = saved.form;
+      const { declaration: agreed, playlist: list = '', ...form } = saved.form;
       setDetails({ ...blank, ...form });
-      setDeclaration(agreed);
+      setDeclaration(agreed); setPlaylist(list);
     } else {
       setDetails(now => ({ ...now, title: selected.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 120) }));
     }
@@ -229,7 +231,7 @@ export default function UploadPage() {
       if (!record) throw new Error('Could not create the video');
       if (resuming && live) await api(`/api/videos/${record.id}`, { method: 'PATCH', body: JSON.stringify(detailsBody(details)) });
       const uploadRecord = record;
-      saveDraft(key, { ...uploadRecord, form: { ...details, declaration } });
+      saveDraft(key, { ...uploadRecord, form: { ...details, declaration, playlist } });
       setResumeAvailable(!!readDraft(key));
 
       if (process.env.NEXT_PUBLIC_ATLAS_AWS) {
@@ -243,6 +245,7 @@ export default function UploadPage() {
         const extras = await Promise.allSettled([poster && steady(() => putFile('poster', poster, uploadRecord.id)), captions && steady(() => putFile('captions', captions.file, uploadRecord.id))]);
         if (extras.some(item => item.status === 'rejected')) toast('The thumbnail or captions did not upload. Add them again from My videos.');
         await completeUpload(uploadRecord.id,3);
+        if (playlist) await steady(() => send(`/api/playlists/${playlist}`, 'POST', { videos: [uploadRecord.id] })).catch(() => toast('The video was not added to the playlist. Add it from the playlist page.'));
         clearDraft(key);
         await finished(uploadRecord.id);
         return;
@@ -365,6 +368,7 @@ export default function UploadPage() {
         </div>
         <div className="form-side">
           {live && <fieldset className="side-section" disabled={stage !== 'idle'}><VisibilityFields value={details} onChange={setDetails}/></fieldset>}
+          {live && <fieldset className="side-section playlist-field" disabled={stage !== 'idle'}><PlaylistSelect value={playlist} onChange={setPlaylist}/></fieldset>}
           <div className="tip-box"><Info size={19}/><div><strong>Before you publish</strong><p>Only upload videos you created or have permission to share. Avoid personal information about others.</p></div></div>
           <label className="declaration"><input type="checkbox" checked={declaration} onChange={event => setDeclaration(event.target.checked)} required/><span>This is my own work, or I have the right to share it, and it follows the guidelines.</span></label>
           {stage !== 'idle' && <div className={`upload-status ${stage}`}>

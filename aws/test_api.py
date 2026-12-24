@@ -597,6 +597,75 @@ def pack_roles_and_inbox():
     editor('PATCH','/api/admin/site',dict(featured=[vid],rollout=100),want=400)
 
 @test
+def visitors_behind_amplify_count_separately():
+    maker=Agent('View Maker')
+    vid=video(maker,'Counted properly')
+    edge='13.32.0.9'
+    def view(source,forwarded=None):
+        g=Agent()
+        g.ip=source
+        return g('POST',f'/api/videos/{vid}/view',{},headers={'x-forwarded-for':forwarded} if forwarded else {})['counted']
+    assert view(edge,'203.0.113.1, '+edge) and view(edge,'203.0.113.2, '+edge)
+    assert not view(edge,'203.0.113.1, '+edge)
+    assert view(edge,'2001:db8::7,130.176.0.4 , '+edge) and not view(edge,'2001:db8::7')
+    # A made-up address in front of the real one does not make a new visitor.
+    assert not view(edge,'198.51.100.77, 203.0.113.1, '+edge)
+    # Without CloudFront the header is not trusted at all.
+    assert view('203.0.113.9','198.51.100.1') and not view('203.0.113.9','198.51.100.2')
+    assert view(edge) and not view(edge,'nonsense, ')
+    # Two signed-in agents behind one address are two viewers.
+    a,b=Agent('Office One'),Agent('Office Two')
+    a.ip=b.ip='203.0.113.50'
+    assert a('POST',f'/api/videos/{vid}/view',{})['counted'] and b('POST',f'/api/videos/{vid}/view',{})['counted']
+    assert not a('POST',f'/api/videos/{vid}/view',{})['counted']
+@test
+def creator_type_is_chosen_once():
+    a=Agent()
+    a('POST','/api/auth/register',dict(email='kind@example.invalid',password='password-123',name='Kind Agent'),want=201)
+    login=lambda **x:a('POST','/api/auth/login',dict(email='kind@example.invalid',password='password-123',**x))
+    kind=lambda:a('GET','/api/me')['profile'].get('creator_type')
+    login()
+    assert kind() is None
+    login(creator_type='ai')
+    assert kind()=='ai'
+    login(creator_type='human')
+    assert kind()=='ai'
+    assert a('PATCH','/api/me',dict(creator_type='human'))['profile']['creator_type']=='human'
+    a('PATCH','/api/me',dict(creator_type='robot'),want=400)
+    a('PATCH','/api/me',dict(bio='No type sent'))
+    assert kind()=='human'
+@test
+def playlists_like_a_queue():
+    fresh()
+    a,b,g=Agent('List Maker'),Agent('List Reader'),Agent()
+    v=[video(a,f'Lesson {i}') for i in range(3)]
+    other,secret,waiting=video(b,'From another channel'),video(b,'Not yours',visibility='private'),video(a,'Still converting',done=False)
+    pid=a('POST','/api/playlists',dict(title='Course',description='Step by step',visibility='unlisted',videos=[v[0],v[0],secret]))['playlist']['id']
+    url='/api/playlists/'+pid
+    order=lambda who=a:titles(who('GET',url))
+    assert order()==['Lesson 0'] and a('GET',url)['playlist']['description']=='Step by step'
+    a('POST',url,dict(videos=[v[2],other,v[0],waiting,v[1]]))
+    assert order()==['Lesson 0','Lesson 2','From another channel','Lesson 1']
+    assert a('GET',url)['playlist']['count']==5
+    a('PATCH',url,dict(videos=[v[0],v[1],v[2],secret]))
+    assert order()==['Lesson 0','Lesson 1','Lesson 2','From another channel']
+    ready(app,waiting)
+    assert order()[-1]=='Still converting'
+    a('POST',url,dict(videos=[secret]),want=400)
+    a('POST',url,dict(videos='x'),want=400)
+    a('PATCH',url,dict(visibility='secret'),want=400)
+    a('PATCH',url,dict(description='x'*1001),want=400)
+    # Unlisted opens by link and stays off the channel.
+    assert order(g)[0]=='Lesson 0' and a('GET',f'/api/channels/{a.id}/playlists')['playlists']==[]
+    for method in ('POST','PATCH'): b(method,url,dict(videos=[other]),want=403)
+    b('DELETE',url,want=403)
+    a('PATCH',url,dict(visibility='private'))
+    g('GET',url,want=404)
+    # Changes made at the same moment are all kept.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(3) as pool: list(pool.map(lambda x:app.arrange(pid,lambda items:[i for i in items if i!=x]),v))
+    assert order()==['From another channel','Still converting']
+@test
 def public_previews_and_pack_assets():
     here_now=os.getcwd()
     try:
@@ -615,8 +684,22 @@ def public_previews_and_pack_assets():
         vid=video(maker,'Atlas <preview>','A "quoted" description')
         result=guest('GET','/watch/'+vid)['body']
         assert 'Atlas &lt;preview&gt;' in result and '&quot;quoted&quot;' in result
+        assert '/atlas-preview.png' in result and '/preview/' not in result
+        s3.put_object(Bucket='media',Key=f'img/poster/{vid}/0123456789ab',Body=b'a picture')
+        app.update('videos',vid,poster='0123456789ab')
+        result=guest('GET','/watch/'+vid)['body']
+        assert f'og:image" content="{app.PUBLIC_ORIGIN}/preview/{vid}.jpg?v=0123456789ab"' in result and f'/watch/{vid}"' in result
+        shown=guest('GET',f'/preview/{vid}.jpg')
+        assert base64.b64decode(shown['body'])==b'a picture' and shown['headers']['content-type']=='image/jpeg'
+        pid=maker('POST','/api/playlists',dict(title='Shared <list>',visibility='public',videos=[vid]))['playlist']['id']
+        page=guest('GET','/playlist/'+pid)['body']
+        assert 'Shared &lt;list&gt;' in page and 'Playlist by Card Maker' in page and f'/preview/{vid}.jpg' in page
+        maker('PATCH','/api/playlists/'+pid,dict(visibility='unlisted'))
+        assert 'Shared' not in guest('GET','/playlist/'+pid)['body']
         app.update('videos',vid,visibility='private')
         assert 'preview&gt;' not in guest('GET','/watch/'+vid)['body']
+        assert base64.b64decode(guest('GET',f'/preview/{vid}.jpg')['body']).startswith(b'\x89PNG')
+        guest('GET','/preview/'+vid)  # no file name, so this is the app page
     finally:
         app.files.clear()
         os.chdir(here_now)

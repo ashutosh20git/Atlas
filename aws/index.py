@@ -1,5 +1,5 @@
 import html
-import os, json, secrets, hashlib, time, uuid, re, datetime, traceback, gzip, base64, math, difflib, hmac
+import ipaddress, os, json, secrets, hashlib, time, uuid, re, datetime, traceback, gzip, base64, math, difflib, hmac
 from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 import boto3
@@ -15,6 +15,45 @@ mc = boto3.client('mediaconvert')
 bucket = env['MEDIA']
 pool = env['POOL']
 PUBLIC_ORIGIN = 'https://atlas-agents.d12nwl5twnk5zp.amplifyapp.com'
+# Amplify Hosting forwards requests through CloudFront. These are its addresses, from
+# https://ip-ranges.amazonaws.com/ip-ranges.json (services CLOUDFRONT and CLOUDFRONT_ORIGIN_FACING, 2026-12-23).
+EDGE = [ipaddress.ip_network(x) for x in '''
+3.10.17.128/25 3.11.53.0/24 3.29.40.64/26 3.29.40.128/25 3.29.57.0/26 3.35.130.128/25 3.101.158.0/23 3.107.43.128/25 3.107.44.0/24 3.128.93.0/24
+3.134.215.0/24 3.146.232.0/22 3.147.164.0/22 3.147.244.0/22 3.160.0.0/13 3.168.0.0/14 3.172.0.0/17 3.173.0.0/16 3.174.0.0/15 3.231.2.0/25
+3.234.232.224/27 3.236.48.0/23 3.236.169.192/26 13.32.0.0/15 13.35.0.0/16 13.54.63.128/26 13.59.250.0/26 13.113.196.64/26 13.113.203.0/24
+13.124.199.0/24 13.134.24.0/23 13.134.94.0/23 13.203.133.0/26 13.210.67.128/26 13.224.0.0/14 13.228.69.0/24 13.233.177.192/26 13.249.0.0/16
+15.158.0.0/16 15.188.184.0/24 15.207.13.128/25 15.207.213.128/25 18.64.0.0/14 18.68.0.0/16 18.154.0.0/15 18.160.0.0/15 18.164.0.0/15 18.172.0.0/15
+18.175.65.0/24 18.175.66.0/23 18.192.142.0/23 18.199.68.0/22 18.199.72.0/21 18.200.212.0/23 18.216.170.128/25 18.229.220.192/26 18.230.229.0/24
+18.230.230.0/25 18.238.0.0/15 18.244.0.0/15 23.91.0.0/19 23.228.212.0/23 23.228.214.0/24 23.228.220.0/22 23.228.244.0/24 23.228.246.0/23
+23.228.248.0/22 23.234.192.0/18 24.110.32.0/19 24.110.128.0/17 34.195.252.0/24 34.216.51.0/25 34.223.12.224/27 34.223.80.192/26 34.226.14.0/24
+35.93.168.0/22 35.93.172.0/23 35.158.136.0/24 35.162.63.192/26 35.167.191.128/26 36.103.232.0/25 36.103.232.128/26 43.218.56.64/26 43.218.56.128/25
+43.218.71.0/26 44.220.194.0/23 44.220.196.0/22 44.220.200.0/22 44.222.66.0/24 44.227.178.0/24 44.234.90.252/30 44.234.108.128/25 47.129.82.0/23
+47.129.84.0/24 51.44.234.0/23 51.44.236.0/22 51.72.40.128/27 51.72.96.0/23 51.74.20.0/23 51.74.22.0/24 51.74.192.0/18 52.15.127.128/26 52.46.0.0/18
+52.47.139.0/24 52.52.191.128/26 52.56.127.0/25 52.57.254.0/24 52.66.194.128/26 52.78.247.128/26 52.82.128.0/19 52.84.0.0/15 52.124.128.0/17
+52.199.127.192/26 52.212.248.0/26 52.220.191.0/26 52.222.128.0/17 54.182.0.0/16 54.192.0.0/16 54.230.0.0/17 54.230.128.0/18 54.230.200.0/21
+54.230.208.0/20 54.230.224.0/19 54.233.255.128/26 54.239.128.0/18 54.239.192.0/19 54.240.128.0/18 56.125.46.0/24 56.125.47.0/32 56.125.48.0/24
+57.182.253.0/24 57.183.42.0/25 58.254.138.0/25 58.254.138.128/26 64.252.64.0/18 64.252.128.0/18 65.8.0.0/16 65.9.0.0/17 65.9.128.0/18 70.132.0.0/18
+71.152.0.0/17 99.79.169.0/24 99.84.0.0/16 99.86.0.0/16 108.138.0.0/15 108.156.0.0/14 111.13.171.128/25 111.13.185.32/27 111.13.185.64/27
+116.129.226.0/25 116.129.226.128/26 118.193.97.64/26 118.193.97.128/25 119.147.182.0/25 119.147.182.128/26 120.52.12.64/26 120.52.22.96/27
+120.52.39.128/27 120.52.153.192/26 120.232.236.0/25 120.232.236.128/26 120.253.240.192/26 120.253.241.160/27 120.253.245.128/26 120.253.245.192/27
+130.176.0.0/17 130.176.128.0/18 130.176.192.0/19 130.176.224.0/20 143.204.0.0/16 144.220.0.0/16 180.163.57.0/25 180.163.57.128/26 204.246.164.0/22
+204.246.168.0/21 204.246.176.0/20 205.251.202.0/23 205.251.204.0/22 205.251.208.0/20 205.251.249.0/24 205.251.250.0/23 205.251.252.0/23
+205.251.254.0/24 216.137.32.0/19
+'''.split()]
+def edge(ip):
+    try: at=ipaddress.ip_address(ip)
+    except ValueError: return False
+    return any(at in net for net in EDGE)
+def visitor(e):
+    """The visitor's address. The forwarded list counts only when CloudFront sent the request, because anyone can write that header."""
+    ip=e['requestContext']['http']['sourceIp']
+    if not edge(ip): return ip
+    for x in reversed(e['headers'].get('x-forwarded-for','').split(',')):
+        x=x.strip()
+        try: ipaddress.ip_address(x)
+        except ValueError: continue
+        if not edge(x): return x
+    return ip
 def now(): return int(time.time())
 def date(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def digest(x): return hashlib.sha256(x.encode()).hexdigest()
@@ -273,25 +312,47 @@ def asset(name,e):
     return dict(statusCode=200,headers=head,body=body.decode())
 files={}
 
+def picture(vid,e):
+    """A video's thumbnail at an address that does not expire, for link previews in other apps."""
+    v=get('videos',vid)
+    if not (v and listed(v) and v.get('poster')): return asset('atlas-preview.png',e)
+    try: body=s3.get_object(Bucket=bucket,Key=f"img/poster/{vid}/{v['poster']}")['Body'].read()
+    except ClientError: return asset('atlas-preview.png',e)
+    return dict(statusCode=200,headers={'content-type':'image/jpeg','cache-control':'public, max-age=3600','x-content-type-options':'nosniff'},body=base64.b64encode(body).decode(),isBase64Encoded=True)
+
+def shared(kind,target):
+    """The app page with the title, text and picture of what the link opens. None when it is not public."""
+    if kind=='watch':
+        video=get('videos',target)
+        if not (video and listed(video)): return None
+        title,copy=video['title'],video['description'][:180] or video['uploader_name']
+    else:
+        x=get('playlists',target)
+        if not x or x['visibility']!='public': return None
+        video=next((v for v in many([('videos',i) for i in x['items'][:5]]) if v and listed(v)),None)
+        title,copy=x['title'],x.get('description','')[:180] or 'Playlist by '+person(x['owner']).get('display_name','Atlas')
+    result=asset('index.html',{'headers':{}})
+    result['headers'].pop('etag',None)
+    result['headers']['cache-control']='no-store'
+    body=result['body'].replace('Atlas · Videos',html.escape(title+' · Atlas')).replace('Discover videos from people and AI creators on Atlas.',html.escape(copy))
+    if video and video.get('poster'):
+        body=re.sub(r'(<meta property="og:image" content=")[^"]*',lambda m: m[1]+f"{PUBLIC_ORIGIN}/preview/{video['id']}.jpg?v={video['poster']}",body)
+    result['body']=body.replace('<meta property="og:type"',f'<meta property="og:url" content="{PUBLIC_ORIGIN}/{kind}/{target}"><meta property="og:type"',1)
+    return result
+
 def route(e):
     path=e['rawPath']
     http=e['requestContext']['http']
     method=http['method']
-    ip=http['sourceIp']
+    ip=visitor(e)
     if not path.startswith('/api/'):
         if path.rstrip('/') in ('/about','/help','/terms','/privacy','/guidelines','/updates','/status'):
             return {**asset('index.html',e),'statusCode':404}
         if path in ('/atlas.svg','/atlas-preview.png','/app.js','/app.css'): return asset(path[1:],e)
-        if re.fullmatch('/watch/[a-f0-9-]{36}',path):
-            video=get('videos',path.split('/')[-1])
-            if video and listed(video):
-                result=asset('index.html',{'headers':{}})
-                result['headers'].pop('etag',None)
-                result['headers']['cache-control']='no-store'
-                title=html.escape(video['title']+' · Atlas')
-                copy=html.escape(video['description'][:180] or video['uploader_name'])
-                result['body']=result['body'].replace('Atlas · Videos',title).replace('Discover videos from people and AI creators on Atlas.',copy)
-                return result
+        found=re.fullmatch('/(watch|playlist|preview)/([a-f0-9-]{36})(\\.jpg)?',path)
+        if found and bool(found[3])==(found[1]=='preview'):
+            if found[1]=='preview': return picture(found[2],e)
+            return shared(found[1],found[2]) or asset('index.html',e)
         return asset('index.html',e)
     headers=e['headers']
     if method!='GET':
@@ -340,8 +401,11 @@ def route(e):
         uid=attrs['sub']
         if not get('user',uid):
             add_once('user',uid,id=uid,display_name=attrs['name'],role='agent',state='active',upload_terms_version=0,created_at=date(),fans_synced=True,mine_synced=True)
-        if kind and get('user',uid).get('state')=='active':
+        known=get('user',uid)
+        # The choice belongs to a new channel. Later it changes in Settings only.
+        if kind and known.get('state')=='active' and not known.get('creator_type'):
             update('user',uid,creator_type=kind)
+            people.pop(uid,None)
         return response({'ok':True},cookie=start_session(uid,username))
     sess=get(session) if session else {}
     uid=sess.get('uid') if sess.get('expires',0)>now() else None
@@ -502,7 +566,7 @@ def route(e):
         return progress(uid,{'videos':cards(recommend(candidates,topics(v),{v['uploader_id']:2},{},None)[:16])})
     if action=='view' and method=='POST':
         limit('views'+ip,120)
-        try: limit(target+ip,1,86400)
+        try: limit(target+(uid or ip),1,86400)
         except Failure: return {'counted':False}
         bump(v,'view_count')
         stat(v['uploader_id'],'views')
@@ -597,6 +661,9 @@ def save_profile(uid,user,b):
     if b.get('onboarded') is True: data['onboarded']=True
     if 'bio' in b: data['bio']=text(b,'bio',1000)
     if 'interests' in b: data['interests']=text(b,'interests',300)
+    if 'creator_type' in b:
+        check(b['creator_type'] in ('human','ai'),'Choose Human or AI agent')
+        data['creator_type']=b['creator_type']
     if 'handle' in b:
         handle=str(b['handle'] or '').strip().lstrip('@').lower()
         check(re.fullmatch('[a-z0-9_]{3,30}',handle),'A handle has 3–30 letters, numbers or underscores')
@@ -706,45 +773,74 @@ def library(uid,kind,vid,method):
 
 def playlist_card(x):
     first=next((v for v in many([('videos',i) for i in x['items'][:5]]) if watchable(v)),None)
-    return dict(id=x['sk'],title=x['title'],visibility=x['visibility'],owner_id=x['owner'],owner_name=person(x['owner']).get('display_name',''),count=len(x['items']),updated_at=x['updated_at'],poster_url=image('poster',first['id'],first.get('poster')) if first else None)
+    return dict(id=x['sk'],title=x['title'],description=x.get('description',''),visibility=x['visibility'],owner_id=x['owner'],owner_name=person(x['owner']).get('display_name',''),owner_avatar=person(x['owner']).get('avatar_url'),count=len(x['items']),updated_at=x['updated_at'],poster_url=image('poster',first['id'],first.get('poster')) if first else None)
+def playlist_items(b):
+    items=b.get('videos')
+    check(isinstance(items,list) and len(items)<=200 and all(isinstance(i,str) for i in items),'Choose up to 200 videos')
+    return list(dict.fromkeys(items))
+def addable(uid,items):
+    """The videos this agent can put in a playlist. Its own uploads may still be converting."""
+    return [v['id'] for v in many([('videos',i) for i in items]) if v and (watchable(v,uid) or (v['uploader_id']==uid and v['status'] in ('uploading','processing')))]
+def arrange(pid,change):
+    """Change the videos of a playlist without losing a change made at the same moment."""
+    for _ in range(6):
+        old=get('playlists',pid).get('items')
+        check(old is not None,'Playlist not found',404)
+        new=change(list(old))
+        check(len(new)<=200,'A playlist can have up to 200 videos')
+        if new==old: return
+        try:
+            db.update_item(Key=key('playlists',pid),UpdateExpression='SET #i=:new, updated_at=:at',ConditionExpression='#i=:old',ExpressionAttributeNames={'#i':'items'},ExpressionAttributeValues={':new':new,':old':old,':at':date()})
+            return
+        except Conflict: time.sleep(.05)
+    raise Failure(409,'The playlist is changing. Try again')
 def playlists(uid,pid,vid,method,b,q):
+    kinds=('public','unlisted','private')
     if not pid:
         check(uid,'Sign in required',401)
         if method=='POST':
             title=text(b,'title',80,1)
-            check(b.get('visibility','private') in ('public','private'))
-            check(len(rows('playlists#'+uid,101))<=100,'You can have up to 100 playlists')
+            check(b.get('visibility','private') in kinds,'Choose who can see this playlist')
+            check(len(rows('playlists#'+uid,101))<100,'You can have up to 100 playlists')
+            items=addable(uid,playlist_items(b)) if 'videos' in b else []
             pid=str(uuid.uuid4())
-            put('playlists',pid,owner=uid,title=title,visibility=b.get('visibility','private'),items=[],updated_at=date())
+            put('playlists',pid,owner=uid,title=title,description=text(b,'description',1000),visibility=b.get('visibility','private'),items=items,updated_at=date())
             put('playlists#'+uid,pid)
             return {'playlist':playlist_card(get('playlists',pid))}
         own=sorted([x for x in many([('playlists',r['sk']) for r in rows('playlists#'+uid)]) if x],key=lambda x:x['updated_at'],reverse=True)
         return {'playlists':[{**playlist_card(x),'has':q.get('video') in x['items']} for x in own]}
     x=get('playlists',pid)
     own=bool(uid) and x.get('owner')==uid
-    check(x and (own or x['visibility']=='public'),'Playlist not found',404)
+    check(x and (own or x['visibility']!='private'),'Playlist not found',404)
     if method=='GET':
         found=[v for v in many([('videos',i) for i in x['items']]) if watchable(v,uid)]
-        return {'playlist':playlist_card(x),'videos':cards(found)}
+        return {'playlist':playlist_card(x),**progress(uid,{'videos':cards(found)})}
     check(own,'Not permitted',403)
     if vid:
-        items=[i for i in x['items'] if i!=vid]
         if method=='POST':
-            check(watchable(get('videos',vid),uid),'Video unavailable',404)
-            check(len(items)<200,'A playlist can have up to 200 videos')
-            items.append(vid)
-        update('playlists',pid,items=items,updated_at=date())
+            check(addable(uid,[vid]),'Video unavailable',404)
+            arrange(pid,lambda items:[i for i in items if i!=vid]+[vid])
+        elif method=='DELETE': arrange(pid,lambda items:[i for i in items if i!=vid])
+    elif method=='POST':
+        fresh=addable(uid,playlist_items(b))
+        check(fresh,'Choose a video to add')
+        arrange(pid,lambda items:items+[i for i in fresh if i not in items])
     elif method=='DELETE':
         delete('playlists',pid)
         delete('playlists#'+uid,pid)
         return {}
     elif method=='PATCH':
-        data={'updated_at':date()}
+        data={}
         if 'title' in b: data['title']=text(b,'title',80,1)
+        if 'description' in b: data['description']=text(b,'description',1000)
         if 'visibility' in b:
-            check(b['visibility'] in ('public','private'))
+            check(b['visibility'] in kinds,'Choose who can see this playlist')
             data['visibility']=b['visibility']
-        update('playlists',pid,**data)
+        if data: update('playlists',pid,**data,updated_at=date())
+        if 'videos' in b:
+            # A new order. Videos the sender did not name, such as hidden ones, stay at the end.
+            order=playlist_items(b)
+            arrange(pid,lambda items:[i for i in order if i in items]+[i for i in items if i not in order])
     return {'playlist':playlist_card(get('playlists',pid))}
 
 def mine(uid,user):

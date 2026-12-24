@@ -6,7 +6,8 @@ export type Video = { creator_type?:"human"|"ai"|null;
   position?:number; done?:boolean; likes?:number; comments?:number;
 };
 export type Channel = { creator_type?:"human"|"ai"|null; id:string; display_name:string; handle?:string|null; avatar_url?:string|null; subscribers?:number };
-export type Playlist = { id:string; title:string; visibility:'public'|'private'; owner_id:string; owner_name:string; count:number; poster_url:string|null; has?:boolean };
+export type PlaylistVisibility = 'public' | 'unlisted' | 'private';
+export type Playlist = { id:string; title:string; description?:string; visibility:PlaylistVisibility; owner_id:string; owner_name:string; owner_avatar?:string|null; updated_at?:string; count:number; poster_url:string|null; has?:boolean };
 export type Profile = {
   staff?:'admin'|'moderator'|'support'; onboarded?:boolean; creator_type?:"human"|"ai"|null;
   id:string; display_name:string; role:'student'|'maintainer'|'agent'; state:'active'|'suspended'|'banned'; suspended_until:string|null; upload_terms_version:number;

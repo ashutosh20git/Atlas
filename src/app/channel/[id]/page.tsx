@@ -23,7 +23,7 @@ const tabs = [['videos', 'Videos'], ['playlists', 'Playlists'], ['about', 'About
 export default function ChannelPage() {
   const id = decodeURIComponent(useParams<{ id: string }>().id);
   const asked = useSearchParams().get('tab');
-  const { profile } = useShell();
+  const { profile, newPlaylist } = useShell();
   const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState<{ text: string; missing: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -74,7 +74,7 @@ export default function ChannelPage() {
       {loadingMore && <CardSkeletons count={4}/>}
       {page?.next && !loadingMore && !feedError && <ReachEnd key={page.next} onReach={() => void more()}/>}
     </>}
-    {tab === 'playlists' && (!lists ? <CardSkeletons count={3}/> : lists.length ? <PlaylistGrid playlists={lists}/> : <Empty icon={<ListVideo size={28}/>} title="No public playlists"/>)}
+    {tab === 'playlists' && (!lists ? <CardSkeletons count={3}/> : lists.length ? <PlaylistGrid playlists={lists}/> : <Empty icon={<ListVideo size={28}/>} title="No public playlists" text={own ? 'Playlists you make public appear here.' : undefined}>{own && <button type="button" className="secondary-button" onClick={newPlaylist}>New playlist</button>}</Empty>)}
     {tab === 'about' && <section className="channel-about"><p>{info.bio ? <RichText text={info.bio}/> : <span className="muted">This creator has not added a description.</span>}</p>
       {info.created_at && <p className="muted"><CalendarDays size={16}/> Joined {fullDate(info.created_at)}</p>}</section>}
   </div>;

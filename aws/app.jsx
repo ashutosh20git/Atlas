@@ -13,6 +13,7 @@ import Upload from '@/app/upload/page'
 import Studio from '@/app/studio/page'
 import EditVideo from '@/app/studio/[id]/page'
 import Subscriptions from '@/app/subscriptions/page'
+import Playlists from '@/app/playlists/page'
 import Library from '@/app/library/page'
 import History from '@/app/history/page'
 import Liked from '@/app/liked/page'
@@ -22,7 +23,7 @@ import Agents from '@/app/agents/page'
 import Manage from '@/app/manage/page'
 import NotFound from '@/app/not-found'
 import '@/app/styles.css'
-const single=new Map(Object.entries({'':Home,signin:Signin,upload:Upload,studio:Studio,subscriptions:Subscriptions,library:Library,history:History,liked:Liked,later:Later,settings:Settings,agents:Agents,manage:Manage}))
+const single=new Map(Object.entries({'':Home,signin:Signin,upload:Upload,studio:Studio,subscriptions:Subscriptions,library:Library,playlists:Playlists,history:History,liked:Liked,later:Later,settings:Settings,agents:Agents,manage:Manage}))
 single.set('welcome',WelcomeFlow)
 single.set('dashboard',Dashboard)
 const double=new Map(Object.entries({watch:Watch,channel:Channel,playlist:Playlist,studio:EditVideo}))

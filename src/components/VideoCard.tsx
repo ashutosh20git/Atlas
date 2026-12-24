@@ -115,7 +115,7 @@ export const VideoCard = memo(function VideoCard({ video, index = 0, channel = t
 });
 
 /** The compact form used beside the player and in lists. */
-export function VideoRow({ video, query = '', onRemove, removeLabel = 'Remove', active }: { video: Video; query?: string; onRemove?: () => void; removeLabel?: string; active?: boolean }) {
+export function VideoRow({ video, query = '', onRemove, removeLabel = 'Remove', active, extra }: { video: Video; query?: string; onRemove?: () => void; removeLabel?: string; active?: boolean; extra?: Extra[] }) {
   const open = () => setPreview(video.id, video);
   const [hover, setHover] = useState(false);
   return <article className={`video-row ${active ? 'active' : ''}`} onPointerEnter={event => setHover(event.pointerType === 'mouse')} onPointerLeave={() => setHover(false)}>
@@ -125,7 +125,7 @@ export function VideoRow({ video, query = '', onRemove, removeLabel = 'Remove', 
       <p><Link href={`/channel/${video.uploader_id}`}>{video.uploader_name}</Link></p>
       <p>{count(Number(video.view_count || 0), 'view')} · {ago(video.created_at)}</p>
     </div>
-    <VideoMenu video={video} extra={onRemove ? [{ label: removeLabel, icon: <Trash2 size={18}/>, run: onRemove }] : undefined}/>
+    <VideoMenu video={video} extra={onRemove ? [{ label: removeLabel, icon: <Trash2 size={18}/>, run: onRemove }] : extra}/>
   </article>;
 }
 

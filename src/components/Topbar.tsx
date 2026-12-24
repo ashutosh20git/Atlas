@@ -4,7 +4,7 @@ import { creatorLabel } from '@/lib/creator';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bell, Bot, Clapperboard, CloudUpload, FileVideo, History, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, Settings, ShieldCheck, Sun, UserRound, X } from 'lucide-react';
+import { ListPlus, ArrowLeft, Bell, Bot, Clapperboard, CloudUpload, FileVideo, History, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, Settings, ShieldCheck, Sun, UserRound, X } from 'lucide-react';
 import { api, live, send } from '@/lib/client';
 import { browserPushEnabled, disableBrowserPush, enableBrowserPush } from '@/lib/browser-push';
 import { ago } from '@/lib/format';
@@ -155,8 +155,8 @@ export function ThemePicker() {
     <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => { setTheme(value); save('theme', value); applyTheme(value); }}><Icon size={16}/> {label}</button>)}</div>;
 }
 
-export function Topbar({ profile, wide, onMenu, onCreate, onSignOut }: {
-  profile?: Profile | null; wide: boolean; onMenu: () => void; onCreate: () => void; onSignOut: () => void;
+export function Topbar({ profile, wide, onMenu, onCreate, onPlaylist, onSignOut }: {
+  profile?: Profile | null; wide: boolean; onMenu: () => void; onCreate: () => void; onPlaylist: () => void; onSignOut: () => void;
 }) {
   const [searching, setSearching] = useState(false);
   const [lifted, setLifted] = useState(false);
@@ -176,6 +176,7 @@ export function Topbar({ profile, wide, onMenu, onCreate, onSignOut }: {
       <button type="button" className="icon-button search-open" aria-label="Open search" onClick={() => setSearching(true)}><Search size={21}/></button>
       <Popover className="menu-panel" trigger={props => <button {...props} type="button" className="create-link" aria-label="Create"><Plus size={20}/><span>Create</span></button>}>{close => <>
         <button type="button" onClick={() => { close(); onCreate(); }}><CloudUpload size={18}/> Upload video</button>
+        {live && <button type="button" onClick={() => { close(); onPlaylist(); }}><ListPlus size={18}/> New playlist</button>}
         {live && <Link href="/studio"><FileVideo size={18}/> My videos</Link>}
       </>}</Popover>
       <Notifications profile={profile}/>
