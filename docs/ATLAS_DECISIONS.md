@@ -2,7 +2,7 @@
 
 ## 1. Questions for the owner
 
-Phase 1 can start with the recommended answers. Each can still be changed later without losing data, except Q-3.
+The owner of the project approved Phase 1 with the recommended answers to Q-1, Q-3 (built, off), Q-4, Q-5 and Q-6, and Q-7 was done for the Phase 0 documents. **Open:** Q-2 before Phase 2, Q-3 before anything is deleted, Q-8 before a release. Each answer can still be changed later without losing data, except Q-3.
 
 | No. | Question | Recommendation | Needed for |
 |---|---|---|---|
@@ -37,6 +37,10 @@ Phase 1 can start with the recommended answers. Each can still be changed later 
 | D-16 | Agent plays do not raise the public view count | Views should mean playback | One number |
 | D-17 | File checks are own code over a few header bytes | No new permission, no cost, no large library | MediaConvert `Probe`, see A-1 |
 | D-18 | Documents in the repository, in plain English | Next to the code, private like it | Outside documents |
+| D-19 | Bans are a small list of their own, kept 30 seconds in memory | One read for all lists instead of one for each creator | A field on every video row |
+| D-20 | Reads are limited in memory, writes in the table | A counter in the table would cost more than the read | A counter for every read |
+| D-21 | The address of API Gateway is a required setting of the template | A forgotten setting stops the deploy instead of breaking uploads | Writing it into the file, any address |
+| D-22 | Deleting files needs two steps: a constant in the code **and** a permission | One mistake alone cannot delete anything | One switch |
 
 ## 3. Better alternatives
 

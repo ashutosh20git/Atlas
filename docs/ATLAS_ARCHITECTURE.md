@@ -12,6 +12,23 @@ Labels used in all ATLAS documents:
 | **Proposed** | Does not exist yet |
 | **Unverified** | Could not be checked from this repository |
 
+## 0. What Phase 1 changed (Verified on the branch, not released)
+
+Sections 1 to 7 stay as the baseline, with the line numbers of `b401c9b`.
+
+| Part | Now |
+|---|---|
+| Modules | `aws/index.py` 1,229 lines: router, pages, areas, worker. `aws/core.py` 191: table helpers, limits, answers, log line. `aws/media.py` 158: length and kind of MP4 and WebM files. `aws/trust.py` 42: bans, official names, staff record |
+| Package | `MODULES` and `ASSETS` in `aws/check.py`. A test builds the package and starts it on its own |
+| Upload | `complete` joins the parts, checks the file, then the worker takes minutes from the daily limits and starts the job |
+| Worker | Every minute up to 40 random jobs out of 1,000 waiting ones, then scheduled videos, then the nightly deletion, which is switched off |
+| Public lists | `newest()` keeps the feed and channel lists 30 seconds in memory. `bump` and `save` change the copy at once |
+| Errors | One line in the log with the request id. No traceback |
+| Pages | Media only from `STORE`, the bucket's own address. HSTS and `nosniff` on every answer |
+| Bundle | `app.js` 432,745 bytes, 133,201 compressed. `tus-js-client` is replaced by `aws/unused.js`; only the legacy prototype uses it |
+| Template | Two parameters, `Site` and `Direct`; uploads only from these; the function reaches `source/`, `out/` and `img/`. No new resource |
+| Tests | 65 API tests, 14 file tests, one run of old data forward and back with `b401c9b` |
+
 ## 1. Production execution path (Verified)
 
 ```mermaid

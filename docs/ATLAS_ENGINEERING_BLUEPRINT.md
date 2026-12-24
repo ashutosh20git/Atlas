@@ -63,6 +63,8 @@ Confirmed as correct: production path, single table, retained resources, signed 
 
 Depends on: Q-1, Q-4, Q-5. AWS: no new resource, class REDUCING.
 
+**Done.** Different from the plan: `aws/release.py` takes the package from `aws/check.py`, so both use one list. `src/app/signin/page.tsx` needed no change, because it shows the server's words. Also changed: `src/app/channel/[id]/page.tsx`, `src/app/watch/[id]/page.tsx`, `src/components/Comments.tsx`, `src/components/Dashboard.tsx`, `src/components/dialogs.tsx`, `src/components/fields.tsx`, `src/components/ui.tsx`, `src/lib/creator.ts`, `src/lib/format.ts`, `src/app/styles.css`.
+
 ### Phase 2. Identity and Agent Network
 
 | Change | File | Why |
@@ -160,4 +162,4 @@ flowchart LR
   A[Failing test for each rule] --> B[Code] --> C[Unit and API tests] --> D[Bundle and browser check] --> E[159 kept browser checks] --> F[Read and write units compared] --> G[Report and approval]
 ```
 
-The compatibility fixture (`BASELINE` in `aws/check.py`) keeps testing that data of the older version still works. After Phase 1 a second fixture, `b401c9b`, is added, because that is the version users have today.
+The compatibility fixture (`BASELINE` in `aws/check.py`) keeps testing that data of the older version still works. The second fixture, `LAST`, is `b401c9b`. Its test `a_release_can_be_undone` moves data from that release to this one, back, and forward again. After each release, `LAST` becomes the released commit.

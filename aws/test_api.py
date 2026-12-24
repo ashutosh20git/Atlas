@@ -90,6 +90,16 @@ def new_day():
     """No minutes used and no videos of other tests waiting."""
     for x in boto3.resource('dynamodb').Table('t').scan()['Items']:
         if x['pk'].startswith('encode#') or x['pk']=='pending': app.delete(x['pk'],x['sk'])
+def alone():
+    """Only the videos of this test are in the public list. Some earlier tests leave videos that open in the future."""
+    for x in app.rows('feed',1000): app.delete('feed',x['sk'])
+    app.lists.clear()
+def forget(vids):
+    """Take many videos out of the table at once. Saving each one is slow on simulated AWS."""
+    with boto3.resource('dynamodb').Table('t').batch_writer() as w:
+        for v in app.many([('videos',vid) for vid in vids]):
+            for k in (app.key('videos',v['id']),app.key('feed',v['created_at']),app.key('channel#'+v['uploader_id'],v['created_at'])): w.delete_item(Key=k)
+    app.lists.clear()
 def titles(r): return [v['title'] for v in r['videos']]
 def tick(): app.handler({'source':'aws.events'},ctx)
 def fresh():
@@ -745,6 +755,7 @@ def public_previews_and_pack_assets():
 
 @test
 def files_that_cannot_play_cost_nothing():
+    new_day()
     a=Agent('Wrong Files')
     with Encoder() as encoder:
         for data,problem in ((b'not a video at all '*20,'file'),(START+movie(track(seconds=170000),says=10),'long'),(mp4()[:60],'cut'),(START+movie(track(b'soun')),'sound'),(webm(cluster(0)+cluster(4*3600*1000),duration=9),'long')):
@@ -1160,7 +1171,7 @@ def crowd(maker,n,name):
     return made
 @test
 def lists_read_little_and_only_once():
-    fresh()
+    fresh(); alone()
     maker,g,a=Agent('Crowd Maker'),Agent(),Agent('Crowd Reader')
     made=crowd(maker,300,'Penguins')
     def cost(who,url,cold=True):
@@ -1196,10 +1207,10 @@ def lists_read_little_and_only_once():
     before=json.dumps(g('GET','/api/videos?limit=24'),default=str)
     for url in ('/api/videos?feed=foryou','/api/videos?q=penguins','/api/videos?sort=old','/api/videos?feed=subscriptions'): a('GET',url)
     assert json.dumps(g('GET','/api/videos?limit=24'),default=str)==before
-    for vid in made: app.save(app.get('videos',vid),status='removed')
+    forget(made)
 @test
 def changes_show_at_once_where_they_were_made():
-    fresh()
+    fresh(); alone()
     a,g=Agent('Quick Maker'),Agent()
     vid=video(a,'Quick one')
     top=lambda: titles(g('GET','/api/videos?limit=5'))
@@ -1237,7 +1248,7 @@ def a_hundred_waiting_videos_all_finish():
             assert all(app.get('videos',vid)['status']=='ready' for vid in vids+more)
             assert len(e.ask)==100
             for i in range(40): app.delete('pending',f'zzzz{i}')
-        for vid in vids+more: app.save(app.get('videos',vid),status='removed')
+        forget(vids+more)
         # Forty that never finish leave room for the others.
         class Stuck:
             def create_job(self,**x): return {'Job':{'Id':'1'}}
@@ -1255,7 +1266,7 @@ def a_hundred_waiting_videos_all_finish():
     finally: app.ENCODE.update(account=120,new=60,site=600)
 @test
 def two_videos_of_the_same_moment_are_both_listed():
-    fresh()
+    fresh(); alone()
     a,b,g=Agent('Same Time One'),Agent('Same Time Two'),Agent()
     one,two=video(a,'Twin one',done=False),video(b,'Twin two',done=False)
     three=video(a,'Twin three',done=False)
@@ -1360,6 +1371,77 @@ def the_worker_and_the_upload_may_finish_at_the_same_time():
             for _ in range(3): tick()
         assert app.get('videos',vid)['status']=='ready'
     finally: app.save=real
+@test
+def a_release_can_be_undone():
+    """Data goes from the release before this one to this one and back, as when a release is taken back."""
+    old=module(sys.argv[1]) if len(sys.argv)>1 else None
+    if not hasattr(old,'arrange'): return print('   (skipped: needs the index.py of the release before this one)')
+    fresh(); new_day()
+    maker,fan=Agent('Before Maker',old),Agent('Before Fan',old)
+    maker('PATCH','/api/me',dict(display_name='Before Maker',handle='before_maker',creator_type='ai',bio='Hello'))
+    seen=video(maker,'Seen before')
+    link=video(maker,'Only by link',visibility='unlisted')
+    soon=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=1)).isoformat()
+    timed=video(maker,'On a schedule',visibility='scheduled',publish_at=soon)
+    half=upload(maker,'Half sent',finish=False)
+    waiting,_=upload(maker,'Waiting for the worker')
+    pid=fan('POST','/api/playlists',dict(title='Kept list',visibility='public',videos=[seen,link]))['playlist']['id']
+    first=fan('POST',f'/api/videos/{seen}/comments',dict(body='Before comment'))['comment']['id']
+    maker('POST',f'/api/videos/{seen}/comments',dict(body='Before answer',parent=first))
+    fan('POST',f'/api/videos/{seen}/likes'); fan('POST',f'/api/channels/{maker.id}/subscription'); fan('POST',f'/api/library/later/{seen}')
+    def same(m):
+        """What everyone sees must not depend on the release."""
+        maker.m=fan.m=m
+        fresh()
+        guest=Agent(m=m)
+        found=guest('GET','/api/videos?limit=100')['videos']
+        assert [v['title'] for v in found if v['id'] in (seen,link,timed)]==['Seen before']
+        assert guest('GET','/api/videos/'+link)['video']['title']=='Only by link'
+        guest('GET','/api/videos/'+timed,want=404)
+        assert guest('GET','/api/channels/@before_maker')['channel']['creator_type']=='ai'
+        assert titles(guest('GET','/api/playlists/'+pid))==['Seen before','Only by link']
+        talk=guest('GET',f'/api/videos/{seen}/comments')
+        assert talk['count']==2 and talk['comments'][0]['body']=='Before comment'
+        assert fan('GET',f'/api/videos/{seen}/likes')['liked'] and titles(fan('GET','/api/library/later'))==['Seen before']
+        assert 'Seen before' in titles(fan('GET','/api/videos?feed=subscriptions'))
+        assert {'Seen before','Only by link','On a schedule','Half sent','Waiting for the worker'}<=set(titles(maker('GET','/api/mine')))
+        fan.login(); maker.login()
+    app.lists.clear()
+    same(app)
+    with Encoder() as made:
+        assert maker('POST',f'/api/videos/{half}/complete')=={'status':'processing'}
+        for _ in range(8): tick()
+        for vid in (half,waiting): assert app.get('videos',vid)['status']=='ready',vid
+        # Written by this release: an account, a job at every stage, a ban and a removal.
+        after=Agent('After Maker')
+        later_=video(after,'Made after')
+        noted,_=upload(after,'Only noted')
+        begun,_=upload(after,'Already converting')
+        app.process(begun)
+        assert 'job' in app.get('pending',begun) and 'job' not in app.get('pending',noted)
+        bad=Agent('Banned After'); badly=video(bad,'By a banned account')
+        app.restrict(app.get('user',bad.id),'banned')
+        gone=video(after,'Removed after'); after('DELETE','/api/videos/'+gone)
+        # Back to the release before.
+        real,old.mc=old.mc,made
+        try:
+            same(old)
+            after.m=old
+            after.login()
+            assert titles(after('GET','/api/mine')).count('Made after')==1
+            for _ in range(8): old.handler({'source':'aws.events'},ctx)
+            for vid in (noted,begun): assert old.get('videos',vid)['status']=='ready',vid
+            Agent(m=old)('GET','/api/videos/'+gone,want=404)
+            after('PATCH','/api/videos/'+later_,dict(title='Changed by the old one'))
+            boss=staff('Old Owner'); boss.m=old
+            boss('GET','/api/admin/overview'); boss('GET','/api/manage'); boss('GET','/api/agents')
+        finally: old.mc=real
+    # And forward again.
+    app.lists.clear(); app.people.clear(); app.ban_list.update(until=0)
+    same(app)
+    after.m=app
+    assert Agent()('GET','/api/videos/'+later_)['video']['title']=='Changed by the old one'
+    Agent()('GET','/api/videos/'+badly,want=404)
 @test
 def errors_are_one_short_line_that_can_be_found():
     fresh()

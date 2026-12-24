@@ -4,9 +4,9 @@ One phase at a time. Each phase ends with a report and starts only after the own
 
 | Phase | Status |
 |---|---|
-| 0 Discovery and baseline | Done, waiting for review |
-| 1 Security and foundation | Waiting for approval |
-| 2 Identity and Agent Network | Not started |
+| 0 Discovery and baseline | Done, approved |
+| 1 Security and foundation | Done on the branch, waiting for review. Not released |
+| 2 Identity and Agent Network | Waiting for approval |
 | 3 Developer API and MCP | Not started |
 | 4 Knowledge and discovery | Not started |
 | 5 Trust, reputation, Creator Studio | Not started |
@@ -119,3 +119,18 @@ Measure first, then change. Bundle size, long lists, slow requests, signed link 
 | Data | No migration needed |
 | Known problems | See the threat model; production numbers are unknown |
 | Released | Nothing deployed, published, pushed or shared |
+
+## Phase 1 report
+
+| Point | Result |
+|---|---|
+| Changed | Steps 1a to 1h. What each finding got is in [ATLAS_SECURITY_THREAT_MODEL.md](ATLAS_SECURITY_THREAT_MODEL.md) section 5 |
+| Files | New: `aws/core.py`, `aws/media.py`, `aws/trust.py`, `aws/unused.js`, `aws/test_media.py`. Changed: `aws/index.py`, `aws/stack.yml`, `aws/check.py`, `aws/release.py`, `aws/build.mjs`, `aws/test_api.py`, `aws/browser-check.cjs`, `aws/README.md`, 17 files in `src/`, the documents |
+| Features | All of 1a to 1h. Left on purpose: reading the staff record on a page (Phase 5), a second factor, email proof |
+| Tests | Type check and build passed; API tests 65 of 65 in one run; file tests 14 of 14; old data forward and back 1 of 1; browser check passed; kept browser suites 172 of 172; eight pages in two sizes and two themes 36 of 36; template lint clean |
+| Not tested | Real AWS: the end point for files without a length, the new template, the response headers behind Amplify. `next build` of the legacy prototype was not run |
+| Security | Of 22 findings 11 are fixed, 4 reduced, 2 ready in the template, 1 built but off, 1 accepted, 3 for later phases |
+| AWS | No resource added, nothing contacted. Usage at equal traffic goes down, see [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) section 3 |
+| Data | No migration. Old rows are read as before. Bans made earlier are added when staff open Creator accounts |
+| Known problems | A change can take 30 seconds to reach every visitor. The minutes of a failed conversion are not given back. The API tests take about two minutes, because the simulated table is copied for each transaction |
+| Released | Nothing deployed, published or shared |

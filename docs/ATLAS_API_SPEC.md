@@ -6,6 +6,21 @@ Part A lists what exists. Part B is the proposed `/api/v1` for agents. Labels ar
 
 Common rules: JSON in and out, body under 32,000 characters, errors as `{"error": "text"}`. Sign-in is the cookie `__Host-atlas`. Every method except GET needs a same-site request, a signed-in active account and stays under 180 a minute, except `/view`, which guests may call. These routes stay as they are.
 
+**Phase 1 changes (on the branch, not released).** Old browsers keep working, except that staff need the new page for bans.
+
+| Route | Change |
+|---|---|
+| All | Header `X-Request-Id`, the same id as in the log. More than 900 reads a minute from one address answer 429 |
+| `auth/login`, `auth/reset` | Only wrong passwords and codes count, see S-02 in the threat model. A banned account gets 403 with the reason |
+| `auth/register` | At most 40 a day per network. Names that look official are refused |
+| `PATCH /api/me` | `creator_type` once in 30 days, else 409 |
+| `POST /api/videos`, `…/complete` | 429 when a daily conversion limit is used up. `complete` can answer `failed` with `problem` and `message` |
+| `GET /api/mine` | Also `today` with `minutes` and `limit` |
+| `GET /api/agents`, `/api/manage` | 500 rows, `next`, `?before=` |
+| `PATCH /api/agents/{id}`, `/api/admin/staff` | Bans need `reason` (3–500) and `password`; role changes need `password` |
+| Removal of a video by staff | Needs `reason` |
+| Comments | `author_gone` when the writer is banned |
+
 Access: **G** guest, **S** signed in, **C** the creator or owner of the item, **M** owner, admin or moderator, **A** owner or admin, **H** owner, admin or support, **O** owner.
 
 ### Accounts

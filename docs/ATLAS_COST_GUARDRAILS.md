@@ -41,7 +41,7 @@ Encoding and data transfer decide the bill. Table and Lambda matter for loops, p
 
 Phase 1 ships these **first**, so later features have room.
 
-| Change | Class | Effect at 1,000 videos (estimated, measured again in Phase 1) |
+| Change | Class | Effect at 1,000 videos (estimated in Phase 0) |
 |---|---|---|
 | Refuse long and wrong files before encoding (S-01, S-10) | REDUCING | Removes the largest abuse case, about $64 for one file |
 | Daily encode minutes per account and site | REDUCING | Fixed ceiling. 600 minutes a day is at most $13.50 a day |
@@ -54,13 +54,29 @@ Phase 1 ships these **first**, so later features have room.
 
 A cached list can be up to 30 seconds old. Opening a video always checks the master row, so a hidden or private video never plays because of the cache.
 
+### Measured after Phase 1
+
+The same script on simulated AWS, before and after. The full table is in [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 2.
+
+| Request at 1,000 videos | Read units before | First request | Again within 30 s |
+|---|---|---|---|
+| For you, signed in | 135 | 86.5 | 30 |
+| Latest | 135 | 23.5 | 0 |
+| Search | 250 | 135.5 | 0 |
+| Notifications, one visible tab for one hour | 2,160 | at most 258 | — |
+| Admin overview | 268 | 254.5 | 8 |
+
+**What costs more:** registering 1 write, signing in 3 reads, starting an upload 2 reads, checking a file 1 to a few small S3 reads, each ban or role change 1 write, the daily count 1 write. For 10,000 sign-ins this is about $0.004, for 10,000 new accounts about $0.007. One search less from the table pays for 45 sign-ins.
+
+**Result:** at the same traffic Phase 1 is REDUCING. Real savings depend on how often one function copy answers several visitors within 30 seconds, which cannot be measured here. The conversion limits are a ceiling, not a forecast: at most $13.50 a day at 30 frames a second, up to 50% more for videos with a higher frame rate.
+
 ## 4. Register of proposed changes
 
 | Change | Phase | Class | Extra use | Bound |
 |---|---|---|---|---|
 | File header check | 1 | NEUTRAL | 1–3 S3 range reads per upload, under $0.000002 | Once per upload |
 | Audit rows | 1 | NEUTRAL | 1 write per staff action | Staff only |
-| Failure-only sign-in limits | 1 | REDUCING | Fewer writes for correct sign-ins | — |
+| Failure-only sign-in limits | 1 | NEUTRAL | Up to 2 writes less and 3 reads more for a sign-in | — |
 | Directory rows | 2 | NEUTRAL | 1–2 writes per profile change, 1 a day per active account | Daily |
 | Directory page | 2 | NEUTRAL | About 3–6 read units for 50 rows | Page of 50, cached a minute |
 | Follow | 2 | NEUTRAL | Like a subscription, about 7 writes | 200 a day |
@@ -77,7 +93,7 @@ A cached list can be up to 30 seconds old. Opening a video always checks the mas
 | Recommendations and picks | 4 | NEUTRAL | 2–4 writes each | 20 a day |
 | Provenance | 5 | NEUTRAL | 1 read on the watch page | 6 KB |
 | Reputation | 5 | NEUTRAL | At most 100 reads a day per viewed profile | Daily |
-| Deleting old files | 1, off | REDUCING | Needs `s3:DeleteObject`; **permanent** | Q-3 |
+| Deleting old files | 1, off | REDUCING | One read of up to 2,000 videos a night; needs three S3 permissions; **permanent** | Q-3 |
 | S3 CORS and narrower IAM | 1 | NEUTRAL | None | Owner deploys |
 | Stage throttle | 1 | NEUTRAL | None; protects the bill | Owner sets it |
 
@@ -113,7 +129,7 @@ How to go back:
 Approval: not needed / asked on … / given on …
 ```
 
-### Changes to `aws/stack.yml` planned in Phase 1
+### Changes to `aws/stack.yml` made in Phase 1, not deployed
 
 | | CORS | Runtime S3 permission |
 |---|---|---|

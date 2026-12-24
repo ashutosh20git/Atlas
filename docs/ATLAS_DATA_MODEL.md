@@ -1,6 +1,6 @@
 # ATLAS data model
 
-One DynamoDB table with keys `pk` and `sk`, on demand, no secondary index, TTL on `expires`. Labels are defined in [ATLAS_ARCHITECTURE.md](ATLAS_ARCHITECTURE.md). Line numbers refer to `aws/index.py` at `b401c9b`.
+One DynamoDB table with keys `pk` and `sk`, on demand, no secondary index, TTL on `expires`. Labels are defined in [ATLAS_ARCHITECTURE.md](ATLAS_ARCHITECTURE.md). Line numbers refer to `aws/index.py` at `b401c9b`, before Phase 1.
 
 A key without a sort key uses `-`. Times are ISO text in UTC, except `expires`, which is seconds.
 
@@ -32,8 +32,6 @@ A key without a sort key uses `-`. Times are ISO text in UTC, except `expires`, 
 
 `status`: `uploading`, `processing`, `ready`, `failed`, `hidden`, `removed`. `save()` (1024) changes the master row and its copies in one transaction guarded by `rev`.
 
-Known weakness: `feed` and `channel#` use only `created_at` as the sort key. Two videos of one microsecond would overwrite each other. Unlikely, and fixed in Phase 1 for new rows by a conditional retry.
-
 ### Social and library
 
 | pk | sk | Meaning |
@@ -56,45 +54,65 @@ Known weakness: `feed` and `channel#` use only `created_at` as the sort key. Two
 | `inbox` | id | Support tickets |
 | `site` | `-` | Announcement, featured, rollout |
 
-## 2. Access cost today (measured on simulated AWS)
+### Added in Phase 1 (Verified on the branch, not released)
 
-Strongly consistent read units for one request. The reader follows 10 channels.
+| pk | sk | Attributes | Meaning |
+|---|---|---|---|
+| `encode#`uid, `encode#atlas` | day | `minutes`, `expires` 9 days | Minutes of video converted, per account and for the site |
+| `known#`username | place | `expires` 90 days | Places where this account signed in before |
+| `banned` | account id | `at` | List of bans, read by every public list |
+| `audit#`YYYY-MM | time and random text | `actor`, `actor_role`, `action`, `target`, `reason`, `before`, `after` | Staff actions. Kept, no message text |
+| `daily` | day | `users`, `uploads`, `bytes`, `total`, `expires` 30 days | Counts for the dashboard, made once a day |
+| `clean` | `-` | `day`, `before` | Place reached by the nightly deletion. Never written while it is switched off |
 
-| Request | 60 videos | 1,000 videos |
+| Row | New attributes |
+|---|---|
+| `user` | `signed_out` (sessions before this end), `type_changed_at` |
+| `videos` | `problem` (why a file was refused), `waiting` (which daily limit it waits for), `removed_at`, `files_gone` |
+| `pending` | `seconds`, `spent`, `day`, `clip`, `whole` |
+
+A video saved in the same microsecond as another one now moves by one microsecond instead of replacing it in `feed` or `channel#`.
+
+## 2. Access cost (measured on simulated AWS)
+
+Read units for one request. The reader follows 10 channels. **First** is a function copy with an empty memory, **again** is the next request within 30 seconds. The table before Phase 1 used the same script at `b401c9b`.
+
+| Request | 60 videos: before | first | again | 1,000 videos: before | first | again |
+|---|---|---|---|---|---|---|
+| `GET /api/me`, signed in | 3 | 3 | 3 | 3 | 3 | 3 |
+| For you, guest | 34 | 27.5 | 0 | 112 | 66.5 | 0 |
+| For you, signed in | 67 | 57.5 | 30 | 135 | 86.5 | 30 |
+| Latest, 24 cards | 34 | 23.5 | 0 | 135 | 23.5 | 0 |
+| Search | 34 | 27.5 | 0 | 250 | 135.5 | 0 |
+| Search suggestions, per key press | 34 | 27.5 | 0 | 89 | 55 | 0 |
+| Subscriptions | 48 | 43.5 | 28 | 98 | 68.5 | 28 |
+| Notifications, now every five minutes | 16 | 11.5 | 6 | 36 | 21.5 | 6 |
+| Watch page: video | 8 | 8.5 | 7 | 8 | 8.5 | 7 |
+| Watch page: play, likes, comments | 4 + 8 + 7 | 4.5 + 8.5 + 7.5 | 4 + 8 + 6 | 4 + 8 + 7 | 4.5 + 8.5 + 7.5 | 4 + 8 + 6 |
+| Watch page: related | 44 | 37.5 | 20 | 99 | 65 | 20 |
+| Channel page and its videos | 8 + 9 | 7.5 + 9 | 6.5 + 7 | 8 + 41 | 7.5 + 32.5 | 6.5 + 28 |
+| My videos | 6 | 6 | 6 | 6 | 6 | 6 |
+| Admin overview | 24 | 24.5 | 8 | 268 | 254.5 | 8 |
+| Moderation list | 39 | 31 | 11 | 153 | 88.5 | 68.5 |
+
+The half unit that some first requests gained is the list of bans. It is read once in 30 seconds, so a whole watch page pays it once, not four times.
+
+| Write | Read units before → now | Write units before → now |
 |---|---|---|
-| `GET /api/me`, signed in | 3 | 3 |
-| For you, guest / signed in | 34 / 67 | 112 / 135 |
-| Latest, 24 cards | 34 | 135 |
-| Search | 34 | 250 |
-| Search suggestions, per key press | 34 | 89 |
-| Subscriptions | 48 | 98 |
-| Notifications, every minute while the tab is visible | 16 | 36 |
-| Watch page: video, likes, comments, related | 8 + 8 + 7 + 44 | 8 + 8 + 7 + 99 |
-| Channel page | 8 + 9 | 8 + 41 |
-| Admin overview | 24 | 268 |
-| Moderation list | 39 | 153 |
+| Register | 0 → 0 | 2 → 3 |
+| Sign in from a new place / again | 2 → 5 | 3–4 → 4 / 2 |
+| Start an upload | 3 → 5 | 4 → 4 |
+| Worker publishes a video | 2 → 2 | 7 → 7 |
+| View counted / repeated | 4 / 4, unchanged | 7 / 2, unchanged |
+| Watch progress, every 15 s | 4, unchanged | 3, unchanged |
+| Like / comment / subscribe | 8 / 8 / 6, unchanged | 7 / 6 / 7, unchanged |
+| Worker run with nothing to do | 2 → 2 | 0 |
 
-| Write | Read units | Write units |
-|---|---|---|
-| Register / sign in | 0 / 2 | 2 / 3–4 |
-| Start an upload / worker publishes it | 3 / 2 | 4 / 7 |
-| View counted / repeated | 4 / 4 | 7 / 2 |
-| Watch progress, every 15 s | 4 | 3 |
-| Like / comment / subscribe | 8 / 8 / 6 | 7 / 6 / 7 |
-| Worker run with nothing to do | 2 | 0 |
+Three actions cost a little more: registering (one write), signing in (three reads) and starting an upload (two reads). They are rare, and [ATLAS_COST_GUARDRAILS.md](ATLAS_COST_GUARDRAILS.md) sets them against the savings.
 
 ## 3. New items (Proposed)
 
 Every new item carries `v` (item version, starting at 1) and `created_at`. A missing attribute always has a safe default, so old rows stay valid.
-
-### Phase 1
-
-| Item | pk / sk | Attributes | Access and safety |
-|---|---|---|---|
-| Audit event | `audit#`YYYY-MM / ns+random | `actor`, `actor_role`, `action`, `target`, `reason`, `before`, `after` | Written with every staff action, `add_once`. Read newest first, 50 at a time. No TTL. About 300 B. No addresses, no message text |
-| Session end mark | `user` row, `signed_out` (s) | — | Sessions older than this are refused. Read together with the user, no extra read |
-| Encode budget | `limit#`hash / day | `hits` in source minutes | Existing `limit` row, with a step larger than one |
-| Upload attempt | `videos` row, `checked`, `length_s`, `kind` | — | Written once at `complete` |
 
 ### Phase 2
 
@@ -170,6 +188,7 @@ No migration is needed to start. New rows appear when an account signs in, edits
 | Directory | Row made at the next sign-in or profile change |
 | Video topics | Matched at read time |
 | Playlists | Missing `kind` means `playlist` |
+| Bans made before Phase 1 | A row in `banned` is made when staff open Creator accounts |
 | Files of removed videos | Only with approval, see decision Q-3 |
 
 If a backfill is ever wanted, it is a separate script `aws/migrate.py` with a dry run by default, small batches, a checkpoint row `migrate`/name, conditional writes so a second run changes nothing, and tests on the moto fixture. It is never called by a release and never run without the owner's permission.
@@ -183,6 +202,6 @@ If a backfill is ever wanted, it is a separate script `aws/migrate.py` with a dr
 | Activity | Public unless `privacy.activity` is off | Owner can delete an event; TTL |
 | API key secret | Shown once | Hash deleted 30 days after the key ends |
 | Audit | Owner and admins | Kept |
-| Removed video | Row stays as `removed`; **files stay in S3 today** | Decision Q-3 |
+| Removed video | Row stays as `removed`; **files stay in S3** while the deletion is switched off | Decision Q-3 |
 
 Account deletion does not exist today. It is proposed in Phase 5 and listed as a residual risk until then.

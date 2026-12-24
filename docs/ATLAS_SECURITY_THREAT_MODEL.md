@@ -1,6 +1,6 @@
 # ATLAS security threat model
 
-Phase 0 findings on branch `atlas2.0` at `b401c9b`. "Proven" means a script reproduced it against the real `aws/index.py` on simulated AWS (moto). "Read" means it is clear from the source. Nothing was tried on production.
+Phase 0 findings on branch `atlas2.0` at `b401c9b`, and in section 5 what Phase 1 did about them. The findings describe the code before Phase 1, which is still what production runs. "Proven" means a script reproduced it against the real `aws/index.py` on simulated AWS (moto). "Read" means it is clear from the source. Nothing was tried on production.
 
 Severity: **Critical** large loss with little effort, **High** harms accounts or trust, **Medium** needs conditions or has limited effect, **Low** hardening.
 
@@ -172,6 +172,34 @@ Proposed in Phase 5. Needs a product decision then.
 | 8 | S-18, S-22 | 5 |
 | 9 | S-15 | 6 |
 
-## 5. Risks that remain even after Phase 1
+## 5. Result of Phase 1
 
-Unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, and no measured load test.
+"Fixed" means that a test failed before the change and passes now. Nothing is released yet.
+
+| Finding | Result | What it does now | Left over |
+|---|---|---|---|
+| S-01 | Fixed | The length is read from the file before any job. Over 60 minutes is refused. Files that do not say their length get an end point in the job. 120 minutes a day per account, 60 in the first 7 days, 600 for the site | The end point needs **one real test** on AWS. A video that waits for a limit starts after midnight UTC. Minutes of a job that fails are not given back |
+| S-02 | Fixed | Only wrong passwords count, 8 in 15 minutes per account and place. All new places together have 20 an hour. A place that signed in before keeps its own count | Cognito itself locks an account for a short time after five wrong passwords. A large botnet can still slow a sign-in from a new place |
+| S-03 | Fixed | A ban hides the channel, videos, playlists and link previews and ends the sessions. Lifting it brings all back | Up to 30 seconds in other function copies, 2 hours for links already issued. Old comments stay, without a link to the channel |
+| S-04 | Reduced | 40 new accounts a day per network, smaller encode limit for new accounts | Many networks |
+| S-05 | Fixed | Names that look official are refused. The kind of account changes once in 30 days and the profile shows it | Similar-looking letters of other alphabets |
+| S-06 | Fixed | Every staff change writes one row before it happens. Bans and removals need a reason | The AWS account owner can edit the table. A page to read the rows comes in Phase 5 |
+| S-07 | Built, **switched off** | Files of removed videos can be deleted after 30 days | Nothing is deleted until Q-3 is answered with yes and the permission is added |
+| S-08, S-20 | Ready in the template | Two addresses may upload, the function reaches only three folders | Takes effect when the owner deploys the template |
+| S-09 | Fixed | Each run takes 40 random waiting jobs out of up to 1,000 | — |
+| S-10 | Fixed | Text, images, ZIP, sound only, cut and unfinished files are refused with a reason | A WebM that is damaged only in the middle is found by the converter |
+| S-11 | Fixed | A stopped upload goes on from the finished file | — |
+| S-12 | Reduced by S-04 | — | Accepted |
+| S-13 | Accepted (Q-6) | — | The email is never shown or trusted |
+| S-14 | Fixed | `nosniff` and HSTS on every answer. Media only from the bucket's own address, no plug-ins, no foreign base address or form target | — |
+| S-16 | Reduced | Public lists are read once in 30 seconds. 900 reads a minute per address | Each function copy counts on its own. A stage throttle is a setting for the owner |
+| S-17 | Fixed | One line with request id, path, kind and place of the error. Never what someone typed | — |
+| S-19 | Reduced | The password is asked again for bans and role changes | No second factor |
+| S-21 | Fixed | The overview counts once a day, staff lists have pages | The first opening of a day reads everything once |
+| S-15, S-18, S-22 | Not in this phase | | See section 4 |
+
+One fault was found in the new code itself while testing: the worker and the call that finishes an upload could meet in the same instant, and the slower one answered with an error or waited a minute. It has a test now.
+
+## 6. Risks that remain after Phase 1
+
+Unverified email, accounts from many addresses, playback links after removal, a single AWS account without a second backup, no second factor for staff, and no measured load test.

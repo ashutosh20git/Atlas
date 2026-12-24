@@ -10,9 +10,10 @@
 - [ ] Kept browser checks pass on phone, tablet and desktop, light and dark.
 - [ ] Read and write units are not higher than in [ATLAS_DATA_MODEL.md](ATLAS_DATA_MODEL.md) section 2.
 - [ ] `aws/stack.yml` has no new resource type and no replaced resource.
-- [ ] Every Python module imported by `aws/index.py` is in the package list of `aws/release.py`.
+- [ ] Every Python module imported by `aws/index.py` is in `MODULES` in `aws/check.py`. A test starts the package on its own.
+- [ ] `LAST` in `aws/check.py` is the commit that production runs, so going back is tested.
 - [ ] No secret, address of a person, or production data in the change.
-- [ ] New switches are off: file deletion, API, MCP.
+- [ ] New switches are off: file deletion (`CLEAN_DAYS = 0`), later API and MCP.
 - [ ] Documents and `aws/README.md` describe the new behaviour.
 
 ## 2. Release
@@ -20,20 +21,30 @@
 | Step | Who | Note |
 |---|---|---|
 | Write down the current Lambda version number | Owner | Needed to go back. `release.py` publishes a version each time |
-| Create a change set for the template and read it | Owner | Only if `aws/stack.yml` changed. Stop if it shows a replacement or removal of the table, bucket or user pool |
+| Create a change set for the template and read it | Owner | Only if `aws/stack.yml` changed. Stop if it shows a replacement or removal of the table, bucket or user pool. Phase 1 should show only the bucket (CORS) and the `Runtime` role (S3 folders) as modified, both without replacement; the function is untouched or listed as conditional |
+| Give the parameter `Direct` | Owner | The stack output Url. Without it the deploy stops |
 | Deploy the template | Owner | README warns that this can put a maintenance answer in place, so go straight on |
 | Run `python -u aws/release.py` | Owner | Runs all checks, then updates Lambda |
 | Run `aws/smoke.py` | Owner | Creates a test account and a test video in production |
 | Open both addresses | Owner | Sign in, upload a short file, play, sign out |
 | Compare CORS | Owner | Upload and captions must work from **both** addresses |
 
+The new code also runs with the old template, and the old code with the new one, so the two steps can be done on different days.
+
+### Once after the release of Phase 1 (Owner)
+
+1. Open **Creator accounts** as the owner and press Show more until the end. This adds the bans made before the release to the new list. Until then those channels stay visible.
+2. Upload a short video that was **recorded in a browser**, for example with an online screen recorder that saves WebM. Such files often do not say their length, and only this case uses the end point in the job. It must become ready. If it fails, note the error code of the line `encoding failed` in the log.
+3. Upload a text file renamed to `.mp4`. It must be refused with a reason, and MediaConvert must show no job.
+4. Look at the response headers of the page: the content policy names the bucket, and pictures and videos load.
+
 ## 3. After the release
 
-- [ ] Errors in the Lambda log during the first hour.
+- [ ] Errors in the Lambda log during the first hour. Each is one JSON line; search `"error"`, or the `X-Request-Id` a user reports.
 - [ ] Waiting jobs go down; a new video becomes ready.
 - [ ] Cost page after one and seven days, compared with the week before.
 - [ ] Log retention is set. It is outside the template and unverified.
-- [ ] The CloudFront address list in `aws/index.py` is compared with the published one.
+- [ ] The CloudFront address list in `aws/core.py` is compared with the published one.
 
 ## 4. Going back
 
@@ -41,7 +52,8 @@
 |---|---|
 | New code fails | Run `release.py` from the last good commit. Old code ignores new fields and rows |
 | Template change fails | CloudFormation returns by itself; otherwise deploy the earlier template, then `release.py` |
-| Uploads fail after the CORS change | Put `*` back in `AllowedOrigins` and deploy |
+| Uploads fail after the CORS change | Compare `Site` and `Direct` with the addresses in the browser, without a slash at the end. To go back, put `'*'` in `AllowedOrigins` and deploy |
+| Pictures or videos do not load after the release | The content policy names another bucket host. Release the last good commit and compare `STORE` in `aws/core.py` with a playback link |
 | A rule is too strict | Limits are constants in one place; change and release |
 | API or MCP costs too much | Switch off in Dashboard; browser use goes on |
 | Data was changed wrongly | Point-in-time recovery, section 5 |
@@ -66,7 +78,22 @@ What exists: 35 days of point-in-time recovery for the table, versions of files 
 
 A practice restore is recommended before a large launch. It has a small cost and is therefore a proposal.
 
-## 6. Routine
+## 6. Deleting the files of removed videos (Owner, off)
+
+**This cannot be undone. Needs a clear yes to Q-3.** Today the files stay for ever.
+
+1. Add to the `Runtime` role in `aws/stack.yml` and deploy:
+
+```yaml
+- {Effect: Allow, Action: ['s3:DeleteObject','s3:DeleteObjectVersion'], Resource: [!Sub '${Media.Arn}/source/*', !Sub '${Media.Arn}/out/*', !Sub '${Media.Arn}/img/*']}
+- {Effect: Allow, Action: 's3:ListBucketVersions', Resource: !GetAtt Media.Arn}
+```
+
+2. Set `CLEAN_DAYS = 30` in `aws/index.py` and release.
+3. Every night at 03:00 UTC the worker looks at up to 2,000 videos and goes on from there the next night. It deletes all versions of the source, the two outputs, thumbnails and captions of videos that were removed more than 30 days ago. For videos removed before Phase 1 the 30 days start on the first night.
+4. To stop, set 0 and release. The table keeps the row of the video.
+
+## 7. Routine
 
 | When | What |
 |---|---|
@@ -75,16 +102,16 @@ A practice restore is recommended before a large launch. It has a small cost and
 | Each quarter | Read this page, check that the owner password and recovery code are reachable |
 | Someone leaves | Remove the staff role, end sessions |
 
-## 7. If something bad happens
+## 8. If something bad happens
 
 | Case | First action |
 |---|---|
-| Encoding cost jumps | Set the site encode budget to 0; uploads wait |
+| Encoding cost jumps | Set `site` in `ENCODE` (`aws/index.py`) to 0 and release. New uploads are refused with a message, waiting ones stay until the number is above 0 again |
 | Staff account taken over | Remove the role, reset the password, which ends its sessions, read the audit rows |
 | API key leaked | Revoke it; it stops at once |
 | Harmful video | Remove; links already issued last up to 2 hours |
-| Mass registration | Lower the daily limit; ban by list with a reason |
+| Mass registration | Lower the 40 a day per network in the register route and release; ban the accounts with a reason |
 
-## 8. Not covered
+## 9. Not covered
 
 No test with 100,000 users has been made. No number for capacity may be promised before Phase 6 measures it.
