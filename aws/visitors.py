@@ -108,7 +108,7 @@ def fetch(client, start, end, folder, refresh=False, log=print):
 
 
 def parse_log(data):
-    """Rows of one CSV file. Comment lines hold the names; values are URL-encoded."""
+    """Rows of one CSV file. Names come from a #Fields: line or the first header row; values are URL-encoded."""
     if data[:2] == b'\x1f\x8b':
         data = gzip.decompress(data)
     text = data.decode('utf-8-sig', 'replace')
@@ -124,14 +124,24 @@ def parse_log(data):
             continue
         lines.append(line)
     names = [x.strip() for x in (fields or DEFAULT_FIELDS) if x.strip()]
+    everything = list(csv.reader(lines))
+    # Amplify's CSV has no #Fields: line; its first row is a header with escaped names, such as cs\(Host\).
+    if everything and [x.strip().lower() for x in everything[0][:2]] == ['date', 'time']:
+        names = [x.strip().replace('\\', '') for x in everything[0]]
+        everything = everything[1:]
     rows = []
-    for values in csv.reader(lines):
+    for values in everything:
         if not values:
             continue
         if len(values) != len(names):
             values = (values + [''] * len(names))[:len(names)]
-        rows.append({name.lower(): urllib.parse.unquote(value) for name, value in zip(names, values)})
+        rows.append({name.lower(): clean(value) for name, value in zip(names, values)})
     return rows
+
+
+def clean(value):
+    """A log value: URL-encoded, with equals signs and parentheses also written as \\=, \\( and \\)."""
+    return urllib.parse.unquote(value).replace('\\=', '=').replace('\\(', '(').replace('\\)', ')')
 
 
 def is_page(row):
@@ -143,12 +153,13 @@ def is_page(row):
     agent = row.get('cs(user-agent)', '')
     if not agent or BOTS.search(agent):
         return False
-    kind = (row.get('sc-content-type') or '').lower()
-    if kind:
-        return kind.startswith('text/html')
-    # Logs without a content type: go by the paths the app answers with HTML.
+    # The app answers unknown paths with the HTML page, so a browser asking for an icon or a
+    # crawler asking for robots.txt gets text/html and must still stay out.
     path = (row.get('cs-uri-stem') or '').split('?', 1)[0]
-    return not path.startswith('/api/') and not NOT_PAGES.match(path)
+    if path.startswith('/api/') or NOT_PAGES.match(path):
+        return False
+    kind = (row.get('sc-content-type') or '').lower()
+    return not kind or kind.startswith('text/html')
 
 
 def summarize(files):
