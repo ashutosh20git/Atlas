@@ -89,6 +89,17 @@ The original maintainer is the owner. Only this account can assign roles in /das
 
 Daily stats use UTC. Source bytes cover uploaded source files, excluding removed and incomplete uploads. Conversion outputs and retained versions are not included. View history starts with this release. The dashboard shows a dash for missing billing rows. To sync the last seven completed days, activate the Project cost allocation tag on Atlas resources with value Atlas and run python aws/import_costs.py from an authorized operator profile with ce:GetCostAndUsage access. This command queries Cost Explorer and writes only tagged cost totals. It is intentionally separate from the public Lambda. Billing data can lag. Do not treat untagged costs as Atlas charges.
 
+## Visitor counts
+
+Amplify keeps the access logs of the app and hands them out as CloudFront-format CSV for any range of up to two weeks. aws/visitors.py reads them with the atlas profile: it downloads short windows into visitors/, keeps HTML page loads of people (not bots, files or API calls) and counts distinct client addresses per UTC day.
+
+```sh
+python aws/visitors.py --days 7
+python aws/visitors.py --start 2026-12-01 --end 2026-12-14 --out visitors/daily.csv
+```
+
+The same logs are in the Amplify console under App settings, Monitoring, Access logs. A visitor is a distinct IP address with at least one page load that day: several people behind one network count as one, and the same person on two networks counts twice. Logs can arrive up to an hour late and AWS delivers them on a best-effort basis. Traffic sent to the API Gateway address directly does not pass Amplify and is not in them. The downloaded files hold raw addresses and stay in visitors/, which git ignores. --refresh downloads again instead of using cached files. Video views are different numbers, in Creator Studio and Dashboard.
+
 ## Operating limits
 
 The current deployment uses direct S3 delivery. Video delivery has no CDN. The deployment has no independent S3 backup vault, cross-region recovery, or verified restore drill. DynamoDB point-in-time recovery and S3 versioning are enabled. Account and IP counters apply to sensitive actions. Requests through Amplify arrive from CloudFront, so core.py reads the visitor's address from X-Forwarded-For when the sender is in its EDGE list of CloudFront ranges. Compare the list with https://ip-ranges.amazonaws.com/ip-ranges.json now and then. If new ranges are missing, those visitors share one address again. Catalog search reads feed pages, moderation lists are bounded, and the worker checks up to 40 pending jobs per invocation, chosen at random from up to 1000. The worker retries a failed conversion before it marks the video as failed. Test throughput and quotas, and measure transfer costs before a large rollout. No 100,000-user load test has been performed.
